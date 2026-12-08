@@ -4,7 +4,7 @@
 - 版本：V1.0
 - 状态：首期公共接口设计基线
 - 适用范围：CIS 全部 C 模块的公共头文件、跨模块函数接口和公共数据结构
-- 关联文档：[系统架构设计](00-系统架构设计.md)、[模块接口与依赖关系设计](17-模块接口与依赖关系设计.md)、[C 语言工程结构与通用组件复用规范](18-C语言工程结构与通用组件复用规范.md)、[API 接口契约与错误码规范](10-API接口契约与错误码规范.md)、[数据库实体关系与核心数据模型设计](09-数据库实体关系与核心数据模型设计.md)
+- 关联文档：[系统架构设计](00-系统架构设计.md)、[模块接口与依赖关系设计](17-模块接口与依赖关系设计.md)、[C 语言工程结构与通用组件复用规范](18-C语言工程结构与通用组件复用规范.md)、[API 接口契约与错误码规范](10-API接口契约与错误码规范.md)、[数据库实体关系与核心数据模型设计](09-数据库实体关系与核心数据模型设计.md)、[数据库访问公共接口设计](20-数据库访问公共接口设计.md)
 
 ---
 
@@ -256,6 +256,7 @@ enum {
     CIS_ERR_UNSUPPORTED = 11,
     CIS_ERR_CANCELLED = 12,
     CIS_ERR_RESOURCE_EXHAUSTED = 13,
+    CIS_ERR_OUTCOME_UNKNOWN = 14,
     CIS_ERR_INTERNAL = 1000
 };
 ```
@@ -442,10 +443,16 @@ cis_status_t cis_application_get(
 ### 8.2 建议接口
 
 ```c
+typedef struct cis_db cis_db_t;
 typedef struct cis_db_txn cis_db_txn_t;
+
+typedef struct {
+    uint8_t read_only;
+} cis_db_txn_options_t;
 
 cis_status_t cis_db_txn_begin(
     cis_db_t *db,
+    const cis_db_txn_options_t *options,
     cis_db_txn_t **out_txn,
     cis_error_t *out_error
 );
@@ -463,7 +470,7 @@ cis_status_t cis_db_txn_rollback(
 void cis_db_txn_destroy(cis_db_txn_t *txn);
 ```
 
-其中 `cis_db_t` 同样是不透明的数据库服务句柄；是否由应用启动上下文持有，取决于最终应用初始化接口。业务模块只接触事务句柄，不应自行取得数据库连接。
+其中 `cis_db_t` 是不透明的数据库连接池管理句柄，由应用启动上下文持有；`cis_db_txn_options_t` 首期只提供只读标志。完整连接池、预处理语句、参数绑定和结果读取接口以[数据库访问公共接口设计](20-数据库访问公共接口设计.md)为准。业务模块只接触事务句柄，不应自行取得数据库连接。
 
 ### 8.3 事务状态
 

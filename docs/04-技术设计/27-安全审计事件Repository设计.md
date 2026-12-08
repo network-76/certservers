@@ -2,7 +2,7 @@
 
 - 文档编号：TECH-DB-008
 - 版本：V1.0
-- 状态：设计基线，待实现与集成验证
+- 状态：首版追加接口与集成测试已实现，Debian 13 CI 通过；业务模块接入与 MariaDB 10.3.39 验证待完成
 - 关联文档：[数据库访问公共接口设计](20-数据库访问公共接口设计.md)、[网络授权数据模型与 Repository 设计](25-网络授权数据模型与Repository设计.md)、[目录数据同步 Repository 设计与实现](26-目录数据同步Repository设计与实现.md)
 
 ## 1. 目标与边界
@@ -104,12 +104,12 @@ metadata 必须是 JSON 对象，最大 16 KiB。仅允许与审计目的直接�
 
 ## 5. Repository 接口基线
 
-公共头文件建议为 `include/certservers/repository/audit.h`，实现文件为 `src/repository/audit.c`。
+公共头文件为 `include/certservers/repository/audit.h`，实现文件为 `src/repository/audit.c`。首版已加入 `cis_repository` 静态库。
 
 首期只提供：
 - `cis_audit_append_event(txn, event, out_event_id, error)`：在调用方事务中追加一条事件。
 
-事件输入结构至少包含 occurred_at_utc_ms、actor_type、actor_id、action_code、object_type、object_id、result_code、source_address、request_id、correlation_id 和 metadata_json。可选字符串以 NULL 视图表示 SQL NULL；必填字段必须做长度、空值和内嵌 NUL 校验。
+事件输入结构包含 occurred_at_utc_ms、actor_type、actor_id、action_code、object_type、object_id、result_code、source_address、request_id、correlation_id 和 metadata_json。可选字符串以 NULL 视图表示 SQL NULL；必填字段执行长度、空值和内嵌 NUL 校验。metadata_json 由 Repository 校验为合法 JSON 对象，限制最大 16 KiB 和嵌套深度 32。
 
 接口不提供 UPDATE、DELETE 或任意 SQL。审计事件追加成功后不可由业务 API 修改或删除。
 
@@ -123,7 +123,7 @@ metadata 必须是 JSON 对象，最大 16 KiB。仅允许与审计目的直接�
 
 ## 7. 测试要求
 
-集成测试至少覆盖：
+当前集成测试已覆盖：
 - 追加成功事件并验证所有字段；
 - 可选字段为 NULL；
 - 非法枚举、空必填字段、超长字段、超长 metadata 被拒绝；

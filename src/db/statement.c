@@ -456,11 +456,11 @@ cis_status_t cis_db_stmt_column(cis_db_stmt_t *s, size_t i,
     memset(out,0,sizeof(*out));
     c=&s->columns[i]; f=&c->field;
     if(c->is_null){out->type=CIS_DB_VALUE_NULL;stmt_error(e,CIS_OK,0,"ok");return CIS_OK;}
-    if (f->type == MYSQL_TYPE_TINY_BLOB || f->type == MYSQL_TYPE_MEDIUM_BLOB ||
-        f->type == MYSQL_TYPE_LONG_BLOB || f->type == MYSQL_TYPE_BLOB ||
-        f->type == MYSQL_TYPE_BIT ||
+    if (f->type == MYSQL_TYPE_BIT ||
         (f->charsetnr == 63U &&
-         (f->type == MYSQL_TYPE_STRING || f->type == MYSQL_TYPE_VAR_STRING ||
+         (f->type == MYSQL_TYPE_TINY_BLOB || f->type == MYSQL_TYPE_MEDIUM_BLOB ||
+          f->type == MYSQL_TYPE_LONG_BLOB || f->type == MYSQL_TYPE_BLOB ||
+          f->type == MYSQL_TYPE_STRING || f->type == MYSQL_TYPE_VAR_STRING ||
           f->type == MYSQL_TYPE_VARCHAR || f->type == MYSQL_TYPE_ENUM ||
           f->type == MYSQL_TYPE_SET))) {
         out->type=CIS_DB_VALUE_BYTES; out->as.bytes.data=c->buffer; out->as.bytes.len=c->length;

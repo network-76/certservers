@@ -1,6 +1,6 @@
 # 企业身份目录管理平台——设备端 LDAP 客户端开发设计规范
 
-**文档版本：** V1.1  
+**文档版本：** V1.2  
 **所属平台：** 企业身份目录管理平台 (EIDMP)  
 **所属模块：** 外部接入规范 / 设备端 LDAP 客户端  
 **文档类型：** 技术设计与集成规范  
@@ -12,6 +12,8 @@
 ## 1. 概述与目标
 
 本设计规范旨在指导外部硬件设备（如无线控制器 AC、网络认证网关等）或第三方业务系统，如何作为标准 **LDAP 客户端** 接入企业身份目录管理平台（EIDMP）。设备通过标准 LDAPv3 协议与平台 OpenLDAP 服务对接，实现用户身份检索、用户信息属性读取、部门/用户组从属关系核验，以及**受控设备（`ou=Devices`）与设备组（`ou=DeviceGroups`）的准入查询与全量校准**。
+
+LDAP 查询侧只负责**按需检索与周期校准**，平台不会向 LDAP 客户端推送目录变更通知。用户组的实时增量由业务联动侧独立提供：`group.created` / `group.updated` / `group.deleted` / `group.members_changed` 事件，按订阅关系写时扇出给已登记的业务联动应用，详见 [5.3-业务联动系统接收身份变更推送开发规范](5.3-企业身份目录管理平台——业务联动系统接收身份变更推送开发规范.md) §3.3 / §4.4。两类接入对象不要混用。
 
 为了降低不同类型设备的接入门槛，平台提供 **C 语言轻量 SDK (`libeidmp-ldap`)**：面向无线控制器 AC、网络硬件网关、FreeRADIUS 插件等资源敏感型嵌入式设备，提供极低内存与体积占用、无独立 Runtime 的纯 C 静态库/动态库，并随附独立诊断 CLI (`eidmp-ldap-client`)。
 
@@ -143,6 +145,7 @@ dc=eidmp,dc=com (根目录)
 | `memberOf` | Multi-String | 仅当服务端启用 `memberof` overlay 时才存在的操作属性；平台未启用，用户条目通常不含此属性 | `cn=DEV_GRP,ou=Groups,dc=eidmp,dc=com` |
 
 > **用户组关系**：平台以 `ou=Groups` 下的 `groupOfNames.member` 正向存储成员 DN。C SDK 先尝试读 `memberOf`，为空时自动反向检索 `(&(objectClass=groupOfNames)(|(member=<user_dn>)(uniqueMember=<user_dn>)))`，输出 `组代号 (描述)`。客户端**不得**假定用户条目必然带 `memberOf`。
+> **用户组增量口径**：需要实时感知用户组本体或成员变化时，使用 5.3 规范的 `group.*` 事件（`object_type=group`、`object_id=group_id`、`data.member_users` 为变更后全量用户名列表），而不是反复 LDAP 轮询；全量基线仍可通过 `/identity-api/v1/sync/full` 的 `groups` 字段取得。LDAP `groupOfNames.member` 仍是目录侧的权威投影，事件与 LDAP 双写不保证在同一事务内，目录对账以 LDAP 为准。
 > **准入与待激活判定**：设备拉取目录时，优先读取 `employeeType` 作为本地展示状态。当 `employeeType == "PENDING_ACTIVE"` 或 `shadowExpire == 1`（或 `pwdAccountLockedTime` 存在）时，AC 应判定为未激活或锁定保护，直接拒绝网络准入接入。
 
 ### 4.2 受控设备对象核心属性清单 (`ou=Devices`)
@@ -239,7 +242,7 @@ dc=eidmp,dc=com (根目录)
 - **输出返回**：通过 `eidmp_page_callback_t` 每解析一条用户即回调一次，SDK 不缓存全量列表；回调返回非 0 可提前中止遍历。
 
 #### C. 受控设备与设备组检索（准入核验与全量校准）
-平台 HTTP 全量导出接口 `/identity-api/v1/sync/full` **不导出受控设备与设备组**；下游系统首次全量初始化、周期校准或终端上线实时查验设备状态，一律直连 OpenLDAP 检索 `ou=Devices` 与 `ou=DeviceGroups`：
+平台 HTTP 全量导出接口 `/identity-api/v1/sync/full` **不导出受控设备与设备组**；下游系统首次全量初始化、周期校准或终端上线实时查验设备状态，一律直连 OpenLDAP 检索 `ou=Devices` 与 `ou=DeviceGroups`。用户组不在此限制内：全量基线由 `/sync/full` 的 `groups` 字段导出，实时变更由 5.3 规范中的 `group.*` 事件推送：
 
 - **按 MAC / UUID 精准查询受控设备**：
   - `BaseDN`：`ou=Devices,dc=eidmp,dc=com`

@@ -218,7 +218,7 @@ static int json_array_raw_field(const char *json, const char *key, char *out, si
     return -1;
 }
 
-/* 按 object_type / event_type 分发解析并演示业务动作（用户、部门、受控设备、设备组） */
+/* 按 object_type / event_type 分发解析并演示业务动作（用户、部门、用户组、受控设备、设备组） */
 static void dispatch_event_summary(const char *plaintext, const char *event_type,
                                    const char *object_type, const char *object_id,
                                    const char *operation)
@@ -269,6 +269,37 @@ static void dispatch_event_summary(const char *plaintext, const char *event_type
             printf("[业务处理示例] 受控设备状态变更为 %s -> 撤销该设备固定MAC与全部辅助MAC的网络准入授权并触发在线终端下线\n", status);
         } else {
             printf("[业务处理示例] 受控设备状态正常 (ACTIVE) -> 覆写本地设备缓存（含固定MAC与全部辅助MAC准入映射）并刷新设备组策略\n");
+        }
+        return;
+    }
+
+    if (strcmp(object_type, "group") == 0 || strncmp(event_type, "group.", 6) == 0) {
+        char code[VALUE_SIZE] = "";
+        char name[VALUE_SIZE] = "";
+        char desc[VALUE_SIZE] = "";
+        char members[1024] = "[]";
+        long long group_id = json_int_field(data_json, "group_id", 0);
+        long long status = json_int_field(data_json, "status", 1);
+
+        (void)json_string_field(data_json, "group_code", code, sizeof(code));
+        (void)json_string_field(data_json, "group_name", name, sizeof(name));
+        (void)json_string_field(data_json, "description", desc, sizeof(desc));
+        (void)json_array_raw_field(data_json, "member_users", members, sizeof(members));
+
+        printf("[用户组事件] group_id=%lld group_code=%s group_name=%s status=%lld description=%s members=%s\n",
+               group_id,
+               code[0] ? code : object_id,
+               name[0] ? name : "-",
+               status,
+               desc[0] ? desc : "-",
+               members);
+
+        if (strcmp(event_type, "group.deleted") == 0 || strcmp(operation, "DELETE") == 0) {
+            printf("[业务处理示例] 用户组已删除 -> 移除本地用户组及关联的权限映射\n");
+        } else if (strcmp(event_type, "group.members_changed") == 0) {
+            printf("[业务处理示例] 用户组成员已变更 -> 全量覆写本地用户名成员列表并重算权限与在线会话策略\n");
+        } else {
+            printf("[业务处理示例] 用户组资料已变更 -> 更新本地用户组元数据缓存\n");
         }
         return;
     }
@@ -518,7 +549,7 @@ int main(int argc, char **argv)
     }
     printf("事件接收示例已启动：0.0.0.0:%d，AppKey=%s，ACK=%s\n",
            cfg.port, cfg.app_key, cfg.ack_url);
-    printf("支持事件类型：用户 (user.*) / 部门 (dept.*) / 受控设备 (device.*) / 设备组 (device_group.*)\n");
+    printf("支持事件类型：用户 (user.*) / 部门 (dept.*) / 用户组 (group.*) / 受控设备 (device.*) / 设备组 (device_group.*)\n");
     printf("报文保护：SM4-CBC + HmacSM3，密钥复用 AppSecret；幂等记录：%s\n", cfg.seen_file);
     fflush(stdout);
 

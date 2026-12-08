@@ -121,9 +121,9 @@ message 是可展示的简要说明；details 仅包含可安全披露的字段�
 | 可用模板 | GET /api/v1/templates/available | 获取当前主体可用模板及版本 |
 | 模板详情 | GET /api/v1/templates/{template_no}/versions/{version} | 获取不可变模板版本 |
 | 申请集合 | GET /api/v1/applications | 查询有权查看的申请 |
-| 创建申请 | POST /api/v1/applications | 创建申请草稿或提交申请，语义由请求动作字段明确 |
+| 创建申请草稿 | POST /api/v1/applications | 创建 DRAFT 草稿，不触发策略决策、审批或签发 |
 | 申请详情 | GET /api/v1/applications/{application_no} | 获取申请及状态摘要 |
-| 提交申请 | POST /api/v1/applications/{application_no}/submit | 校验并提交申请 |
+| 提交申请 | POST /api/v1/applications/{application_no}/submit | 提交草稿，触发身份/目录/网络授权/模板校验和策略决策 |
 | 审批任务 | GET /api/v1/approval-tasks | 查询当前审批人可处理任务 |
 | 审批动作 | POST /api/v1/approval-tasks/{task_no}/actions | 批准、拒绝或退回补充 |
 | 证书集合 | GET /api/v1/certificates | 按权限查询证书 |

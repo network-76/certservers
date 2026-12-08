@@ -31,6 +31,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_db.c
     tests/unit/public_header_statement.c
     tests/unit/public_header_migration.c
+    tests/unit/public_header_network_authorization.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -50,6 +51,15 @@ add_library(cis_db STATIC
     src/db/statement.c
     src/db/migration.c
 )
+
+add_library(cis_repository STATIC
+    src/repository/network_authorization.c
+)
+target_include_directories(cis_repository PUBLIC include)
+target_link_libraries(cis_repository PUBLIC cis_db)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_repository PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 target_include_directories(cis_db PUBLIC include)
 target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

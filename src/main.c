@@ -134,7 +134,7 @@ int main(int argc, char **argv)
     }
     status = cis_runtime_database_open_from_config(config, &database, &database_error);
     if (status != CIS_OK) {
-        fprintf(stderr, "unable to initialize database (status=%d, key=%s)\\n",
+        fprintf(stderr, "unable to initialize database (status=%d, key=%s)\n",
                 (int)status, database_error.message_key);
         cis_config_destroy(config);
         return 1;
@@ -201,7 +201,7 @@ int main(int argc, char **argv)
     }
     cis_http_server_destroy(server);
     if (cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
-        fprintf(stderr, "database shutdown failed (key=%s)\\n",
+        fprintf(stderr, "database shutdown failed (key=%s)\n",
                 database_error.message_key);
         status = CIS_ERR_INTERNAL;
     }

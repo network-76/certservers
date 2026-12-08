@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/runtime/database.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 /* 验证数据库配置装载在秘密文件缺失时失败关闭且不返回半初始化连接池。 */

@@ -171,7 +171,7 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
     else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
         count = (uint64_t)value.as.i64;
     if (count != 4U) {
-        fprintf(stderr, "production schema table count mismatch: %llu\\n",
+        fprintf(stderr, "production schema table count mismatch: %llu\n",
                 (unsigned long long)count);
         goto cleanup;
     }
@@ -289,10 +289,16 @@ int main(void)
     }
     for (worker_index = 0U; worker_index < 2U; ++worker_index) {
         (void)pthread_join(migration_threads[worker_index], NULL);
+    }
+    for (worker_index = 0U; worker_index < 2U; ++worker_index) {
         if (migration_workers[worker_index].status != CIS_OK ||
             migration_workers[worker_index].version != 2U) {
             fail("concurrent first migration", &migration_workers[worker_index].error);
             (void)pthread_barrier_destroy(&barrier);
+            goto cleanup;
+        }
+    }
+    (void)pthread_barrier_destroy(&barrier);
             goto cleanup;
         }
     }

@@ -1,3 +1,4 @@
+/* 中文接口说明：本 Repository 借用调用方事务，不自行开启、提交或回滚事务。 */
 #ifndef CERTSERVERS_REPOSITORY_NETWORK_AUTHORIZATION_H
 #define CERTSERVERS_REPOSITORY_NETWORK_AUTHORIZATION_H
 

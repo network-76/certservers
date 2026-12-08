@@ -28,7 +28,6 @@ provider = tongsuo
 
 [ldap]
 source_code = eidmp-primary
-source_code = eidmp-primary
 # 生产环境优先使用 ldaps://，或配置 ldap:// 并启用 StartTLS。
 url = ldaps://ldap.example.internal:636
 use_starttls = false
@@ -39,7 +38,7 @@ bind_dn = cn=certservers-reader,ou=service-accounts,dc=example,dc=internal
 bind_password_file = /etc/cis/ldap-bind-password
 user_base_dn = ou=users,dc=example,dc=internal
 login_attribute = uid
-# 优先使用目录提供的稳定唯一标识，例如 entryUUID 或 objectGUID。
+# 必须使用 EIDMP 为员工分配的稳定标识 eidmpUserID，不得使用可变登录名。
 unique_id_attribute = eidmpUserID
 
 display_name_attribute = cn

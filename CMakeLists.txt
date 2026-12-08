@@ -286,6 +286,21 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
         DEPENDS db_migration_integration
     )
 
+    add_executable(authz_application_integration
+        tests/integration/authz_application_integration.c
+    )
+    target_include_directories(authz_application_integration PRIVATE src/auth)
+    target_link_libraries(authz_application_integration PRIVATE cis_application Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(authz_application_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME authz_application_integration COMMAND authz_application_integration)
+    set_tests_properties(authz_application_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
     add_executable(network_authorization_audit_integration
         tests/integration/network_authorization_audit_integration.c
     )

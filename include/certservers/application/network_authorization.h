@@ -45,6 +45,15 @@ cis_status_t cis_network_service_set_group_network(
     cis_error_t *out_error
 );
 
+/* 目录来源启停与审计事件在同一事务提交。 */
+cis_status_t cis_directory_service_set_source_enabled(
+    cis_db_t *db,
+    uint64_t source_id,
+    uint8_t enabled,
+    const cis_operation_context_t *context,
+    cis_error_t *out_error
+);
+
 #ifdef __cplusplus
 }
 #endif

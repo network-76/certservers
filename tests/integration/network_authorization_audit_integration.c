@@ -147,6 +147,26 @@ int main(void)
         goto cleanup;
     }
 
+    if (cis_network_service_set_as_network_enabled(
+            db, network_id, 0U, &context, &error) != CIS_OK ||
+        cis_network_service_set_as_network_enabled(
+            db, network_id, 1U, &context, &error) != CIS_OK) {
+        fail("audited network enable state changes", &error);
+        goto cleanup;
+    }
+    if (scalar_count(db,
+        "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
+        "network.as_network.disable", &count, &error) != CIS_OK || count != 1U) {
+        fail("disable audit event", &error);
+        goto cleanup;
+    }
+    if (scalar_count(db,
+        "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
+        "network.as_network.enable", &count, &error) != CIS_OK || count != 1U) {
+        fail("enable audit event", &error);
+        goto cleanup;
+    }
+
     /* 故意传入超长操作者 ID，让审计写入失败，检查业务变更没有提交。 */
     memset(oversized_actor, 'x', sizeof(oversized_actor) - 1U);
     oversized_actor[sizeof(oversized_actor) - 1U] = '\0';

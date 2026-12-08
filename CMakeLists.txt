@@ -69,6 +69,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_application_auth_session.c
     tests/unit/public_header_admin_bootstrap.c
     tests/unit/public_header_directory_authentication.c
+    tests/unit/public_header_authentication.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -511,10 +512,11 @@ if(CERTSERVERS_WITH_TONGSUO)
         src/application/local_authentication.c
         src/application/admin_bootstrap.c
         src/application/auth_session.c
+        src/application/authentication.c
     )
     target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_authentication PUBLIC
-        cis_repository cis_auth cis_password_hash
+        cis_repository cis_auth cis_password_hash cis_directory_authentication
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)

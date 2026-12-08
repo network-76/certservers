@@ -243,6 +243,10 @@ cis_status_t cis_db_txn_handle_stmt_connection_error(cis_db_txn_t *txn)
     txn->state = TXN_UNKNOWN;
     txn->release_pending = 1;
     txn->release_reusable = 0;
+    if (txn->active_stmt_count == 0U) {
+        txn->release_pending = 0;
+        release_slot(txn->db, txn->slot_index, 0);
+    }
     return CIS_ERR_DEPENDENCY_UNAVAILABLE;
 }
 

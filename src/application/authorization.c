@@ -70,7 +70,8 @@ cis_status_t cis_authz_check(
 
     authz_app_error(out_error, CIS_OK, "ok");
     if (cis_db_txn_get_isolation_level(txn) !=
-        CIS_DB_ISOLATION_READ_COMMITTED) {
+            CIS_DB_ISOLATION_READ_COMMITTED ||
+        cis_db_txn_is_read_only(txn) != 0U) {
         authz_app_error(out_error, CIS_ERR_INVALID_STATE,
                         "authz.read_committed_transaction_required");
         return CIS_ERR_INVALID_STATE;

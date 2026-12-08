@@ -113,12 +113,13 @@ CIS 应通过只读服务账号对 LDAP 执行分页查询，读取：
 接收规范定义的事件类型：
 - 人员：`user.created`、`user.updated`、`user.status_changed`、`user.resigned`、`user.deleted`；
 - 部门：`dept.created`、`dept.updated`、`dept.deleted`；
+- 用户组：`group.created`、`group.updated`、`group.deleted`、`group.members_changed`；
 - 设备：`device.created`、`device.updated`、`device.status_changed`、`device.deleted`；
 - 设备组：`device_group.created`、`device_group.updated`、`device_group.deleted`、`device_group.members_changed`。
 
-事件数据是当前值快照。设备事件包含 `device_uuid`、固定 `mac_address`、`auxiliary_macs`、`owner_user_id`、`status` 和 `groups`；设备组事件包含 `group_code` 与 `member_device_uuids`。用户事件不含用户组成员关系，当前规范也没有用户组变更事件。因此，组成员关系必须通过周期 LDAP 扫描校准。
+事件数据是当前值快照。用户组事件包含 `group_id`、`group_code`、`group_name`、`description`、`status` 和 `member_users`；其中 `group.members_changed` 的 `member_users` 是变更后的全量用户名列表，接收方按 `group_id` 覆写成员关系，并通过用户名关联本地人员记录，以 `eidmpUserID` 建立成员关系。`group_code` 应与 LDAP 用户组 `cn` 对应。设备事件包含 `device_uuid`、固定 `mac_address`、`auxiliary_macs`、`owner_user_id`、`status` 和 `groups`；设备组事件包含 `group_code` 与 `member_device_uuids`。
 
-全量同步接口 `GET /identity-api/v1/sync/full` 仅导出人员/部门，不能用来同步设备、设备组和用户组。
+用户事件本身仍不包含用户组成员关系，必须消费独立的 `group.*` 事件。全量同步接口 `GET /identity-api/v1/sync/full` 仅导出人员/部门，不能用来同步设备和设备组；用户组首次基线仍从 LDAP 读取，后续由 `group.*` 事件增量维护。
 
 ### 6.3 事件处理要求
 
@@ -126,7 +127,7 @@ CIS 应通过只读服务账号对 LDAP 执行分页查询，读取：
 - 以 `event_id` 幂等去重，以 `object_type + object_id` 识别对象，以 `object_version` 防止乱序覆盖。
 - 事件必须先可靠持久化，再返回成功 ACK。
 - 事件触发对象刷新时，优先从 LDAP 获取完整当前对象及关系；载荷字段不足时不得以空值覆盖未包含字段。
-- 定期全量对账修复漏事件和组成员关系变化。
+- 定期全量对账修复 Webhook 漏投递、乱序、处理失败及本地数据异常；它是用户组和设备组成员关系同步的可靠性兜底，而非用户组成员变更的主要来源。
 - 上游删除/停用标记为本地软删除/停用，保留被申请、证书及审计引用的历史记录。
 
 ## 7. 目录变化对申请和证书的影响

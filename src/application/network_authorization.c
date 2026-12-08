@@ -75,8 +75,24 @@ static cis_status_t finish_transaction(cis_db_txn_t *txn,
     if (status == CIS_OK) {
         status = cis_db_txn_commit(txn, error);
     } else {
-        /* 保留原业务/审计错误；回滚错误不能覆盖首个失败原因。 */
-        (void)cis_db_txn_rollback(txn, NULL);
+        cis_error_t original_error;
+        cis_error_t rollback_error;
+        cis_status_t rollback_status;
+        if (error != NULL) original_error = *error;
+        memset(&rollback_error, 0, sizeof(rollback_error));
+        rollback_status = cis_db_txn_rollback(txn, &rollback_error);
+        if (rollback_status == CIS_OK) {
+            if (error != NULL) *error = original_error;
+        } else {
+            /* 回滚未获确认，不能把业务失败误报成已安全回滚。 */
+            status = CIS_ERR_OUTCOME_UNKNOWN;
+            if (error != NULL) {
+                *error = rollback_error;
+                error->code = CIS_ERR_OUTCOME_UNKNOWN;
+                (void)snprintf(error->message_key, sizeof(error->message_key),
+                               "%s", "application.rollback_outcome_unknown");
+            }
+        }
     }
     cis_db_txn_destroy(txn);
     return status;

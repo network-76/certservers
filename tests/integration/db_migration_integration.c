@@ -299,10 +299,6 @@ int main(void)
         }
     }
     (void)pthread_barrier_destroy(&barrier);
-            goto cleanup;
-        }
-    }
-    (void)pthread_barrier_destroy(&barrier);
 
     if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
         version != 2U) {

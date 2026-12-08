@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
 
@@ -242,7 +243,7 @@ static int auth_login_json(const cis_http_request_t *request,
             *password_length = value_length;
         }
         auth_json_space(&cursor, end);
-        if (cursor < end && *cursor == ',') { ++cursor; continue; }
+        if (cursor < end && *cursor == ',') { ++cursor; auth_json_space(&cursor, end); if (cursor >= end || *cursor == '}') return 0; continue; }
         if (cursor < end && *cursor == '}') { ++cursor; break; }
         return 0;
     }
@@ -289,12 +290,13 @@ static int auth_set_cookie(cis_http_response_t *response, const char *value)
 
 /* 生成仅允许十六进制值的 Cookie，防止令牌或响应头内容注入。 */
 static int auth_cookie_header(cis_http_response_t *response,
-                              const char *name, const char *value, int http_only)
+                              const char *name, const char *value, int http_only,
+                              uint32_t max_age)
 {
     char header[CIS_HTTP_RESPONSE_HEADER_VALUE_MAX];
     int length = snprintf(header, sizeof(header),
-        "%s=%s; Path=/api/v1; Secure; SameSite=Strict%s",
-        name, value, http_only ? "; HttpOnly" : "");
+        "%s=%s; Path=/api/v1; Max-Age=%u; Secure; SameSite=Strict%s",
+        name, value, (unsigned int)max_age, http_only ? "; HttpOnly" : "");
     return length > 0 && (size_t)length < sizeof(header) &&
         auth_set_cookie(response, header);
 }
@@ -361,8 +363,13 @@ static cis_status_t auth_login(const cis_http_request_t *request,
     }
     if (token_length != CIS_AUTH_SESSION_TOKEN_HEX_LENGTH ||
         !auth_csrf_generate(csrf_token) ||
-        !auth_cookie_header(response, AUTH_COOKIE_SESSION, session_token, 1) ||
-        !auth_cookie_header(response, AUTH_COOKIE_CSRF, csrf_token, 0)) {
+        !auth_cookie_header(response, AUTH_COOKIE_SESSION, session_token, 1,
+                           cis_runtime_authentication_session_absolute_seconds(runtime)) ||
+        !auth_cookie_header(response, AUTH_COOKIE_CSRF, csrf_token, 0,
+                           cis_runtime_authentication_session_absolute_seconds(runtime))) {
+        (void)cis_authentication_logout(cis_runtime_authentication_login_service(runtime),
+            (cis_str_view_t){session_token, token_length}, &error);
+        response->header_count = 0U;
         auth_http_error(response, 503U, "SERVICE_UNAVAILABLE");
         goto done;
     }

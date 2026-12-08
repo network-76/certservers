@@ -137,6 +137,10 @@ cis_status_t cis_auth_repository_set_principal_enabled(
                         "auth_repository.invalid_principal_state");
         return CIS_ERR_INVALID_ARGUMENT;
     }
+    if (enabled == 0U) {
+        status = auth_guard_last_global_admin(txn, principal_id, out_error);
+        if (status != CIS_OK) return status;
+    }
     status = auth_exec(txn,
         "UPDATE cis_auth_principal SET enabled=?,authz_version=authz_version+1,"
         "updated_at=UTC_TIMESTAMP(6) WHERE id=?",
@@ -184,6 +188,10 @@ cis_status_t cis_auth_repository_set_admin_account_status(
                         "auth_repository.invalid_account_status");
         return CIS_ERR_INVALID_ARGUMENT;
     }
+    if (account_status != 1U) {
+        status = auth_guard_last_global_admin(txn, principal_id, out_error);
+        if (status != CIS_OK) return status;
+    }
     status = auth_exec(txn,
         "UPDATE cis_admin_account SET account_status=?,"
         "locked_until=CASE WHEN ?=3 THEN locked_until ELSE NULL END,"
@@ -204,12 +212,22 @@ cis_status_t cis_auth_repository_set_role_enabled(
     cis_error_t *out_error)
 {
     uint64_t affected = 0U;
+    uint8_t is_admin_role = 0U;
     cis_status_t status;
     cis_db_value_t values[2] = {auth_bool(enabled),auth_u64(role_id)};
     if (txn == NULL || role_id == 0U || enabled > 1U) {
         auth_repo_error(out_error, CIS_ERR_INVALID_ARGUMENT,
                         "auth_repository.invalid_role_state");
         return CIS_ERR_INVALID_ARGUMENT;
+    }
+    if (enabled == 0U) {
+        status = auth_is_builtin_admin_role(txn, role_id, &is_admin_role, out_error);
+        if (status != CIS_OK) return status;
+        if (is_admin_role != 0U) {
+            auth_repo_error(out_error, CIS_ERR_INVALID_STATE,
+                            "auth_repository.builtin_admin_role_cannot_disable");
+            return CIS_ERR_INVALID_STATE;
+        }
     }
     status = auth_exec(txn,
         "UPDATE cis_auth_role SET enabled=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?",
@@ -236,7 +254,8 @@ cis_status_t cis_auth_repository_set_role_permission(
         return CIS_ERR_INVALID_ARGUMENT;
     }
     sql = enabled
-        ? "INSERT IGNORE INTO cis_auth_role_permission (role_id,permission_id) VALUES (?,?)"
+        ? "INSERT INTO cis_auth_role_permission (role_id,permission_id) VALUES (?,?) "
+          "ON DUPLICATE KEY UPDATE role_id=VALUES(role_id)"
         : "DELETE FROM cis_auth_role_permission WHERE role_id=? AND permission_id=?";
     status = auth_exec(txn, sql, values, 2U, NULL, &affected, out_error);
     if (status == CIS_OK && affected == 0U && enabled == 0U) {
@@ -294,6 +313,10 @@ cis_status_t cis_auth_repository_revoke_role(
     values[1] = auth_u64(role_id);
     values[2] = auth_u64(scope_type);
     values[3] = auth_text(scope_object_id);
+    if (scope_type == 1U) {
+        status = auth_guard_last_global_admin(txn, principal_id, out_error);
+        if (status != CIS_OK) return status;
+    }
     status = auth_exec(txn,
         "UPDATE cis_auth_principal_role SET enabled=0,"
         "updated_at=UTC_TIMESTAMP(6) WHERE principal_id=? AND role_id=? "

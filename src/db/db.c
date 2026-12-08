@@ -421,6 +421,9 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
     unsigned int mysql_error = 0U;
     cis_db_txn_t *txn;
 
+    if (out_txn != NULL) {
+        *out_txn = NULL;
+    }
     if (db == NULL || options == NULL || out_txn == NULL ||
         options->read_only > 1U) {
         set_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U, "db.invalid_txn_args");
@@ -576,6 +579,9 @@ cis_status_t cis_db_txn_rollback(cis_db_txn_t *txn, cis_error_t *out_error)
 void cis_db_txn_destroy(cis_db_txn_t *txn)
 {
     if (txn == NULL) {
+        return;
+    }
+    if (txn->state == TXN_ACTIVE && !txn_is_owner(txn)) {
         return;
     }
     if (txn->state == TXN_ACTIVE && txn_is_owner(txn)) {

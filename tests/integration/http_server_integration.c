@@ -102,9 +102,16 @@ int main(void)
         fprintf(stderr, "create HTTP server failed: %d\n", (int)status);
         return 1;
     }
-    if (pthread_create(&thread, NULL, http_test_run_server, server) != 0 ||
-        !http_test_wait_socket(socket_path)) {
+    if (pthread_create(&thread, NULL, http_test_run_server, server) != 0) {
+        fputs("HTTP server thread did not start\n", stderr);
+        goto cleanup;
+    }
+    thread_started = 1;
+    if (!http_test_wait_socket(socket_path)) {
         fputs("HTTP listener did not start\n", stderr);
+        cis_http_server_stop(server);
+        (void)pthread_join(thread, NULL);
+        thread_started = 0;
         goto cleanup;
     }
     if (!http_test_request(socket_path,

@@ -45,6 +45,15 @@ cis_status_t cis_auth_credential_repository_record_failure(
 cis_status_t cis_auth_credential_repository_record_success(
     cis_db_txn_t *txn, uint64_t principal_id, cis_error_t *out_error);
 
+/*
+ * 成功认证后渐进升级密码哈希；old_hash 用于条件更新，避免覆盖并发密码修改。
+ * 本操作不改变主体授权版本，因为只是同一密码的存储编码升级。
+ */
+cis_status_t cis_auth_credential_repository_update_password_hash(
+    cis_db_txn_t *txn, uint64_t principal_id,
+    cis_str_view_t old_hash, cis_str_view_t new_hash,
+    cis_error_t *out_error);
+
 #ifdef __cplusplus
 }
 #endif

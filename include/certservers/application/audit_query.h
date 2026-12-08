@@ -58,6 +58,7 @@ void cis_audit_query_service_destroy(cis_audit_query_service_t *service);
 
 /*
  * 查询审计事件。仅具有 audit.event.read 权限的主体可读取。
+ * out_result 必须先零初始化；复用已有结果前先调用 result_destroy。
  * 成功结果为自有内存；查询成功访问事件写入失败时清空结果并失败返回。
  */
 cis_status_t cis_audit_query_execute(

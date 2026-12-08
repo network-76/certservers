@@ -56,6 +56,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_network_authorization.c
     tests/unit/public_header_directory.c
     tests/unit/public_header_audit.c
+    tests/unit/public_header_application_network_authorization.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -80,6 +81,7 @@ add_library(cis_repository STATIC
     src/repository/network_authorization.c
     src/repository/directory.c
     src/repository/audit.c
+    src/application/network_authorization.c
 )
 target_include_directories(cis_repository PUBLIC include)
 target_link_libraries(cis_repository PUBLIC cis_db)
@@ -186,6 +188,20 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     endif()
     add_test(NAME audit_repository_integration COMMAND audit_repository_integration)
     set_tests_properties(audit_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(network_authorization_audit_integration
+        tests/integration/network_authorization_audit_integration.c
+    )
+    target_link_libraries(network_authorization_audit_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(network_authorization_audit_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME network_authorization_audit_integration COMMAND network_authorization_audit_integration)
+    set_tests_properties(network_authorization_audit_integration PROPERTIES
         ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
         TIMEOUT 30
         DEPENDS db_migration_integration

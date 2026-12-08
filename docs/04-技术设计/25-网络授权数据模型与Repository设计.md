@@ -152,7 +152,7 @@ Repository 借用应用用例提供的事务，不自行 begin/commit。多个�
 
 Debian 13 CI 的 Run #431 已通过 10 项 CTest，其中真实 MariaDB 集成测试覆盖网络创建、重复编码冲突、组授权启停、目录来源停用约束、网络启停和列表查询。该验证使用 CI 当前 MariaDB 服务端，不代表已完成 MariaDB 10.3.39 兼容验收。
 
-网络授权 Repository 尚未把管理员操作审计事件写入与网络授权变更纳入同一事务；这将在审计事件表和 AuditRepository 落地后补齐。
+网络授权 Repository 本身仍只负责数据访问，不直接写审计。新增应用服务 `include/certservers/application/network_authorization.h` / `src/application/network_authorization.c`，由用例层拥有事务并协调业务与审计。首版已覆盖创建 AS 网络、启用/停用 AS 网络：业务 Repository 写入与成功审计事件在同一事务提交；审计校验或写入失败时回滚业务变更。后续组网络授权新增/停用、目录来源管理等写操作也应通过应用服务统一接入，禁止管理接口绕过审计用例层。
 
 目录组快照同步已由 DirectoryRepository 首版实现，采用完整快照、单事务替换策略，具体接口、同步失败关闭和测试边界见[目录数据同步 Repository 设计与实现](26-目录数据同步Repository设计与实现.md)。目录服务访问本身仍由后续目录适配器和同步任务实现，不属于 Repository 职责。
 

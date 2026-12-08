@@ -40,9 +40,9 @@ cis_status_t cis_auth_principal_create_internal(
     }
     principal = (cis_auth_principal_t *)calloc(1U, sizeof(*principal));
     if (principal == NULL) {
-        principal_error(out_error, CIS_ERR_OUT_OF_MEMORY,
+        principal_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED,
                         "auth_principal.allocation_failed");
-        return CIS_ERR_OUT_OF_MEMORY;
+        return CIS_ERR_RESOURCE_EXHAUSTED;
     }
     atomic_init(&principal->reference_count, 1U);
     atomic_init(&principal->invalidated, 0);

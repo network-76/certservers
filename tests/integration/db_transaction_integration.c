@@ -3,6 +3,7 @@
 #include "certservers/db/db.h"
 #include "certservers/db/statement.h"
 
+#include <inttypes.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -201,6 +202,136 @@ cleanup:
     return result;
 }
 
+static int get_connection_id(cis_db_txn_t *txn, uint64_t *connection_id,
+                              cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_value_t value;
+    cis_db_fetch_result_t fetched;
+    int result = 1;
+
+    if (cis_db_stmt_prepare(txn, view_of("SELECT CONNECTION_ID()"),
+                            &stmt, error) != CIS_OK ||
+        cis_db_stmt_execute(stmt, error) != CIS_OK ||
+        cis_db_stmt_fetch(stmt, &fetched, error) != CIS_OK ||
+        fetched != CIS_DB_FETCH_ROW ||
+        cis_db_stmt_column(stmt, 0U, &value, error) != CIS_OK) {
+        goto cleanup;
+    }
+    if (value.type == CIS_DB_VALUE_U64) {
+        *connection_id = value.as.u64;
+    } else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 > 0) {
+        *connection_id = (uint64_t)value.as.i64;
+    } else {
+        goto cleanup;
+    }
+    result = 0;
+cleanup:
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return result;
+}
+
+static int kill_connection(cis_db_t *db, uint64_t connection_id)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *killer = NULL;
+    cis_error_t error;
+    char sql[96];
+    int result = 1;
+
+    (void)snprintf(sql, sizeof(sql), "KILL CONNECTION %" PRIu64, connection_id);
+    if (cis_db_txn_begin(db, &options, &killer, &error) != CIS_OK ||
+        execute_sql(killer, sql, &error) != CIS_OK ||
+        cis_db_txn_commit(killer, &error) != CIS_OK) {
+        fprintf(stderr, "kill connection failed: %s (%u)\n",
+                error.message_key, error.detail_code);
+        goto cleanup;
+    }
+    result = 0;
+cleanup:
+    if (killer != NULL) {
+        if (result != 0) (void)cis_db_txn_rollback(killer, NULL);
+        cis_db_txn_destroy(killer);
+    }
+    return result;
+}
+
+static int test_connection_loss(cis_db_t *db)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *victim = NULL;
+    cis_db_stmt_t *stmt = NULL;
+    cis_error_t error;
+    uint64_t connection_id = 0U;
+    cis_status_t status;
+    int result = 1;
+
+    if (cis_db_txn_begin(db, &options, &victim, &error) != CIS_OK ||
+        get_connection_id(victim, &connection_id, &error) != 0 ||
+        cis_db_stmt_prepare(victim, view_of("SELECT 1"), &stmt, &error) != CIS_OK ||
+        kill_connection(db, connection_id) != 0) {
+        fprintf(stderr, "statement disconnect setup failed: %s (%u)\n",
+                error.message_key, error.detail_code);
+        goto cleanup;
+    }
+
+    status = cis_db_stmt_execute(stmt, &error);
+    if (status != CIS_ERR_DEPENDENCY_UNAVAILABLE ||
+        (error.detail_code != 2006U && error.detail_code != 2013U &&
+         error.detail_code != 2055U)) {
+        fprintf(stderr, "statement disconnect mapping mismatch: status=%d detail=%u\n",
+                (int)status, error.detail_code);
+        goto cleanup;
+    }
+    cis_db_stmt_destroy(stmt);
+    stmt = NULL;
+    cis_db_txn_destroy(victim);
+    victim = NULL;
+
+    if (cis_db_txn_begin(db, &options, &victim, &error) != CIS_OK ||
+        cis_db_txn_commit(victim, &error) != CIS_OK) {
+        fprintf(stderr, "pool did not recover after statement disconnect: %s\n",
+                error.message_key);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(victim);
+    victim = NULL;
+
+    if (cis_db_txn_begin(db, &options, &victim, &error) != CIS_OK ||
+        get_connection_id(victim, &connection_id, &error) != 0 ||
+        kill_connection(db, connection_id) != 0) {
+        fprintf(stderr, "commit disconnect setup failed: %s (%u)\n",
+                error.message_key, error.detail_code);
+        goto cleanup;
+    }
+    status = cis_db_txn_commit(victim, &error);
+    if (status != CIS_ERR_OUTCOME_UNKNOWN) {
+        fprintf(stderr, "commit disconnect mapping mismatch: status=%d detail=%u\n",
+                (int)status, error.detail_code);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(victim);
+    victim = NULL;
+
+    if (cis_db_txn_begin(db, &options, &victim, &error) != CIS_OK ||
+        cis_db_txn_commit(victim, &error) != CIS_OK) {
+        fprintf(stderr, "pool did not recover after unknown commit: %s\n",
+                error.message_key);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(victim);
+    victim = NULL;
+    result = 0;
+
+cleanup:
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (victim != NULL) {
+        (void)cis_db_txn_rollback(victim, NULL);
+        cis_db_txn_destroy(victim);
+    }
+    return result;
+}
+
 static int test_lock_wait_timeout(cis_db_t *db)
 {
     cis_db_txn_options_t options = {0U};
@@ -368,6 +499,11 @@ int main(void)
 
     if (test_deadlock(db) != 0) {
         fputs("deadlock integration failed\n", stderr);
+        return 1;
+    }
+
+    if (test_connection_loss(db) != 0) {
+        fputs("connection loss integration failed\\n", stderr);
         return 1;
     }
 

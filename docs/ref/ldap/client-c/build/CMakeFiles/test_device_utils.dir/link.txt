@@ -1,1 +1,0 @@
-/usr/bin/cc    CMakeFiles/test_device_utils.dir/tests/test_device_utils.c.o  -o test_device_utils  libeidmp-ldap.a /usr/lib/x86_64-linux-gnu/libldap.so /usr/lib/x86_64-linux-gnu/liblber.so /usr/lib/x86_64-linux-gnu/libssl.so /usr/lib/x86_64-linux-gnu/libcrypto.so 

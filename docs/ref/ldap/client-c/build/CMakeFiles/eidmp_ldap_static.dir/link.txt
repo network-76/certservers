@@ -1,2 +1,0 @@
-/usr/bin/ar qc libeidmp-ldap.a  CMakeFiles/eidmp_ldap_static.dir/src/eidmp_client.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_conn.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_bind.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_search.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_device_parse.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_device_search.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_heartbeat.c.o CMakeFiles/eidmp_ldap_static.dir/src/eidmp_mem.c.o
-/usr/bin/ranlib libeidmp-ldap.a

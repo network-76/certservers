@@ -26,6 +26,9 @@ void cis_runtime_authentication_destroy(cis_runtime_authentication_t *runtime);
 /* 获取统一登录服务；返回的指针由运行时集合拥有。 */
 cis_authentication_service_t *cis_runtime_authentication_login_service(
     cis_runtime_authentication_t *runtime);
+/* 获取会话服务；返回的指针由运行时集合拥有。 */
+cis_auth_session_service_t *cis_runtime_authentication_session_service(
+    cis_runtime_authentication_t *runtime);
 /* 获取审计查询服务；返回的指针由运行时集合拥有。 */
 cis_audit_query_service_t *cis_runtime_authentication_audit_service(
     cis_runtime_authentication_t *runtime);

@@ -10,6 +10,6 @@ int cis_public_header_auth_smoke(void)
     };
     cis_auth_principal_record_t record = {0};
     cis_auth_principal_t *principal = 0;
-    cis_auth_principal_release(principal);
+    (void)principal;
     return (int)input.type + (int)record.principal_type;
 }

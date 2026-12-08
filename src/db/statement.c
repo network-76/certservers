@@ -350,32 +350,40 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
     if (meta != NULL) {
         s->column_count = mysql_num_fields(meta);
         fields = mysql_fetch_fields(meta);
-        s->columns = calloc(s->column_count, sizeof(*s->columns));
-        s->column_binds = calloc(s->column_count, sizeof(*s->column_binds));
-        if ((s->columns == NULL || s->column_binds == NULL) && s->column_count != 0U) {
-            mysql_free_result(meta);
-            stmt_error(e, CIS_ERR_RESOURCE_EXHAUSTED, 0, "db.stmt_no_memory");
-            return CIS_ERR_RESOURCE_EXHAUSTED;
-        }
-        for (i = 0; i < s->column_count; ++i) {
-            s->columns[i].capacity = CIS_DB_COLUMN_INITIAL_CAPACITY;
-            s->columns[i].buffer = malloc(s->columns[i].capacity);
-            if (s->columns[i].buffer == NULL) { mysql_free_result(meta); free_columns(s); stmt_error(e,CIS_ERR_RESOURCE_EXHAUSTED,0,"db.stmt_no_memory"); return CIS_ERR_RESOURCE_EXHAUSTED; }
-            s->columns[i].field = fields[i];
-            memset(&s->column_binds[i], 0, sizeof(MYSQL_BIND));
-            s->column_binds[i].buffer_type = MYSQL_TYPE_STRING;
-            s->column_binds[i].buffer = s->columns[i].buffer;
-            s->column_binds[i].buffer_length = s->columns[i].capacity;
-            s->column_binds[i].length = &s->columns[i].length;
-            s->column_binds[i].is_null = &s->columns[i].is_null;
-            s->column_binds[i].error = &s->columns[i].error;
-        }
-        if (s->column_count != 0U &&
-            mysql_stmt_bind_result(s->mysql_stmt, s->column_binds) != 0) {
-            unsigned int n = mysql_stmt_errno(s->mysql_stmt);
-            mysql_free_result(meta); free_columns(s);
-            stmt_error(e, map_stmt_error(n), n, "db.stmt_bind_result_failed");
-            return map_stmt_error(n);
+        if (s->column_count != 0U) {
+            s->columns = calloc(s->column_count, sizeof(*s->columns));
+            s->column_binds = calloc(s->column_count, sizeof(*s->column_binds));
+            if (s->columns == NULL || s->column_binds == NULL) {
+                mysql_free_result(meta);
+                free_columns(s);
+                stmt_error(e, CIS_ERR_RESOURCE_EXHAUSTED, 0, "db.stmt_no_memory");
+                return CIS_ERR_RESOURCE_EXHAUSTED;
+            }
+            for (i = 0; i < s->column_count; ++i) {
+                s->columns[i].capacity = CIS_DB_COLUMN_INITIAL_CAPACITY;
+                s->columns[i].buffer = malloc(s->columns[i].capacity);
+                if (s->columns[i].buffer == NULL) {
+                    mysql_free_result(meta);
+                    free_columns(s);
+                    stmt_error(e, CIS_ERR_RESOURCE_EXHAUSTED, 0, "db.stmt_no_memory");
+                    return CIS_ERR_RESOURCE_EXHAUSTED;
+                }
+                s->columns[i].field = fields[i];
+                memset(&s->column_binds[i], 0, sizeof(MYSQL_BIND));
+                s->column_binds[i].buffer_type = MYSQL_TYPE_STRING;
+                s->column_binds[i].buffer = s->columns[i].buffer;
+                s->column_binds[i].buffer_length = s->columns[i].capacity;
+                s->column_binds[i].length = &s->columns[i].length;
+                s->column_binds[i].is_null = &s->columns[i].is_null;
+                s->column_binds[i].error = &s->columns[i].error;
+            }
+            if (mysql_stmt_bind_result(s->mysql_stmt, s->column_binds) != 0) {
+                unsigned int n = mysql_stmt_errno(s->mysql_stmt);
+                mysql_free_result(meta);
+                free_columns(s);
+                stmt_error(e, map_stmt_error(n), n, "db.stmt_bind_result_failed");
+                return map_stmt_error(n);
+            }
         }
         mysql_free_result(meta);
     }

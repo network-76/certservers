@@ -282,8 +282,10 @@ cis_status_t cis_network_authorization_set_group_network(
         cis_db_fetch_result_t fetched;
         status = prepare(txn,
             "SELECT g.id FROM cis_directory_group_ref g "
+            "JOIN cis_directory_source s ON s.id=g.source_id "
             "JOIN cis_as_network n ON n.id=? "
-            "WHERE g.id=? AND g.is_active=1 AND g.sync_state=1 AND n.enabled=1",
+            "WHERE g.id=? AND g.is_active=1 AND g.sync_state=1 "
+            "AND s.enabled=1 AND n.enabled=1",
             &stmt, out_error);
         if (status == CIS_OK) status = bind_u64(stmt, 0U, as_network_id, out_error);
         if (status == CIS_OK) status = bind_u64(stmt, 1U, directory_group_id, out_error);
@@ -336,9 +338,11 @@ cis_status_t cis_network_authorization_is_group_allowed(
     status = prepare(txn,
         "SELECT 1 FROM cis_network_group_authorization a "
         "JOIN cis_directory_group_ref g ON g.id=a.directory_group_id "
+        "JOIN cis_directory_source s ON s.id=g.source_id "
         "JOIN cis_as_network n ON n.id=a.as_network_id "
         "WHERE a.directory_group_id=? AND a.as_network_id=? "
-        "AND a.enabled=1 AND g.is_active=1 AND g.sync_state=1 AND n.enabled=1 LIMIT 1",
+        "AND a.enabled=1 AND g.is_active=1 AND g.sync_state=1 "
+        "AND s.enabled=1 AND n.enabled=1 LIMIT 1",
         &stmt, out_error);
     if (status == CIS_OK) status = bind_u64(stmt, 0U, directory_group_id, out_error);
     if (status == CIS_OK) status = bind_u64(stmt, 1U, as_network_id, out_error);

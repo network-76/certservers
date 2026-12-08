@@ -436,6 +436,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     # 密码 KDF 适配层仅依赖明确指定的 Tongsuo 安装，不回退链接系统 OpenSSL。
     add_library(cis_password_hash STATIC
         src/auth/password_hash.c
+        src/auth/password_hash_record.c
     )
     target_include_directories(cis_password_hash
         PUBLIC include

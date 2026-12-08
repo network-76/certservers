@@ -185,8 +185,8 @@ int main(void)
     cis_auth_principal_input_t input = {
         CIS_AUTH_PRINCIPAL_LOCAL_ADMIN,
         {"local", 5U},
-        {"authz-application-transaction-test", 35U},
-        {"Authorization Transaction Test", 32U}
+        {"authz-application-transaction-test", 34U},
+        {"Authorization Transaction Test", 30U}
     };
     cis_authz_scope_t scope = {
         CIS_AUTH_SCOPE_AS_NETWORK, {"authz-app-net", 13U}

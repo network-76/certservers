@@ -61,7 +61,7 @@ CIS 至少同步以下对象和关系：
 - 设备组：`cn`、`description`、`member` 中的设备 DN。
 - 人员—设备关系：设备的 `eidmpOwnerUserID` 指向人员的 `eidmpUserID`。公共设备可为空。
 
-用户组成员关系不能依赖 `memberOf`，因为当前目录未启用该 overlay；应从 `ou=Groups` 下组对象的 `member` 反向建立成员关系。设备组同理，按 `member` 解析设备 DN。必须过滤空组占位 DN `cn=admin,<base_dn>`。
+用户组成员关系不能依赖 `memberOf`，因为当前目录未启用该 overlay；应从 `ou=Groups` 下组对象的 `member` 反向建立成员关系。设备组同理，按 `member` 解析设备 DN。必须过滤空组占位 DN `cn=admin,<base_dn>`。参考 LDAP 属性表未定义用户组/设备组通用状态属性；设备组 Webhook 可提供 status，LDAP 全量同步时不得臆造该属性。组是否存在以成功完成的全量对账为依据。
 
 设备 UUID 使用大写归一化；固定 MAC 与辅助 MAC 使用小写冒号格式。辅助 MAC 最多 10 条。设备状态仅 `ACTIVE` 表示有效，其余状态不得自动申请。
 

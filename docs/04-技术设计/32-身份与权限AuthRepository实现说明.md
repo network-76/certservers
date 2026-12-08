@@ -2,13 +2,13 @@
 
 - 文档编号：TECH-AUTHZ-004
 - 版本：V1.0
-- 状态：首批管理 Repository 已实现；Debian 13 x86_64 Run #571 的 15 项 CTest、GCC 静态分析和完整构建通过；麒麟 V10 ARM64 / MariaDB 10.3.39 专项验证待完成
+- 状态：首批管理写接口和主体详情/分页查询接口已实现；新查询接口的 CI 验证待完成；麒麟 V10 ARM64 / MariaDB 10.3.39 专项验证待完成
 - 关联文档：[统一身份主体与权限检查接口设计](29-统一身份主体与权限检查接口设计.md)、[管理账号、角色与权限数据模型设计](30-管理账号角色与权限数据模型设计.md)、[身份与权限 Repository 首期实现说明](31-身份与权限Repository首期实现说明.md)
 
 ## 1. 实现文件
 
 - 公共接口：`include/certservers/repository/auth.h`
-- 实现文件：`src/repository/auth.c`
+- 写接口实现：`src/repository/auth.c`\n- 主体查询接口：`include/certservers/repository/auth_query.h`\n- 主体查询实现：`src/repository/auth_query.c`
 - 公共头文件检查：`tests/unit/public_header_auth.c`
 - MariaDB 集成测试：`tests/integration/auth_repository_integration.c`
 
@@ -88,7 +88,7 @@
 
 测试使用事务回滚或显式清理测试数据，不留下测试账号。测试密码哈希是无认证用途的占位值。
 
-## 7. 尚未完成
+## 8. 尚未完成
 
 本轮不是完整的管理端身份权限子系统，仍需继续实现：
 

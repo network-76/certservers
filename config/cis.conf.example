@@ -7,6 +7,10 @@ name = cis
 environment = production
 socket_path = /run/certservers/api.sock
 socket_mode = 0660
+# HTTP 有界工作线程数、排队连接上限及单请求体最大字节数。
+worker_count = 4
+queue_capacity = 32
+max_body_size = 65536
 run_user = certservers
 run_group = certservers
 

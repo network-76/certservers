@@ -35,9 +35,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 enable_testing()
-add_test(NAME scaffold_smoke COMMAND cis --self-test)
-set_tests_properties(scaffold_smoke PROPERTIES
-    PASS_REGULAR_EXPRESSION "cis scaffold: implementation pending"
+add_test(NAME runtime_smoke COMMAND cis --self-test)
+set_tests_properties(runtime_smoke PROPERTIES
+    PASS_REGULAR_EXPRESSION "cis runtime foundation ready"
 )
 
 # 每个公共头文件由独立翻译单元包含，避免头文件依赖其他头文件的偶然包含顺序。
@@ -71,6 +71,8 @@ add_executable(public_header_smoke
     tests/unit/public_header_directory_authentication.c
     tests/unit/public_header_authentication.c
     tests/unit/public_header_audit_query.c
+    tests/unit/public_header_http_server.c
+    tests/unit/public_header_api_health.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -112,6 +114,36 @@ add_test(NAME password_hash_config_smoke COMMAND password_hash_config_smoke)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
 find_package(Threads REQUIRED)
+
+# HTTP 接入层仅依赖 POSIX Unix 域套接字与 pthread，不引入额外 Web 框架依赖。
+add_library(cis_http STATIC
+    src/http/server.c
+)
+target_include_directories(cis_http PUBLIC include)
+target_link_libraries(cis_http PUBLIC Threads::Threads)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_http PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_library(cis_api STATIC
+    src/api/health.c
+)
+target_include_directories(cis_api PUBLIC include)
+target_link_libraries(cis_api PUBLIC cis_http)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_api PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+target_link_libraries(cis PRIVATE cis_api)
+
+add_executable(http_server_integration
+    tests/integration/http_server_integration.c
+)
+target_link_libraries(http_server_integration PRIVATE cis_api Threads::Threads)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(http_server_integration PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME http_server_integration COMMAND http_server_integration)
+set_tests_properties(http_server_integration PROPERTIES TIMEOUT 15)
 
 # 数据库访问实现是独立静态库；MariaDB 与 pthread 依赖不泄漏到公共头文件。
 add_library(cis_db STATIC

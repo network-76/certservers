@@ -69,7 +69,7 @@ CIS 至少同步以下对象和关系：
 
 同步采用三种机制组合：
 
-1. **首次基线同步**：CIS 通过 LDAP 只读服务账号读取人员、用户组、设备、设备组及成员关系，建立完整本地镜像。
+1. **首次基线同步**：人员、部门、用户组优先通过 EIDMP `GET /identity-api/v1/sync/full` 获取；该接口包含部门、用户和用户组。受控设备、设备组通过 LDAP 只读服务账号读取并建立本地镜像。
 2. **Webhook 增量通知**：企业目录推送 `user.*`、`dept.*`、`group.*`、`device.*`、`device_group.*` 事件。用户组事件包含 `group.created`、`group.updated`、`group.deleted`、`group.members_changed`；成员变更事件中的 `member_users` 是变更后全量用户名列表。接收后按 `event_id` 幂等处理、按 `object_version` 防止旧事件覆盖新数据。
 3. **周期性对账**：定期重新读取 LDAP 目录，补偿 Webhook 漏投递、乱序、处理失败及本地数据异常，校正本地镜像；周期对账是兜底机制。
 

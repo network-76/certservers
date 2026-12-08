@@ -119,7 +119,7 @@ add_library(cis_application STATIC
     src/application/network_authorization.c
     src/application/authorization.c
 )
-target_include_directories(cis_application PUBLIC include)
+target_include_directories(cis_application PUBLIC include PRIVATE src/auth)
 target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)

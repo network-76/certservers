@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -124,7 +125,7 @@ static void free_config(cis_db_t *db)
 
 static unsigned int timeout_seconds(uint32_t milliseconds)
 {
-    uint32_t seconds = (milliseconds + 999U) / 1000U;
+    uint32_t seconds = milliseconds / 1000U + ((milliseconds % 1000U) != 0U ? 1U : 0U);
     if (seconds == 0U) {
         seconds = 1U;
     }
@@ -234,6 +235,9 @@ cis_status_t cis_db_open(const cis_db_config_t *config,
     uint32_t i;
     unsigned int mysql_error = 0U;
 
+    if (out_db != NULL) {
+        *out_db = NULL;
+    }
     if (config == NULL || out_db == NULL ||
         config->endpoint.data == NULL || config->database.data == NULL ||
         config->username.data == NULL || config->password.data == NULL ||
@@ -290,13 +294,25 @@ cis_status_t cis_db_open(const cis_db_config_t *config,
     }
 
     db->slots = (db_slot_t *)calloc(db->pool_max, sizeof(*db->slots));
-    if (db->slots == NULL ||
-        pthread_mutex_init(&db->mutex, NULL) != 0 ||
-        pthread_cond_init(&db->condition, NULL) != 0) {
+    if (db->slots == NULL) {
+        free_config(db);
+        free(db);
+        set_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, 0U, "db.no_memory");
+        return CIS_ERR_RESOURCE_EXHAUSTED;
+    }
+    if (pthread_mutex_init(&db->mutex, NULL) != 0) {
         free(db->slots);
         free_config(db);
         free(db);
-        set_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, 0U, "db.sync_init_failed");
+        set_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, 0U, "db.mutex_init_failed");
+        return CIS_ERR_RESOURCE_EXHAUSTED;
+    }
+    if (pthread_cond_init(&db->condition, NULL) != 0) {
+        (void)pthread_mutex_destroy(&db->mutex);
+        free(db->slots);
+        free_config(db);
+        free(db);
+        set_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, 0U, "db.condition_init_failed");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
 
@@ -343,7 +359,17 @@ cis_status_t cis_db_close(cis_db_t *db, uint32_t timeout_ms,
 
     (void)pthread_mutex_lock(&db->mutex);
     db->closing = 1;
-    while (db->leased_count != 0U) {
+    for (;;) {
+        int connecting = 0;
+        for (i = 0U; i < db->pool_max; ++i) {
+            if (db->slots[i].state == SLOT_CONNECTING) {
+                connecting = 1;
+                break;
+            }
+        }
+        if (db->leased_count == 0U && connecting == 0) {
+            break;
+        }
         wait_result = pthread_cond_timedwait(&db->condition, &db->mutex, &deadline);
         if (wait_result == ETIMEDOUT) {
             (void)pthread_mutex_unlock(&db->mutex);

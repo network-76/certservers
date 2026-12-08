@@ -53,11 +53,12 @@ static int cis_config_copy_field(char *target, size_t capacity, const char *valu
 
 /* 检查当前 section/key 是否已出现，防止后定义项静默覆盖前定义项。 */
 static int cis_config_has_key(
-    const cis_config_t *config, const char *section, const char *key)
+    const cis_config_t *config, size_t count,
+    const char *section, const char *key)
 {
     size_t index;
 
-    for (index = 0U; index < config->count; ++index) {
+    for (index = 0U; index < count; ++index) {
         if (strcmp(config->entries[index].section, section) == 0 &&
             strcmp(config->entries[index].key, key) == 0) {
             return 1;
@@ -103,7 +104,7 @@ static int cis_config_parse_line(
     if (!cis_config_copy_field((char[CIS_CONFIG_KEY_MAX]){0},
                                CIS_CONFIG_KEY_MAX, key) ||
         strlen(value) >= CIS_CONFIG_VALUE_MAX ||
-        cis_config_has_key(config, section, key) ||
+        cis_config_has_key(config, *out_count, section, key) ||
         *out_count >= CIS_CONFIG_MAX_ENTRIES) {
         return 0;
     }

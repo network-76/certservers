@@ -178,7 +178,8 @@ int main(void)
     const char *username = getenv("CIS_TEST_DB_USER");
     const char *password = getenv("CIS_TEST_DB_PASSWORD");
     cis_db_config_t config;
-    cis_db_txn_options_t write_options = {0U};
+    cis_db_txn_options_t write_options = {0U, CIS_DB_ISOLATION_READ_COMMITTED};
+    cis_db_txn_options_t default_options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_t *db = NULL;
     cis_db_txn_t *txn = NULL;
     cis_error_t error;
@@ -246,6 +247,23 @@ int main(void)
         test_fail("create trusted principal handle", &error);
         goto cleanup;
     }
+
+    /* 默认隔离级别不能被误当作满足授权一致性的事务。 */
+    if (cis_db_txn_begin(db, &default_options, &txn, &error) != CIS_OK) {
+        test_fail("begin default isolation check", &error);
+        goto cleanup;
+    }
+    allowed = 1U;
+    if (cis_authz_check(txn, principal, test_view("certificate.issue"),
+            test_view("certificate"), &scope, &allowed, &error) !=
+            CIS_ERR_INVALID_STATE || allowed != 0U) {
+        fputs("authorization accepted a transaction without READ COMMITTED\\n",
+              stderr);
+        goto cleanup;
+    }
+    (void)cis_db_txn_rollback(txn, NULL);
+    cis_db_txn_destroy(txn);
+    txn = NULL;
 
     /* 主事务通过统一授权检查后，继续执行受保护写操作但暂不提交。 */
     if (cis_db_txn_begin(db, &write_options, &txn, &error) != CIS_OK ||

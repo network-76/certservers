@@ -57,8 +57,7 @@ static cis_status_t password_hash_argon2id(
     unsigned int memory_kib = policy->argon2id_memory_kib;
     unsigned int lanes = policy->argon2id_parallelism;
     unsigned int version = 0x13U;
-    static const uint8_t empty_ad = 0U;
-    OSSL_PARAM parameters[8];
+    OSSL_PARAM parameters[7];
     size_t index = 0U;
     cis_status_t status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
 
@@ -82,8 +81,6 @@ static cis_status_t password_hash_argon2id(
     parameters[index++] = OSSL_PARAM_construct_uint("memcost", &memory_kib);
     parameters[index++] = OSSL_PARAM_construct_uint("lanes", &lanes);
     parameters[index++] = OSSL_PARAM_construct_uint("version", &version);
-    parameters[index++] = OSSL_PARAM_construct_octet_string(
-        "ad", (void *)&empty_ad, 0U);
     parameters[index] = OSSL_PARAM_construct_end();
 
     ERR_clear_error();
@@ -161,6 +158,9 @@ cis_status_t cis_password_hash_generate_salt(
     if (out_error != NULL) {
         memset(out_error, 0, sizeof(*out_error));
     }
+    if (out_salt != NULL) {
+        out_salt->len = 0U;
+    }
     if (out_salt == NULL || out_salt->data == NULL ||
         !password_hash_lengths(policy, &salt_length, &hash_length) ||
         out_salt->capacity < salt_length || salt_length > (size_t)INT_MAX) {
@@ -194,6 +194,9 @@ cis_status_t cis_password_hash_derive(
 
     if (out_error != NULL) {
         memset(out_error, 0, sizeof(*out_error));
+    }
+    if (out_hash != NULL) {
+        out_hash->len = 0U;
     }
     if (out_hash == NULL || out_hash->data == NULL ||
         (password.data == NULL && password.len != 0U) ||

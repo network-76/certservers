@@ -422,7 +422,7 @@ static int directory_auth_read_secret(const char *path, char *buffer,
     fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return 0;
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        (info.st_mode & (S_IWGRP | S_IWOTH)) != 0 ||
+        (info.st_mode & (S_IROTH | S_IWGRP | S_IWOTH)) != 0 ||
         (info.st_uid != 0U && info.st_uid != geteuid()) ||
         info.st_size <= 0 || (uintmax_t)info.st_size >= capacity) {
         close(fd);

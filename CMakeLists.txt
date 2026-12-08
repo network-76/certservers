@@ -336,6 +336,20 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
         DEPENDS db_migration_integration
     )
 
+    add_executable(directory_principal_integration
+        tests/integration/directory_principal_integration.c
+    )
+    target_link_libraries(directory_principal_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(directory_principal_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME directory_principal_integration COMMAND directory_principal_integration)
+    set_tests_properties(directory_principal_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
     add_executable(admin_bootstrap_integration
         tests/integration/admin_bootstrap_integration.c
     )

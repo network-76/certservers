@@ -269,8 +269,7 @@ cis_status_t cis_auth_credential_repository_update_password_hash(
     cis_error_t *out_error)
 {
     static const char sql[] =
-        "UPDATE cis_admin_account SET password_hash=?,"
-        "password_changed_at=UTC_TIMESTAMP(6) "
+        "UPDATE cis_admin_account SET password_hash=? "
         "WHERE principal_id=? AND password_hash=?";
     cis_db_value_t values[3];
     uint64_t affected = 0U;

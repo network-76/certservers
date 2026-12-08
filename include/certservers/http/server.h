@@ -21,9 +21,6 @@ extern "C" {
 #define CIS_HTTP_HEADER_NAME_MAX 64U
 #define CIS_HTTP_HEADER_VALUE_MAX 1024U
 #define CIS_HTTP_RESPONSE_BODY_MAX 65536U
-#define CIS_HTTP_RESPONSE_HEADER_COUNT_MAX 8U
-#define CIS_HTTP_RESPONSE_HEADER_NAME_MAX 64U
-#define CIS_HTTP_RESPONSE_HEADER_VALUE_MAX 2048U
 
 typedef struct cis_http_server cis_http_server_t;
 
@@ -46,11 +43,6 @@ typedef struct {
     char content_type[128];
     char body[CIS_HTTP_RESPONSE_BODY_MAX];
     size_t body_length;
-    size_t header_count;
-    struct {
-        char name[CIS_HTTP_RESPONSE_HEADER_NAME_MAX];
-        char value[CIS_HTTP_RESPONSE_HEADER_VALUE_MAX];
-    } headers[CIS_HTTP_RESPONSE_HEADER_COUNT_MAX];
 } cis_http_response_t;
 
 typedef struct {

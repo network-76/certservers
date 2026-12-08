@@ -348,7 +348,11 @@ static void cis_http_process_connection(cis_http_server_t *server, int descripto
                        "application/json; charset=utf-8");
         if (server->handler(&request, &response, server->user_data) != CIS_OK ||
             response.status_code < 100U || response.status_code > 599U ||
-            response.body_length > sizeof(response.body) ||\n            !cis_http_response_headers_valid(&response) ||\n            (response.content_type[0] != '\\0' &&\n             (strchr(response.content_type, '\\r') != NULL ||\n              strchr(response.content_type, '\\n') != NULL)))
+            response.body_length > sizeof(response.body) ||
+            !cis_http_response_headers_valid(&response) ||
+            (response.content_type[0] != '\0' &&
+             (strchr(response.content_type, '\r') != NULL ||
+              strchr(response.content_type, '\n') != NULL)))
             cis_http_set_error(&response, 500U, "INTERNAL_ERROR");
     }
     cis_http_write_response(descriptor, &response);

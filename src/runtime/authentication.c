@@ -116,10 +116,3 @@ cis_audit_query_service_t *cis_runtime_authentication_audit_service(
 {
     return runtime == NULL ? NULL : runtime->audit;
 }
-
-/* 返回运行时集合拥有的会话服务。 */
-cis_auth_session_service_t *cis_runtime_authentication_session_service(
-    cis_runtime_authentication_t *runtime)
-{
-    return runtime == NULL ? NULL : runtime->session;
-}

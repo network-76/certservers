@@ -62,12 +62,31 @@ add_executable(public_header_smoke
     tests/unit/public_header_auth.c
     tests/unit/public_header_auth_session.c
     tests/unit/public_header_auth_credential.c
+    tests/unit/public_header_config.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(public_header_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_test(NAME public_headers_compile COMMAND public_header_smoke)
+
+# 配置解析独立于数据库和认证逻辑，便于启动早期执行严格配置校验。
+add_library(cis_config STATIC
+    src/config/config.c
+)
+target_include_directories(cis_config PUBLIC include)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_config PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(config_parser_smoke
+    tests/unit/config_parser_smoke.c
+)
+target_link_libraries(config_parser_smoke PRIVATE cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(config_parser_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME config_parser_smoke COMMAND config_parser_smoke)
 
 # MariaDB Server 与 Connector/C 是两个独立组件。
 # 本目标只验证客户端开发依赖和基础 API，不要求 CI 启动数据库服务。

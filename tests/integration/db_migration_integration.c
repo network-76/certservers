@@ -263,6 +263,75 @@ cleanup:
 }
 
 /*
+ * 校验权限模型迁移初始化了三个内置角色和权限点映射，且没有创建默认账号。
+ */
+static int verify_authz_seed_data(cis_db_t *db, cis_error_t *error)
+{
+    cis_db_txn_options_t options = {1U};
+    cis_db_txn_t *txn = NULL;
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched;
+    cis_db_value_t value;
+    uint64_t counts[7] = {0U};
+    size_t index;
+    int result = 1;
+
+    if (cis_db_txn_begin(db, &options, &txn, error) != CIS_OK ||
+        cis_db_stmt_prepare(txn,
+            view_of("SELECT "
+                    "(SELECT COUNT(*) FROM cis_auth_role),"
+                    "(SELECT COUNT(*) FROM cis_auth_permission),"
+                    "(SELECT COUNT(*) FROM cis_auth_role_permission),"
+                    "(SELECT COUNT(*) FROM cis_auth_principal),"
+                    "(SELECT COUNT(*) FROM cis_admin_account),"
+                    "(SELECT COUNT(*) FROM cis_auth_role_permission rp "
+                    " JOIN cis_auth_role r ON r.id=rp.role_id "
+                    " WHERE r.role_code='operator'),"
+                    "(SELECT COUNT(*) FROM cis_auth_role_permission rp "
+                    " JOIN cis_auth_role r ON r.id=rp.role_id "
+                    " WHERE r.role_code='auditor')"),
+            &stmt, error) != CIS_OK ||
+        cis_db_stmt_execute(stmt, error) != CIS_OK ||
+        cis_db_stmt_fetch(stmt, &fetched, error) != CIS_OK ||
+        fetched != CIS_DB_FETCH_ROW) {
+        goto cleanup;
+    }
+
+    for (index = 0U; index < 7U; ++index) {
+        if (cis_db_stmt_column(stmt, index, &value, error) != CIS_OK) {
+            goto cleanup;
+        }
+        if (value.type == CIS_DB_VALUE_U64) {
+            counts[index] = value.as.u64;
+        } else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0) {
+            counts[index] = (uint64_t)value.as.i64;
+        } else {
+            goto cleanup;
+        }
+    }
+
+    if (counts[0] != 3U || counts[1] != 11U || counts[2] != 14U ||
+        counts[3] != 0U || counts[4] != 0U ||
+        counts[5] != 2U || counts[6] != 1U) {
+        fputs("authorization seed data mismatch\n", stderr);
+        goto cleanup;
+    }
+    result = 0;
+
+cleanup:
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (txn != NULL) {
+        if (result == 0) {
+            if (cis_db_txn_commit(txn, error) != CIS_OK) result = 1;
+        } else {
+            (void)cis_db_txn_rollback(txn, NULL);
+        }
+        cis_db_txn_destroy(txn);
+    }
+    return result;
+}
+
+/*
  * 运行数据库迁移集成测试，覆盖并发执行、重复执行、中断状态、校验和及正式结构迁移。
  */
 int main(void)
@@ -381,7 +450,8 @@ int main(void)
         goto cleanup;
     }
     if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
-        version != 14U || verify_production_tables(db, &error) != 0) {
+        version != 14U || verify_production_tables(db, &error) != 0 ||
+        verify_authz_seed_data(db, &error) != 0) {
         fail("verify production schema", &error);
         goto cleanup;
     }

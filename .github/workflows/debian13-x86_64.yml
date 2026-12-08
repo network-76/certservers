@@ -20,7 +20,7 @@ jobs:
       - name: 安装构建工具与数据库客户端开发依赖
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake build-essential git pkg-config libmariadb-dev mariadb-server mariadb-client
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake build-essential git pkg-config libmariadb-dev libldap2-dev mariadb-server mariadb-client
           rm -rf /var/lib/apt/lists/*
 
       - name: 检出代码

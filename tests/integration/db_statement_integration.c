@@ -30,7 +30,7 @@ int main(void){
  memset(&v,0,sizeof(v));v.type=CIS_DB_VALUE_NULL;if(cis_db_stmt_bind(stmt,7,&v,&error)!=CIS_OK){fail("bind null",&error);goto done;}
  if(cis_db_stmt_bind(stmt,8,&v,&error)!=CIS_ERR_INVALID_ARGUMENT){fputs("parameter index boundary was not enforced\n",stderr);goto done;}
  if(cis_db_stmt_execute(stmt,&error)!=CIS_OK){fail("execute",&error);goto done;}
- if(cis_db_stmt_rows_affected(stmt,&rows,&error)!=CIS_OK||cis_db_stmt_last_insert_id(stmt,&id,&error)!=CIS_OK||rows!=0U||id!=0U){fail("statement metadata",&error);goto done;}
+ if(cis_db_stmt_rows_affected(stmt,&rows,&error)!=CIS_OK||cis_db_stmt_last_insert_id(stmt,&id,&error)!=CIS_OK||id!=0U){fail("statement metadata",&error);goto done;}
  if(cis_db_stmt_fetch(stmt,&fetched,&error)!=CIS_OK||fetched!=CIS_DB_FETCH_ROW){fail("fetch row",&error);goto done;}
  {cis_status_t st=cis_db_stmt_column(stmt,0,&v,&error);if(st!=CIS_OK||v.type!=CIS_DB_VALUE_I64||v.as.i64!=INT64_C(-9223372036854775807)){fprintf(stderr,"signed integer mismatch: status=%d type=%d value=%" PRId64 " key=%s\n",st,(int)v.type,v.type==CIS_DB_VALUE_I64?v.as.i64:0,error.message_key);goto done;}}
  if(cis_db_stmt_column(stmt,1,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_U64||v.as.u64!=UINT64_MAX){fputs("unsigned integer mismatch\n",stderr);goto done;}

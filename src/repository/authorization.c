@@ -159,3 +159,56 @@ cis_status_t cis_authz_repository_check(
         authz_error(out_error, status, "authz.repository_check_failed");
     return status;
 }
+
+
+/*
+ * 锁定当前主体并校验句柄版本。
+ * 使用当前读（SELECT ... FOR UPDATE），避免事务早先建立的一致性快照掩盖已提交的撤权。
+ * 主体行锁由调用方事务持有至提交/回滚；所有授权变更必须在同事务递增该主体版本。
+ */
+cis_status_t cis_authz_repository_lock_principal(
+    cis_db_txn_t *txn,
+    uint64_t principal_id,
+    uint64_t expected_authz_version,
+    cis_error_t *out_error)
+{
+    static const char sql[] =
+        "SELECT enabled,authz_version FROM cis_auth_principal "
+        "WHERE id=? FOR UPDATE";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    uint64_t enabled = 0U;
+    uint64_t current_version = 0U;
+
+    if (txn == NULL || principal_id == 0U) {
+        authz_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                    "authz.invalid_principal_lock_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    authz_error(out_error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, out_error);
+    if (status == CIS_OK) status = bind_u64(stmt, 0U, principal_id, out_error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, out_error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, out_error);
+    if (status == CIS_OK && fetched != CIS_DB_FETCH_ROW) {
+        authz_error(out_error, CIS_ERR_INVALID_STATE,
+                    "authz.principal_missing_or_invalid");
+        status = CIS_ERR_INVALID_STATE;
+    }
+    if (status == CIS_OK)
+        status = read_u64(stmt, 0U, &enabled, out_error);
+    if (status == CIS_OK)
+        status = read_u64(stmt, 1U, &current_version, out_error);
+    if (status == CIS_OK &&
+        (enabled != 1U || current_version != expected_authz_version)) {
+        authz_error(out_error, CIS_ERR_INVALID_STATE,
+                    "authz.principal_handle_stale");
+        status = CIS_ERR_INVALID_STATE;
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK && out_error != NULL && out_error->code == CIS_OK)
+        authz_error(out_error, status, "authz.principal_lock_failed");
+    return status;
+}

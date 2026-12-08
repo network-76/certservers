@@ -36,6 +36,15 @@ cis_status_t cis_network_service_set_as_network_enabled(
     cis_error_t *out_error
 );
 
+cis_status_t cis_network_service_set_group_network(
+    cis_db_t *db,
+    uint64_t directory_group_id,
+    uint64_t as_network_id,
+    uint8_t enabled,
+    const cis_operation_context_t *context,
+    cis_error_t *out_error
+);
+
 #ifdef __cplusplus
 }
 #endif

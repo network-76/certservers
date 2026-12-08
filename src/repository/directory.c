@@ -73,7 +73,7 @@ static cis_status_t require_source(cis_db_txn_t *txn, uint64_t source_id,
     cis_db_stmt_t *stmt = NULL;
     cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
     cis_status_t status = prepare(txn,
-        "SELECT id FROM cis_directory_source WHERE id=?",
+        "SELECT id FROM cis_directory_source WHERE id=? FOR UPDATE",
         &stmt, error);
     if (status == CIS_OK) status = bind_u64(stmt, 0U, source_id, error);
     if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
@@ -171,7 +171,8 @@ cis_status_t cis_directory_sync_upsert_group(
             "VALUES (?,?,?,?,?,2,1,UTC_TIMESTAMP(6)) "
             "ON DUPLICATE KEY UPDATE display_name=VALUES(display_name), "
             "distinguished_name=VALUES(distinguished_name), "
-            "sync_state=2, is_active=1, updated_at=UTC_TIMESTAMP(6)",
+            "sync_state=2, is_active=1, last_synced_at=UTC_TIMESTAMP(6), "
+            "updated_at=UTC_TIMESTAMP(6)",
             &stmt, out_error);
     }
     if (status == CIS_OK) status = bind_u64(stmt, 0U, source_id, out_error);
@@ -202,8 +203,8 @@ cis_status_t cis_directory_sync_complete(
     if (status == CIS_OK) {
         status = prepare(txn,
             "UPDATE cis_directory_group_ref "
-            "SET sync_state=1, last_synced_at=UTC_TIMESTAMP(6), "
-            "updated_at=UTC_TIMESTAMP(6) WHERE source_id=?",
+            "SET sync_state=1, updated_at=UTC_TIMESTAMP(6) "
+            "WHERE source_id=?",
             &stmt, out_error);
     }
     if (status == CIS_OK) status = bind_u64(stmt, 0U, source_id, out_error);

@@ -8,6 +8,7 @@
 #include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 
 struct cis_auth_principal {
@@ -22,6 +23,7 @@ static void principal_error(cis_error_t *error, cis_status_t status,
                             const char *key)
 {
     if (error == NULL) return;
+    memset(error, 0, sizeof(*error));
     error->code = status;
     (void)snprintf(error->message_key, sizeof(error->message_key), "%s", key);
 }

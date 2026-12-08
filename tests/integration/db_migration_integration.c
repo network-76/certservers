@@ -159,7 +159,7 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
             view_of("SELECT COUNT(*) FROM information_schema.tables "
                     "WHERE table_schema=DATABASE() AND table_name IN "
                     "('cis_directory_source','cis_directory_group_ref',"
-                    "'cis_as_network','cis_network_group_authorization')"),
+                    "'cis_as_network','cis_network_group_authorization','cis_audit_event')"),
             &stmt, error) != CIS_OK ||
         cis_db_stmt_execute(stmt, error) != CIS_OK ||
         cis_db_stmt_fetch(stmt, &fetched, error) != CIS_OK ||

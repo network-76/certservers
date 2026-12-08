@@ -199,7 +199,7 @@ cis_status_t cis_auth_session_create(
     if (status != CIS_OK) goto cleanup;
     status = cis_db_txn_begin(service->db, &options, &txn, out_error);
     if (status != CIS_OK) goto cleanup;
-    status = cis_auth_repository_get_principal(
+    status = cis_auth_repository_get_principal_for_update(
         txn, principal_id, session_copy_principal, &state, out_error);
     if (status != CIS_OK) goto rollback;
     if (state.enabled == 0U || state.authz_version != authz_version ||
@@ -266,7 +266,7 @@ cis_status_t cis_auth_session_authenticate(
         goto rollback;
     }
     if (status != CIS_OK) goto rollback;
-    status = cis_auth_repository_get_principal(
+    status = cis_auth_repository_get_principal_for_update(
         txn, session.principal_id, session_copy_principal, &state, out_error);
     if (status == CIS_ERR_NOT_FOUND) {
         status = session_app_denied(out_error);
@@ -370,7 +370,7 @@ cis_status_t cis_auth_session_revoke_principal(
     if (status != CIS_OK) return status;
     status = cis_db_txn_begin(service->db, &options, &txn, out_error);
     if (status != CIS_OK) goto cleanup;
-    status = cis_auth_repository_get_principal(
+    status = cis_auth_repository_get_principal_for_update(
         txn, principal_id, session_copy_principal, &state, out_error);
     if (status != CIS_OK) goto rollback;
     if (state.enabled == 0U || state.authz_version != authz_version) {

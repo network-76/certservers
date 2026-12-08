@@ -143,9 +143,12 @@ add_library(cis_auth STATIC
 )
 
 # 企业目录认证依赖 OpenLDAP 客户端库；LDAP 网络访问仅发生在认证应用服务层。
-find_path(OPENLDAP_INCLUDE_DIR ldap.h REQUIRED)
-find_library(OPENLDAP_LDAP_LIBRARY NAMES ldap REQUIRED)
-find_library(OPENLDAP_LBER_LIBRARY NAMES lber REQUIRED)
+find_path(OPENLDAP_INCLUDE_DIR ldap.h)
+find_library(OPENLDAP_LDAP_LIBRARY NAMES ldap)
+find_library(OPENLDAP_LBER_LIBRARY NAMES lber)
+if(NOT OPENLDAP_INCLUDE_DIR OR NOT OPENLDAP_LDAP_LIBRARY OR NOT OPENLDAP_LBER_LIBRARY)
+    message(FATAL_ERROR "OpenLDAP development files are required (Debian: libldap2-dev; Kylin: openldap-devel)")
+endif()
 add_library(cis_directory_authentication STATIC
     src/application/directory_authentication.c
 )

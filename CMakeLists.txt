@@ -66,6 +66,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_password_hash.c
     tests/unit/public_header_auth_password_hash.c
     tests/unit/public_header_local_authentication.c
+    tests/unit/public_header_application_auth_session.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -454,6 +455,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
     add_library(cis_authentication STATIC
         src/application/local_authentication.c
+        src/application/auth_session.c
     )
     target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth)
     target_link_libraries(cis_authentication PUBLIC

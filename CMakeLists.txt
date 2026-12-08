@@ -8,6 +8,26 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+# 配置阶段强制检查 C 源文件、头文件和测试源文件行数，防止超过 700 行。
+file(GLOB_RECURSE CIS_C_CODE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/src/*.c"
+    "${CMAKE_SOURCE_DIR}/include/*.h"
+    "${CMAKE_SOURCE_DIR}/tests/*.c"
+    "${CMAKE_SOURCE_DIR}/tools/*.c"
+)
+foreach(CIS_CODE_FILE IN LISTS CIS_C_CODE_FILES)
+    file(READ "${CIS_CODE_FILE}" CIS_CODE_CONTENT)
+    string(REGEX MATCHALL "\\n" CIS_CODE_NEWLINES "${CIS_CODE_CONTENT}")
+    list(LENGTH CIS_CODE_NEWLINES CIS_CODE_LINE_COUNT)
+    if(NOT CIS_CODE_CONTENT MATCHES "\\n$")
+        math(EXPR CIS_CODE_LINE_COUNT "${CIS_CODE_LINE_COUNT} + 1")
+    endif()
+    if(CIS_CODE_LINE_COUNT GREATER 700)
+        message(FATAL_ERROR
+            "源代码文件超过 700 行限制：${CIS_CODE_FILE}（${CIS_CODE_LINE_COUNT} 行）")
+    endif()
+endforeach()
+
 add_executable(certservers src/main.c)
 target_include_directories(certservers PRIVATE include)
 

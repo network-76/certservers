@@ -139,8 +139,9 @@ int main(void)
     if (!http_test_request(socket_path,
         "GET /api/v1/health/ready HTTP/1.1\r\nHost: localhost\r\n\r\n",
         response, sizeof(response)) ||
-        strstr(response, "200 OK") == NULL || strstr(response, "\\"ready\\"") == NULL) {
-        fputs("readiness did not reflect initialized dependencies\\n", stderr);
+        strstr(response, "200 OK") == NULL ||
+        strstr(response, "\"ready\"") == NULL) {
+        fputs("readiness did not reflect initialized dependencies\n", stderr);
         cis_http_server_stop(server);
         (void)pthread_join(thread, NULL);
         thread_started = 0;
@@ -150,7 +151,7 @@ int main(void)
     if (!http_test_request(socket_path,
         "POST /api/v1/health/live HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n",
         response, sizeof(response)) || strstr(response, "405 Method Not Allowed") == NULL) {
-        fputs("health probe accepted an unsupported method\\n", stderr);
+        fputs("health probe accepted an unsupported method\n", stderr);
         cis_http_server_stop(server);
         (void)pthread_join(thread, NULL);
         thread_started = 0;

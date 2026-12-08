@@ -80,8 +80,13 @@ static int test_checksum_mismatch(cis_db_t *db, cis_error_t *error)
         (void)rmdir(directory);
         return 1;
     }
-    if (fputs("CREATE TABLE cis_migration_probe (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB;\\n-- changed checksum\\n", file) < 0 ||
-        fclose(file) != 0) {
+    if (fputs("CREATE TABLE cis_migration_probe (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB;\\n-- changed checksum\\n", file) < 0) {
+        (void)fclose(file);
+        (void)unlink(file_path);
+        (void)rmdir(directory);
+        return 1;
+    }
+    if (fclose(file) != 0) {
         (void)unlink(file_path);
         (void)rmdir(directory);
         return 1;

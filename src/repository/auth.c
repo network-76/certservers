@@ -194,6 +194,37 @@ static cis_status_t auth_is_builtin_admin_role(
     return status;
 }
 
+/* 主体授权版本递增；用于账号、角色分配等变更使既有主体句柄失效。 */
+static cis_status_t auth_bump_principal_version(cis_db_txn_t *txn,
+                                                uint64_t principal_id,
+                                                cis_error_t *error)
+{
+    uint64_t affected = 0U;
+    cis_status_t status = auth_exec(txn,
+        "UPDATE cis_auth_principal SET authz_version=authz_version+1,"
+        "updated_at=UTC_TIMESTAMP(6) WHERE id=?",
+        (cis_db_value_t[]){auth_u64(principal_id)}, 1U,
+        NULL, &affected, error);
+    if (status == CIS_OK && affected == 0U) {
+        auth_repo_error(error, CIS_ERR_NOT_FOUND, "auth_repository.principal_not_found");
+        return CIS_ERR_NOT_FOUND;
+    }
+    return status;
+}
+
+/* 角色状态或权限点发生变化时，递增所有关联主体的授权版本。 */
+static cis_status_t auth_bump_role_principals(cis_db_txn_t *txn,
+                                              uint64_t role_id,
+                                              cis_error_t *error)
+{
+    return auth_exec(txn,
+        "UPDATE cis_auth_principal p "
+        "JOIN cis_auth_principal_role pr ON pr.principal_id=p.id "
+        "SET p.authz_version=p.authz_version+1,p.updated_at=UTC_TIMESTAMP(6) "
+        "WHERE pr.role_id=?",
+        (cis_db_value_t[]){auth_u64(role_id)}, 1U, NULL, NULL, error);
+}
+
 cis_status_t cis_auth_repository_create_principal(
     cis_db_txn_t *txn, const cis_auth_principal_input_t *input,
     uint64_t *out_principal_id, cis_error_t *out_error)
@@ -322,6 +353,8 @@ cis_status_t cis_auth_repository_set_admin_account_status(
             return CIS_ERR_NOT_FOUND;
         }
     }
+    if (status == CIS_OK && affected > 0U)
+        status = auth_bump_principal_version(txn, principal_id, out_error);
     return status;
 }
 
@@ -361,6 +394,8 @@ cis_status_t cis_auth_repository_set_role_enabled(
             return CIS_ERR_NOT_FOUND;
         }
     }
+    if (status == CIS_OK && affected > 0U)
+        status = auth_bump_role_principals(txn, role_id, out_error);
     return status;
 }
 
@@ -387,6 +422,8 @@ cis_status_t cis_auth_repository_set_role_permission(
                         "auth_repository.role_permission_not_found");
         return CIS_ERR_NOT_FOUND;
     }
+    if (status == CIS_OK && affected > 0U)
+        status = auth_bump_role_principals(txn, role_id, out_error);
     return status;
 }
 
@@ -396,6 +433,8 @@ cis_status_t cis_auth_repository_assign_role(
     cis_error_t *out_error)
 {
     cis_db_value_t values[4];
+    uint64_t affected = 0U;
+    cis_status_t status;
     if (txn == NULL || principal_id == 0U || role_id == 0U ||
         scope_type < 1U || scope_type > 3U ||
         !auth_text_valid(scope_object_id, 128U, scope_type == 1U) ||
@@ -409,11 +448,14 @@ cis_status_t cis_auth_repository_assign_role(
     values[1] = auth_u64(role_id);
     values[2] = auth_u64(scope_type);
     values[3] = auth_text(scope_object_id);
-    return auth_exec(txn,
+    status = auth_exec(txn,
         "INSERT INTO cis_auth_principal_role "
         "(principal_id,role_id,scope_type,scope_object_id,enabled) VALUES (?,?,?,?,1) "
         "ON DUPLICATE KEY UPDATE enabled=1,updated_at=UTC_TIMESTAMP(6)",
-        values, 4U, NULL, NULL, out_error);
+        values, 4U, NULL, &affected, out_error);
+    if (status == CIS_OK && affected > 0U)
+        status = auth_bump_principal_version(txn, principal_id, out_error);
+    return status;
 }
 
 cis_status_t cis_auth_repository_revoke_role(
@@ -451,5 +493,7 @@ cis_status_t cis_auth_repository_revoke_role(
                         "auth_repository.role_assignment_not_found");
         return CIS_ERR_NOT_FOUND;
     }
+    if (status == CIS_OK)
+        status = auth_bump_principal_version(txn, principal_id, out_error);
     return status;
 }

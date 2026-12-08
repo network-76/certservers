@@ -227,6 +227,14 @@ cis_status_t cis_auth_credential_repository_record_failure(
         *out_locked = (uint8_t)locked;
     }
     if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    /* 达到临时锁定阈值时递增主体授权版本，使已有会话和主体句柄立即失效。 */
+    if (status == CIS_OK && locked != 0U) {
+        status = credential_execute(txn,
+            "UPDATE cis_auth_principal SET authz_version=authz_version+1,"
+            "updated_at=UTC_TIMESTAMP(6) WHERE id=?",
+            (cis_db_value_t[]){credential_u64(principal_id)}, 1U,
+            NULL, out_error);
+    }
     return status;
 }
 

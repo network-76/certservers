@@ -27,17 +27,17 @@ foreach(CIS_CODE_FILE IN LISTS CIS_C_CODE_FILES)
     endif()
 endforeach()
 
-add_executable(certservers src/main.c)
-target_include_directories(certservers PRIVATE include)
+add_executable(cis src/main.c)
+target_include_directories(cis PRIVATE include)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(certservers PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(cis PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 enable_testing()
-add_test(NAME scaffold_smoke COMMAND certservers)
+add_test(NAME scaffold_smoke COMMAND cis)
 set_tests_properties(scaffold_smoke PROPERTIES
-    PASS_REGULAR_EXPRESSION "certservers scaffold: implementation pending"
+    PASS_REGULAR_EXPRESSION "cis scaffold: implementation pending"
 )
 
 # 每个公共头文件由独立翻译单元包含，避免头文件依赖其他头文件的偶然包含顺序。
@@ -364,7 +364,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
 
 endif()
 
-install(TARGETS certservers cis-migrate RUNTIME DESTINATION sbin)
+install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
 
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)
 set(TONGSUO_ROOT "" CACHE PATH "Absolute Tongsuo installation prefix")

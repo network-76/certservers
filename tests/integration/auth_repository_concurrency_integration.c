@@ -65,15 +65,13 @@ static void *revoke_admin_thread(void *opaque)
     arg->operation_status = CIS_ERR_INTERNAL;
     arg->finish_status = CIS_ERR_INTERNAL;
 
-    if (cis_db_txn_begin(arg->db, &options, &txn, &error) != CIS_OK) {
-        arg->operation_status = error.code;
-        return NULL;
-    }
     barrier_status = pthread_barrier_wait(arg->barrier);
     if (barrier_status != 0 && barrier_status != PTHREAD_BARRIER_SERIAL_THREAD) {
         arg->operation_status = CIS_ERR_INTERNAL;
-        (void)cis_db_txn_rollback(txn, NULL);
-        cis_db_txn_destroy(txn);
+        return NULL;
+    }
+    if (cis_db_txn_begin(arg->db, &options, &txn, &error) != CIS_OK) {
+        arg->operation_status = error.code;
         return NULL;
     }
     arg->operation_status = cis_auth_repository_revoke_role(

@@ -157,12 +157,9 @@ static int test_deadlock(cis_db_t *db)
         workers[i].barrier = &barrier;
         workers[i].first_id = (int)i + 1;
         if (pthread_create(&threads[i], NULL, deadlock_worker, &workers[i]) != 0) {
-            fputs("deadlock worker creation failed\n", stderr);
-            /* Barrier participants are fixed; abort rather than strand a worker. */
-            (void)pthread_cancel(threads[0]);
-            (void)pthread_join(threads[0], NULL);
-            (void)pthread_barrier_destroy(&barrier);
-            goto cleanup;
+            fputs("deadlock worker creation failed\\n", stderr);
+            /* Barrier participants are fixed; terminate rather than strand a worker. */
+            exit(1);
         }
     }
     for (i = 0U; i < 2U; ++i) {

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "certservers/db/db.h"
+#include "certservers/db/statement.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -39,6 +40,112 @@ static void *transaction_worker(void *argument)
     }
     cis_db_txn_destroy(txn);
     return NULL;
+}
+
+static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
+                                cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_status_t status = cis_db_stmt_prepare(txn, view_of(sql), &stmt, error);
+    if (status == CIS_OK) {
+        status = cis_db_stmt_execute(stmt, error);
+    }
+    if (stmt != NULL) {
+        cis_db_stmt_destroy(stmt);
+    }
+    return status;
+}
+
+static int test_lock_wait_timeout(cis_db_t *db)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *holder = NULL;
+    cis_db_txn_t *waiter = NULL;
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_value_t value;
+    cis_error_t error;
+    cis_status_t status;
+    int result = 1;
+
+    if (cis_db_txn_begin(db, &options, &holder, &error) != CIS_OK ||
+        execute_sql(holder,
+            "CREATE TABLE IF NOT EXISTS cis_db_lock_test ("
+            "id INT NOT NULL PRIMARY KEY, value INT NOT NULL"
+            ") ENGINE=InnoDB", &error) != CIS_OK ||
+        execute_sql(holder, "DELETE FROM cis_db_lock_test", &error) != CIS_OK ||
+        execute_sql(holder,
+            "INSERT INTO cis_db_lock_test (id, value) VALUES (1, 0)",
+            &error) != CIS_OK ||
+        cis_db_txn_commit(holder, &error) != CIS_OK) {
+        fprintf(stderr, "lock test setup failed: %s (%u)\n",
+                error.message_key, error.detail_code);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(holder);
+    holder = NULL;
+
+    if (cis_db_txn_begin(db, &options, &holder, &error) != CIS_OK ||
+        execute_sql(holder,
+            "UPDATE cis_db_lock_test SET value = 1 WHERE id = 1",
+            &error) != CIS_OK) {
+        fprintf(stderr, "lock holder setup failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+
+    if (cis_db_txn_begin(db, &options, &waiter, &error) != CIS_OK ||
+        execute_sql(waiter, "SET SESSION innodb_lock_wait_timeout = 1",
+                    &error) != CIS_OK ||
+        cis_db_stmt_prepare(waiter,
+            view_of("UPDATE cis_db_lock_test SET value = 2 WHERE id = 1"),
+            &stmt, &error) != CIS_OK) {
+        fprintf(stderr, "lock waiter setup failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+
+    status = cis_db_stmt_execute(stmt, &error);
+    if (status != CIS_ERR_RETRYABLE || error.detail_code != 1205U) {
+        fprintf(stderr, "lock timeout mapping mismatch: status=%d detail=%u key=%s\n",
+                (int)status, error.detail_code, error.message_key);
+        goto cleanup;
+    }
+    cis_db_stmt_destroy(stmt);
+    stmt = NULL;
+
+    if (cis_db_txn_commit(waiter, &error) != CIS_ERR_INVALID_STATE) {
+        fputs("transaction remained active after lock timeout rollback\n", stderr);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(waiter);
+    waiter = NULL;
+
+    if (cis_db_txn_rollback(holder, &error) != CIS_OK) {
+        fprintf(stderr, "lock holder rollback failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(holder);
+    holder = NULL;
+
+    if (cis_db_txn_begin(db, &options, &holder, &error) != CIS_OK ||
+        execute_sql(holder, "DROP TABLE cis_db_lock_test", &error) != CIS_OK ||
+        cis_db_txn_commit(holder, &error) != CIS_OK) {
+        fprintf(stderr, "lock test cleanup failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(holder);
+    holder = NULL;
+    result = 0;
+
+cleanup:
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (waiter != NULL) {
+        (void)cis_db_txn_rollback(waiter, NULL);
+        cis_db_txn_destroy(waiter);
+    }
+    if (holder != NULL) {
+        (void)cis_db_txn_rollback(holder, NULL);
+        cis_db_txn_destroy(holder);
+    }
+    return result;
 }
 
 int main(void)
@@ -108,6 +215,11 @@ int main(void)
             fputs("concurrent transaction worker failed\n", stderr);
             return 1;
         }
+    }
+
+    if (test_lock_wait_timeout(db) != 0) {
+        fputs("lock wait timeout integration failed\n", stderr);
+        return 1;
     }
 
     if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK) {

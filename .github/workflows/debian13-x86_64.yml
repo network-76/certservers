@@ -1,0 +1,51 @@
+name: Debian 13 x86_64 构建验证
+
+on:
+  # 仅在功能里程碑完成后手动触发；日常提交不自动下载依赖或执行完整验证。
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debian13-x86_64:
+    name: Debian 13 x86_64 编译与基础检查
+    runs-on: ubuntu-latest
+    container:
+      image: debian:13
+    steps:
+      - name: 安装构建工具与数据库客户端开发依赖
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake build-essential git pkg-config libmariadb-dev libldap2-dev mariadb-server mariadb-client
+          rm -rf /var/lib/apt/lists/*
+
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCERTSERVERS_WITH_MARIADB_TESTS=ON
+
+      - name: 编译
+        run: cmake --build build --parallel
+
+      - name: 初始化并启动 MariaDB 测试实例
+        run: |
+          mariadb-install-db --datadir=/tmp/cis-db --auth-root-authentication-method=normal --skip-test-db --user=root
+          mariadbd --user=root --datadir=/tmp/cis-db --socket=/tmp/cis-db.sock --pid-file=/tmp/cis-db.pid --skip-networking --log-error=/tmp/cis-db.log &
+          for attempt in $(seq 1 30); do
+            if mariadb-admin --socket=/tmp/cis-db.sock -uroot ping >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          mariadb-admin --socket=/tmp/cis-db.sock -uroot ping
+          mariadb --socket=/tmp/cis-db.sock -uroot -e "CREATE DATABASE cis; CREATE USER 'cis_test'@'localhost' IDENTIFIED BY 'cis_test_password'; GRANT ALL PRIVILEGES ON cis.* TO 'cis_test'@'localhost'; GRANT SUPER ON *.* TO 'cis_test'@'localhost';"
+
+      - name: 运行 CTest
+        run: ctest --test-dir build --output-on-failure
+
+      - name: GCC 静态分析构建
+        run: |
+          cmake -S . -B build-analyzer -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fanalyzer"
+          cmake --build build-analyzer --parallel

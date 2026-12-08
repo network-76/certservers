@@ -1,0 +1,613 @@
+cmake_minimum_required(VERSION 3.16)
+project(certservers VERSION 0.1.0 LANGUAGES C)
+
+# 工程代码规范：功能代码（src/include/tools）单文件不得超过 700 行；tests 测试代码不受此限制。
+# 新增和修改代码必须提供必要的中文注释。模块应按职责拆分，避免超大文件。
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+# 配置阶段强制检查功能代码行数；测试代码不纳入 700 行限制。
+file(GLOB_RECURSE CIS_C_CODE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/src/*.c"
+    "${CMAKE_SOURCE_DIR}/include/*.h"
+    "${CMAKE_SOURCE_DIR}/tools/*.c"
+)
+foreach(CIS_CODE_FILE IN LISTS CIS_C_CODE_FILES)
+    file(READ "${CIS_CODE_FILE}" CIS_CODE_CONTENT)
+    string(REGEX MATCHALL "\n" CIS_CODE_NEWLINES "${CIS_CODE_CONTENT}")
+    list(LENGTH CIS_CODE_NEWLINES CIS_CODE_LINE_COUNT)
+    if(NOT CIS_CODE_CONTENT MATCHES "\n$")
+        math(EXPR CIS_CODE_LINE_COUNT "${CIS_CODE_LINE_COUNT} + 1")
+    endif()
+    if(CIS_CODE_LINE_COUNT GREATER 700)
+        message(FATAL_ERROR
+            "功能代码文件超过 700 行限制：${CIS_CODE_FILE}（${CIS_CODE_LINE_COUNT} 行）")
+    endif()
+endforeach()
+
+add_executable(cis src/main.c)
+target_include_directories(cis PRIVATE include)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+enable_testing()
+add_test(NAME runtime_smoke COMMAND cis --self-test)
+set_tests_properties(runtime_smoke PROPERTIES
+    PASS_REGULAR_EXPRESSION "cis runtime foundation ready"
+)
+
+# 每个公共头文件由独立翻译单元包含，避免头文件依赖其他头文件的偶然包含顺序。
+add_executable(public_header_smoke
+    tests/unit/public_header_smoke_main.c
+    tests/unit/public_header_types.c
+    tests/unit/public_header_status.c
+    tests/unit/public_header_error.c
+    tests/unit/public_header_string.c
+    tests/unit/public_header_bytes.c
+    tests/unit/public_header_time.c
+    tests/unit/public_header_id.c
+    tests/unit/public_header_db.c
+    tests/unit/public_header_statement.c
+    tests/unit/public_header_migration.c
+    tests/unit/public_header_network_authorization.c
+    tests/unit/public_header_directory.c
+    tests/unit/public_header_audit.c
+    tests/unit/public_header_application_network_authorization.c
+    tests/unit/public_header_application_authorization.c
+    tests/unit/public_header_authorization.c
+    tests/unit/public_header_auth.c
+    tests/unit/public_header_auth_session.c
+    tests/unit/public_header_auth_credential.c
+    tests/unit/public_header_config.c
+    tests/unit/public_header_password_hash.c
+    tests/unit/public_header_auth_password_hash.c
+    tests/unit/public_header_local_authentication.c
+    tests/unit/public_header_application_auth_session.c
+    tests/unit/public_header_admin_bootstrap.c
+    tests/unit/public_header_directory_authentication.c
+    tests/unit/public_header_authentication.c
+    tests/unit/public_header_audit_query.c
+    tests/unit/public_header_http_server.c
+    tests/unit/public_header_api_health.c
+    tests/unit/public_header_runtime_authentication.c
+)
+target_include_directories(public_header_smoke PRIVATE include)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(public_header_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME public_headers_compile COMMAND public_header_smoke)
+
+# 配置解析独立于数据库和认证逻辑，便于启动早期执行严格配置校验。
+add_library(cis_config STATIC
+    src/config/config.c
+    src/config/password_hash.c
+)
+target_include_directories(cis_config PUBLIC include)
+target_link_libraries(cis PRIVATE cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_config PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(config_parser_smoke
+    tests/unit/config_parser_smoke.c
+)
+target_link_libraries(config_parser_smoke PRIVATE cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(config_parser_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME config_parser_smoke COMMAND config_parser_smoke)
+
+add_executable(password_hash_config_smoke
+    tests/unit/password_hash_config_smoke.c
+)
+target_link_libraries(password_hash_config_smoke PRIVATE cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(password_hash_config_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME password_hash_config_smoke COMMAND password_hash_config_smoke)
+
+# MariaDB Server 与 Connector/C 是两个独立组件。
+# 本目标只验证客户端开发依赖和基础 API，不要求 CI 启动数据库服务。
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
+find_package(Threads REQUIRED)
+
+# HTTP 接入层仅依赖 POSIX Unix 域套接字与 pthread，不引入额外 Web 框架依赖。
+add_library(cis_http STATIC
+    src/http/server.c
+)
+target_include_directories(cis_http PUBLIC include)
+target_link_libraries(cis_http PUBLIC Threads::Threads)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_http PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_library(cis_api STATIC
+    src/api/health.c
+)
+target_include_directories(cis_api PUBLIC include)
+target_link_libraries(cis_api PUBLIC cis_http)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_api PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+target_link_libraries(cis PRIVATE cis_api)
+
+add_executable(http_server_integration
+    tests/integration/http_server_integration.c
+)
+target_link_libraries(http_server_integration PRIVATE cis_api Threads::Threads)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(http_server_integration PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME http_server_integration COMMAND http_server_integration)
+set_tests_properties(http_server_integration PROPERTIES TIMEOUT 15)
+
+# 数据库访问实现是独立静态库；MariaDB 与 pthread 依赖不泄漏到公共头文件。
+add_library(cis_db STATIC
+    src/db/db.c
+    src/db/statement.c
+    src/db/migration.c
+)
+
+add_library(cis_repository STATIC
+    src/repository/network_authorization.c
+    src/repository/authorization.c
+    src/repository/auth.c
+    src/repository/auth_query.c
+    src/repository/auth_session.c
+    src/repository/auth_credential.c
+    src/repository/admin_bootstrap.c
+    src/repository/directory.c
+    src/repository/audit.c
+    src/repository/audit_query.c
+)
+target_include_directories(cis_repository PUBLIC include)
+target_link_libraries(cis_repository PUBLIC cis_db)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_repository PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
+# 身份句柄独立于数据库 Repository；仅认证模块内部拥有创建能力。
+add_library(cis_auth STATIC
+    src/auth/principal.c
+)
+
+# 企业目录认证依赖 OpenLDAP 客户端库；LDAP 网络访问仅发生在认证应用服务层。
+find_path(OPENLDAP_INCLUDE_DIR ldap.h)
+find_library(OPENLDAP_LDAP_LIBRARY NAMES ldap)
+find_library(OPENLDAP_LBER_LIBRARY NAMES lber)
+if(NOT OPENLDAP_INCLUDE_DIR OR NOT OPENLDAP_LDAP_LIBRARY OR NOT OPENLDAP_LBER_LIBRARY)
+    message(FATAL_ERROR "OpenLDAP development files are required (Debian: libldap2-dev; Kylin: openldap-devel)")
+endif()
+add_library(cis_directory_authentication STATIC
+    src/application/directory_authentication.c
+)
+target_include_directories(cis_directory_authentication
+    PUBLIC include
+    PRIVATE src/auth "${OPENLDAP_INCLUDE_DIR}"
+)
+target_link_libraries(cis_directory_authentication
+    PUBLIC cis_repository cis_auth cis_config
+    PRIVATE "${OPENLDAP_LDAP_LIBRARY}" "${OPENLDAP_LBER_LIBRARY}"
+)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+target_include_directories(cis_auth PUBLIC include PRIVATE src/auth)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_auth PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(auth_principal_handle_smoke
+    tests/unit/auth_principal_handle.c
+)
+target_include_directories(auth_principal_handle_smoke PRIVATE src/auth)
+target_link_libraries(auth_principal_handle_smoke PRIVATE cis_auth)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(auth_principal_handle_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME auth_principal_handle_smoke COMMAND auth_principal_handle_smoke)
+
+add_library(cis_application STATIC
+    src/application/network_authorization.c
+    src/application/authorization.c
+    src/application/audit_query.c
+)
+target_include_directories(cis_application PUBLIC include PRIVATE src/auth)
+target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+target_include_directories(cis_db PUBLIC include)
+target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_db PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# 运行时数据库配置与连接池生命周期适配；不将密码或 Connector/C 类型暴露给 HTTP 层。
+add_library(cis_runtime_database STATIC src/runtime/database.c)
+target_include_directories(cis_runtime_database PUBLIC include)
+target_link_libraries(cis_runtime_database PUBLIC cis_db cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_runtime_database PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+target_link_libraries(cis PRIVATE cis_runtime_database)
+target_link_libraries(cis PRIVATE cis_directory_authentication)
+
+add_executable(runtime_database_config_smoke tests/unit/runtime_database_config_smoke.c)
+target_link_libraries(runtime_database_config_smoke PRIVATE cis_runtime_database)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(runtime_database_config_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME runtime_database_config_smoke COMMAND runtime_database_config_smoke)
+
+add_executable(mariadb_connector_smoke
+    tests/integration/mariadb_connector_smoke.c
+)
+target_link_libraries(mariadb_connector_smoke PRIVATE PkgConfig::MARIADB)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(mariadb_connector_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME mariadb_connector_smoke COMMAND mariadb_connector_smoke)
+
+add_executable(cis-migrate
+    tools/cis_migrate.c
+)
+target_link_libraries(cis-migrate PRIVATE cis_db)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis-migrate PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_test(NAME cis_migrate_help COMMAND cis-migrate --help)
+set_tests_properties(cis_migrate_help PROPERTIES
+    PASS_REGULAR_EXPRESSION "CIS_DB_SOCKET"
+)
+
+add_executable(db_api_smoke
+    tests/unit/db_api_smoke.c
+)
+target_link_libraries(db_api_smoke PRIVATE cis_db)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(db_api_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME db_api_validation COMMAND db_api_smoke)
+
+option(CERTSERVERS_WITH_MARIADB_TESTS "Enable tests requiring a live MariaDB server" OFF)
+if(CERTSERVERS_WITH_MARIADB_TESTS)
+    add_executable(db_transaction_integration
+        tests/integration/db_transaction_integration.c
+    )
+    target_link_libraries(db_transaction_integration PRIVATE cis_db Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(db_transaction_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME db_transaction_integration COMMAND db_transaction_integration)
+    set_tests_properties(db_transaction_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+    )
+
+    add_executable(db_statement_integration
+        tests/integration/db_statement_integration.c
+    )
+    target_link_libraries(db_statement_integration PRIVATE cis_db)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(db_statement_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME db_statement_integration COMMAND db_statement_integration)
+    set_tests_properties(db_statement_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+    )
+
+    add_executable(db_dml_integration
+        tests/integration/db_dml_integration.c
+    )
+    target_link_libraries(db_dml_integration PRIVATE cis_db)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(db_dml_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME db_dml_integration COMMAND db_dml_integration)
+    set_tests_properties(db_dml_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+    )
+
+    add_executable(db_migration_integration
+        tests/integration/db_migration_integration.c
+    )
+    target_link_libraries(db_migration_integration PRIVATE cis_db)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(db_migration_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME db_migration_integration COMMAND db_migration_integration)
+    set_tests_properties(db_migration_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password;CIS_TEST_MIGRATIONS_DIR=${CMAKE_SOURCE_DIR}/tests/fixtures/migrations;CIS_TEST_PRODUCTION_MIGRATIONS_DIR=${CMAKE_SOURCE_DIR}/migrations"
+        TIMEOUT 30
+    )
+
+    add_executable(audit_repository_integration
+        tests/integration/audit_repository_integration.c
+    )
+    target_link_libraries(audit_repository_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(audit_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME audit_repository_integration COMMAND audit_repository_integration)
+    set_tests_properties(audit_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+
+    add_executable(auth_repository_concurrency_integration
+        tests/integration/auth_repository_concurrency_integration.c
+    )
+    target_link_libraries(auth_repository_concurrency_integration PRIVATE cis_repository Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(auth_repository_concurrency_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME auth_repository_concurrency_integration COMMAND auth_repository_concurrency_integration)
+    set_tests_properties(auth_repository_concurrency_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(auth_query_repository_integration
+        tests/integration/auth_query_repository_integration.c
+    )
+    target_link_libraries(auth_query_repository_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(auth_query_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME auth_query_repository_integration COMMAND auth_query_repository_integration)
+    set_tests_properties(auth_query_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(auth_repository_integration
+        tests/integration/auth_repository_integration.c
+    )
+    target_link_libraries(auth_repository_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(auth_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME auth_repository_integration COMMAND auth_repository_integration)
+    set_tests_properties(auth_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(directory_principal_integration
+        tests/integration/directory_principal_integration.c
+    )
+    target_link_libraries(directory_principal_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(directory_principal_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME directory_principal_integration COMMAND directory_principal_integration)
+    set_tests_properties(directory_principal_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(admin_bootstrap_integration
+        tests/integration/admin_bootstrap_integration.c
+    )
+    target_link_libraries(admin_bootstrap_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(admin_bootstrap_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME admin_bootstrap_integration COMMAND admin_bootstrap_integration)
+    set_tests_properties(admin_bootstrap_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(auth_credential_repository_integration
+        tests/integration/auth_credential_repository_integration.c
+    )
+    target_link_libraries(auth_credential_repository_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(auth_credential_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME auth_credential_repository_integration COMMAND auth_credential_repository_integration)
+    set_tests_properties(auth_credential_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(auth_session_repository_integration
+        tests/integration/auth_session_repository_integration.c
+    )
+    target_link_libraries(auth_session_repository_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(auth_session_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME auth_session_repository_integration COMMAND auth_session_repository_integration)
+    set_tests_properties(auth_session_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(authz_repository_integration
+        tests/integration/authz_repository_integration.c
+    )
+    target_link_libraries(authz_repository_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(authz_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME authz_repository_integration COMMAND authz_repository_integration)
+    set_tests_properties(authz_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(authz_application_integration
+        tests/integration/authz_application_integration.c
+    )
+    target_include_directories(authz_application_integration PRIVATE src/auth)
+    target_link_libraries(authz_application_integration PRIVATE cis_application Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(authz_application_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME authz_application_integration COMMAND authz_application_integration)
+    set_tests_properties(authz_application_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(audit_query_application_integration
+        tests/integration/audit_query_application_integration.c
+    )
+    target_include_directories(audit_query_application_integration PRIVATE src/auth)
+    target_link_libraries(audit_query_application_integration PRIVATE cis_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(audit_query_application_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME audit_query_application_integration COMMAND audit_query_application_integration)
+    set_tests_properties(audit_query_application_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(network_authorization_audit_integration
+        tests/integration/network_authorization_audit_integration.c
+    )
+    target_link_libraries(network_authorization_audit_integration PRIVATE cis_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(network_authorization_audit_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME network_authorization_audit_integration COMMAND network_authorization_audit_integration)
+    set_tests_properties(network_authorization_audit_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(network_authorization_integration
+        tests/integration/network_authorization_integration.c
+    )
+    target_link_libraries(network_authorization_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(network_authorization_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME network_authorization_integration COMMAND network_authorization_integration)
+    set_tests_properties(network_authorization_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+
+endif()
+
+install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
+
+option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)
+set(TONGSUO_ROOT "" CACHE PATH "Absolute Tongsuo installation prefix")
+
+if(CERTSERVERS_WITH_TONGSUO)
+    if(NOT TONGSUO_ROOT)
+        message(FATAL_ERROR "CERTSERVERS_WITH_TONGSUO requires -DTONGSUO_ROOT=/absolute/prefix")
+    endif()
+
+    find_path(TONGSUO_INCLUDE_DIR openssl/tsapi.h
+        PATHS "${TONGSUO_ROOT}/include"
+        NO_DEFAULT_PATH
+        REQUIRED
+    )
+    find_library(TONGSUO_SSL_LIBRARY ssl
+        PATHS "${TONGSUO_ROOT}/lib" "${TONGSUO_ROOT}/lib64"
+        NO_DEFAULT_PATH
+        REQUIRED
+    )
+    find_library(TONGSUO_CRYPTO_LIBRARY crypto
+        PATHS "${TONGSUO_ROOT}/lib" "${TONGSUO_ROOT}/lib64"
+        NO_DEFAULT_PATH
+        REQUIRED
+    )
+
+    add_executable(tongsuo_smoke tests/tongsuo_smoke.c)
+    target_include_directories(tongsuo_smoke PRIVATE "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(tongsuo_smoke PRIVATE
+        "${TONGSUO_SSL_LIBRARY}"
+        "${TONGSUO_CRYPTO_LIBRARY}"
+    )
+    set_target_properties(tongsuo_smoke PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    add_test(NAME tongsuo_8_5_tsapi_smoke COMMAND tongsuo_smoke)
+
+    # 密码 KDF 适配层仅依赖明确指定的 Tongsuo 安装，不回退链接系统 OpenSSL。
+    add_library(cis_password_hash STATIC
+        src/auth/password_hash.c
+        src/auth/password_hash_record.c
+    )
+    target_include_directories(cis_password_hash
+        PUBLIC include
+        PRIVATE "${TONGSUO_INCLUDE_DIR}"
+    )
+    target_link_libraries(cis_password_hash PUBLIC "${TONGSUO_CRYPTO_LIBRARY}")
+    set_target_properties(cis_password_hash PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_password_hash PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
+    add_library(cis_authentication STATIC
+        src/application/local_authentication.c
+        src/application/admin_bootstrap.c
+        src/application/auth_session.c
+        src/application/authentication.c
+    )
+    target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis_authentication PUBLIC
+        cis_repository cis_auth cis_password_hash cis_directory_authentication
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # 运行时统一装配本地认证、目录登录、会话和审计查询服务。
+    add_library(cis_runtime_authentication STATIC src/runtime/authentication.c)
+    target_include_directories(cis_runtime_authentication PUBLIC include)
+    target_link_libraries(cis_runtime_authentication PUBLIC cis_authentication cis_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_runtime_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis PRIVATE cis_runtime_authentication)
+    target_compile_definitions(cis PRIVATE CIS_WITH_TONGSUO=1)
+endif()
+
+
+if(CERTSERVERS_WITH_TONGSUO)
+    # 首次管理员初始化命令仅在铜锁可用时构建，避免链接系统 OpenSSL。
+    add_executable(cis-admin-init src/tools/admin_init.c)
+    target_include_directories(cis-admin-init PRIVATE include "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis-admin-init PRIVATE cis_config cis_authentication)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis-admin-init PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    install(TARGETS cis-admin-init RUNTIME DESTINATION sbin)
+endif()

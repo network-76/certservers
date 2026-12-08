@@ -1,0 +1,22 @@
+CREATE TABLE cis_directory_source (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    source_code VARCHAR(64) NOT NULL,
+    display_name VARCHAR(128) NOT NULL,
+    source_type TINYINT UNSIGNED NOT NULL,
+    endpoint VARCHAR(255) NOT NULL,
+    base_dn VARCHAR(1024) NOT NULL,
+    bind_identity VARCHAR(255) NULL,
+    credential_ref VARCHAR(255) NULL,
+    external_id_attribute VARCHAR(64) NOT NULL,
+    tls_mode TINYINT UNSIGNED NOT NULL,
+    tls_ca_ref VARCHAR(255) NULL,
+    tls_verify_peer TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    connect_timeout_ms INT UNSIGNED NOT NULL DEFAULT 5000,
+    read_timeout_ms INT UNSIGNED NOT NULL DEFAULT 5000,
+    enabled TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_cis_directory_source_code (source_code),
+    KEY idx_cis_directory_source_enabled (enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

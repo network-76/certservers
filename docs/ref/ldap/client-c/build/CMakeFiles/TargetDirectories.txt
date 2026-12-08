@@ -1,0 +1,8 @@
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/edit_cache.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/test.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/test_device_utils.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/eidmp-ldap-client.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/rebuild_cache.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/ac_auth_demo.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/eidmp_ldap_shared.dir
+/mnt/d/project/EIDMP/src/client-c/build/CMakeFiles/eidmp_ldap_static.dir

@@ -135,6 +135,12 @@ static cis_status_t audit_query_collect_event(
                           "audit_query.invalid_repository_record");
         return CIS_ERR_INTEGRITY;
     }
+    if ((uint64_t)event->occurred_at_utc_ms > (uint64_t)INT64_MAX ||
+        (event->metadata_json.data == NULL && event->metadata_json.len != 0U)) {
+        audit_query_error(error, CIS_ERR_INTEGRITY,
+                          "audit_query.invalid_repository_record");
+        return CIS_ERR_INTEGRITY;
+    }
     item = &collector->result->items[collector->result->count];
     memset(item, 0, sizeof(*item));
     item->event_id = event_id;

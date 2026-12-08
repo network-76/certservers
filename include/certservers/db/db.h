@@ -1,3 +1,7 @@
+/*
+ * 中文接口说明：数据库管理器与事务句柄均为不透明对象；事务由应用用例拥有，
+ * Repository 仅借用事务。提交结果不确定时不得将业务写操作当作普通失败重试。
+ */
 #ifndef CERTSERVERS_DB_DB_H
 #define CERTSERVERS_DB_DB_H
 

@@ -7,12 +7,14 @@
 
 #include "certservers/auth/password_hash.h"
 #include "certservers/repository/auth.h"
+#include "certservers/repository/audit.h"
 
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CIS_ADMIN_BOOTSTRAP_HASH_MAX 512U
 #define CIS_ADMIN_BOOTSTRAP_PASSWORD_MAX 1024U
@@ -103,6 +105,37 @@ cis_status_t cis_admin_bootstrap_first(
     if (status != CIS_OK) {
         (void)cis_db_txn_rollback(txn, NULL);
         goto cleanup;
+    }
+    /* 首位管理员创建成功事件与主体/账号/角色写入同事务提交。 */
+    {
+        struct timespec now;
+        char object_id[32];
+        cis_audit_event_t event;
+        uint64_t event_id = 0U;
+        if (clock_gettime(CLOCK_REALTIME, &now) != 0) {
+            status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+            admin_bootstrap_app_error(out_error, status,
+                                      "admin_bootstrap.clock_unavailable");
+            (void)cis_db_txn_rollback(txn, NULL);
+            goto cleanup;
+        }
+        (void)snprintf(object_id, sizeof(object_id), "%llu",
+                       (unsigned long long)*out_principal_id);
+        memset(&event, 0, sizeof(event));
+        event.occurred_at_utc_ms = (cis_timestamp_t)now.tv_sec * 1000 +
+                                   (cis_timestamp_t)(now.tv_nsec / 1000000L);
+        event.actor_type = CIS_AUDIT_ACTOR_SYSTEM_TASK;
+        event.actor_id = (cis_str_view_t){"cis-admin-init", 14U};
+        event.action_code = (cis_str_view_t){"admin.bootstrap", 15U};
+        event.object_type = (cis_str_view_t){"auth_principal", 14U};
+        event.object_id = (cis_str_view_t){object_id, strlen(object_id)};
+        event.result_code = CIS_AUDIT_RESULT_SUCCESS;
+        status = cis_audit_append_event(txn, &event, &event_id, out_error);
+        OPENSSL_cleanse(object_id, sizeof(object_id));
+        if (status != CIS_OK) {
+            (void)cis_db_txn_rollback(txn, NULL);
+            goto cleanup;
+        }
     }
     status = cis_db_txn_commit(txn, out_error);
     if (status != CIS_OK) *out_principal_id = 0U;

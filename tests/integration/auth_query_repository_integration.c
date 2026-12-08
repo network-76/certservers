@@ -6,6 +6,7 @@
 #include "certservers/db/db.h"
 #include "certservers/repository/auth.h"
 #include "certservers/db/statement.h"
+#include "certservers/db/statement.h"
 #include "certservers/repository/auth_query.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +72,28 @@ static cis_status_t query_operator_role_id(cis_db_txn_t *txn, uint64_t *out_id,
     return status;
 }
 
+/* 读取指定权限点 ID，供角色权限版本失效测试使用。 */
+static cis_status_t query_permission_id(cis_db_txn_t *txn, uint64_t *out_id,
+                                         cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched;
+    cis_db_value_t value;
+    const char *sql = "SELECT id FROM cis_auth_permission WHERE permission_code='certificate.issue'";
+    cis_status_t status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, strlen(sql)}, &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched != CIS_DB_FETCH_ROW) status = CIS_ERR_NOT_FOUND;
+    if (status == CIS_OK) status = cis_db_stmt_column(stmt, 0U, &value, error);
+    if (status == CIS_OK && value.type == CIS_DB_VALUE_U64) *out_id = value.as.u64;
+    else if (status == CIS_OK && value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
+        *out_id = (uint64_t)value.as.i64;
+    else if (status == CIS_OK) status = CIS_ERR_INTEGRITY;
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return status;
+}
+
 int main(void)
 {
     const char *socket_path = getenv("CIS_TEST_DB_SOCKET");
@@ -82,7 +105,7 @@ int main(void)
     cis_db_t *db = NULL;
     cis_db_txn_t *txn = NULL;
     cis_error_t error;
-    uint64_t first_id = 0U, second_id = 0U, next_id = 0U, role_id = 0U;
+    uint64_t first_id = 0U, second_id = 0U, next_id = 0U, role_id = 0U, permission_id = 0U;
     uint64_t initial_version = 0U;
     uint8_t has_more = 0U;
     principal_query_test_state_t state = {0U, 0U, 0U, 0};
@@ -154,6 +177,43 @@ int main(void)
     }
     if (cis_auth_repository_set_role_enabled(txn, role_id, 1U, &error) != CIS_OK) {
         fprintf(stderr, "restore role after version test failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    memset(&state, 0, sizeof(state));
+    status = cis_auth_repository_get_principal(txn, first_id,
+        principal_query_test_callback, &state, &error);
+    if (status != CIS_OK) goto cleanup;
+    initial_version = state.authz_version;
+    if (query_permission_id(txn, &permission_id, &error) != CIS_OK ||
+        cis_auth_repository_set_role_permission(txn, role_id, permission_id, 0U, &error) != CIS_OK) {
+        fprintf(stderr, "remove role permission failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    memset(&state, 0, sizeof(state));
+    status = cis_auth_repository_get_principal(txn, first_id,
+        principal_query_test_callback, &state, &error);
+    if (status != CIS_OK || state.authz_version <= initial_version) {
+        fprintf(stderr, "role permission change did not advance authz_version\n");
+        goto cleanup;
+    }
+    initial_version = state.authz_version;
+    if (cis_auth_repository_set_role_permission(txn, role_id, permission_id, 1U, &error) != CIS_OK ||
+        cis_auth_repository_create_admin_account(txn, first_id,
+            (cis_str_view_t){"auth-query-version-test", 23U},
+            (cis_str_view_t){"$test-only-placeholder", 22U}, &error) != CIS_OK ||
+        cis_auth_repository_set_admin_account_status(txn, first_id, 2U, &error) != CIS_OK) {
+        fprintf(stderr, "account state change fixture failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    memset(&state, 0, sizeof(state));
+    status = cis_auth_repository_get_principal(txn, first_id,
+        principal_query_test_callback, &state, &error);
+    if (status != CIS_OK || state.authz_version <= initial_version) {
+        fprintf(stderr, "account status change did not advance authz_version\n");
+        goto cleanup;
+    }
+    if (cis_auth_repository_set_admin_account_status(txn, first_id, 1U, &error) != CIS_OK) {
+        fprintf(stderr, "restore admin account after version test failed: %s\n", error.message_key);
         goto cleanup;
     }
     memset(&state, 0, sizeof(state));

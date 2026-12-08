@@ -203,7 +203,7 @@ int main(void)
         return fail("open", &error);
     }
     if (pthread_barrier_init(&barrier, NULL, 2U) != 0) {
-        fputs("migration barrier initialization failed\\n", stderr);
+        fputs("migration barrier initialization failed\n", stderr);
         goto cleanup;
     }
     memset(migration_workers, 0, sizeof(migration_workers));
@@ -213,7 +213,7 @@ int main(void)
         migration_workers[worker_index].barrier = &barrier;
         if (pthread_create(&migration_threads[worker_index], NULL,
                            migration_worker, &migration_workers[worker_index]) != 0) {
-            fputs("migration worker creation failed\\n", stderr);
+            fputs("migration worker creation failed\n", stderr);
             exit(1);
         }
     }

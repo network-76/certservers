@@ -8,7 +8,9 @@
 ## 1. 实现文件
 
 - 公共接口：`include/certservers/repository/auth.h`
-- 写接口实现：`src/repository/auth.c`\n- 主体查询接口：`include/certservers/repository/auth_query.h`\n- 主体查询实现：`src/repository/auth_query.c`
+- 写接口实现：`src/repository/auth.c`
+- 主体查询接口：`include/certservers/repository/auth_query.h`
+- 主体查询实现：`src/repository/auth_query.c`
 - 公共头文件检查：`tests/unit/public_header_auth.c`
 - MariaDB 集成测试：`tests/integration/auth_repository_integration.c`
 

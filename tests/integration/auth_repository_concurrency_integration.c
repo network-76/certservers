@@ -133,7 +133,6 @@ int main(void)
     pthread_barrier_t barrier;
     pthread_t threads[2];
     revoke_thread_t args[2];
-    int created = 0;
     int result = 1;
     cis_str_view_t global_scope = {"", 0U};
 
@@ -190,15 +189,13 @@ int main(void)
         (void)pthread_barrier_destroy(&barrier);
         goto cleanup;
     }
-    created = 1;
     if (pthread_create(&threads[1], NULL, revoke_admin_thread, &args[1]) != 0) {
         fputs("second revoke thread creation failed\n", stderr);
-        (void)pthread_cancel(threads[0]);
+        (void)pthread_barrier_wait(&barrier);
         (void)pthread_join(threads[0], NULL);
         (void)pthread_barrier_destroy(&barrier);
         goto cleanup;
     }
-    created = 2;
     (void)pthread_join(threads[0], NULL);
     (void)pthread_join(threads[1], NULL);
     (void)pthread_barrier_destroy(&barrier);
@@ -220,9 +217,6 @@ cleanup:
     if (txn != NULL) {
         (void)cis_db_txn_rollback(txn, NULL);
         cis_db_txn_destroy(txn);
-    }
-    if (created == 0 && ids[0] != 0U) {
-        /* Setup failed before worker launch; cleanup below still removes committed fixtures. */
     }
     if (ids[0] != 0U && ids[1] != 0U &&
         cis_db_txn_begin(db, &options, &txn, &error) == CIS_OK) {

@@ -25,7 +25,7 @@ typedef struct {
 /* 输出命令行帮助，说明配置文件参数。 */
 static void cis_print_help(const char *program)
 {
-    printf("Usage: %s [--config PATH]\\n", program);
+    printf("Usage: %s [--config PATH]\n", program);
     puts("       --help       Show this help");
     puts("       --version    Show version");
 }
@@ -42,22 +42,22 @@ static int cis_parse_unsigned(const char *text, int base,
 {
     char *end = NULL;
     unsigned long value;
-    if (text == NULL || *text == '\\0' || *text == '-') return 0;
+    if (text == NULL || *text == '\0' || *text == '-') return 0;
     errno = 0;
     value = strtoul(text, &end, base);
-    if (errno != 0 || end == text || *end != '\\0' || value > maximum) return 0;
+    if (errno != 0 || end == text || *end != '\0' || value > maximum) return 0;
     *out = value;
     return 1;
 }
 
 /* 从配置读取可选正整数；缺省时使用代码定义的安全默认值。 */
 static int cis_config_unsigned(const cis_config_t *config, const char *key,
-                               unsigned long default_value,
+                               int base, unsigned long default_value,
                                unsigned long maximum, unsigned long *out)
 {
     const char *value = cis_config_get(config, "server", key);
     if (value == NULL) { *out = default_value; return 1; }
-    return cis_parse_unsigned(value, 8, maximum, out);
+    return cis_parse_unsigned(value, base, maximum, out);
 }
 
 /* 等待 SIGINT/SIGTERM 后请求 HTTP 服务有序停止。 */
@@ -101,7 +101,7 @@ int main(int argc, char **argv)
         if (strcmp(argv[index], "--version") == 0 && argc == 2) { cis_print_version(); return 0; }
         if (strcmp(argv[index], "--self-test") == 0 && argc == 2) { puts("cis runtime foundation ready"); return 0; }
         if (strcmp(argv[index], "--config") == 0 && index + 1 < argc) { config_path = argv[++index]; continue; }
-        fprintf(stderr, "invalid command-line argument: %s\\n", argv[index]);
+        fprintf(stderr, "invalid command-line argument: %s\n", argv[index]);
         cis_print_help(argv[0]);
         return 2;
     }
@@ -109,18 +109,18 @@ int main(int argc, char **argv)
     status = cis_config_create(&config);
     if (status == CIS_OK) status = cis_config_load_file(config, config_path, &error_line);
     if (status != CIS_OK) {
-        if (error_line != 0U) fprintf(stderr, "invalid configuration syntax at line %zu\\n", error_line);
-        else fprintf(stderr, "unable to load configuration file: %s\\n", config_path);
+        if (error_line != 0U) fprintf(stderr, "invalid configuration syntax at line %zu\n", error_line);
+        else fprintf(stderr, "unable to load configuration file: %s\n", config_path);
         goto cleanup;
     }
     status = cis_password_hash_config_load(config, &password_policy, error_key, sizeof(error_key));
     if (status != CIS_OK) {
-        fprintf(stderr, "invalid password hash configuration: %s\\n", error_key);
+        fprintf(stderr, "invalid password hash configuration: %s\n", error_key);
         goto cleanup;
     }
     status = cis_runtime_database_open_from_config(config, &database, &database_error);
     if (status != CIS_OK) {
-        fprintf(stderr, "unable to initialize database (status=%d, key=%s)\\n", (int)status, database_error.message_key);
+        fprintf(stderr, "unable to initialize database (status=%d, key=%s)\n", (int)status, database_error.message_key);
         goto cleanup;
     }
 
@@ -129,7 +129,7 @@ int main(int argc, char **argv)
     if (cis_config_get(config, "ldap", "url") != NULL) {
         status = cis_directory_auth_service_create_from_config(database, config, &directory_auth, &service_error);
         if (status != CIS_OK) {
-            fprintf(stderr, "unable to initialize directory service (status=%d, key=%s)\\n", (int)status, service_error.message_key);
+            fprintf(stderr, "unable to initialize directory service (status=%d, key=%s)\n", (int)status, service_error.message_key);
             goto cleanup;
         }
     }
@@ -137,20 +137,20 @@ int main(int argc, char **argv)
     status = cis_runtime_authentication_create(database, config, &password_policy,
         directory_auth, &runtime_auth, &service_error);
     if (status != CIS_OK) {
-        fprintf(stderr, "unable to initialize authentication services (status=%d, key=%s)\\n", (int)status, service_error.message_key);
+        fprintf(stderr, "unable to initialize authentication services (status=%d, key=%s)\n", (int)status, service_error.message_key);
         goto cleanup;
     }
 #endif
 
     socket_path = cis_config_get(config, "server", "socket_path");
     if (socket_path == NULL || socket_path[0] != '/' ||
-        !cis_config_unsigned(config, "socket_mode", 0660U, 0770U, &socket_mode) ||
-        !cis_config_unsigned(config, "worker_count", 4U, 32U, &workers) ||
-        !cis_config_unsigned(config, "queue_capacity", 32U, 128U, &queue_capacity) ||
-        !cis_config_unsigned(config, "max_body_size", 65536U, 1048576U, &max_body) ||
+        !cis_config_unsigned(config, "socket_mode", 8, 0660U, 0770U, &socket_mode) ||
+        !cis_config_unsigned(config, "worker_count", 10, 4U, 32U, &workers) ||
+        !cis_config_unsigned(config, "queue_capacity", 10, 32U, 128U, &queue_capacity) ||
+        !cis_config_unsigned(config, "max_body_size", 10, 65536U, 1048576U, &max_body) ||
         workers == 0U || queue_capacity < workers || max_body == 0U ||
         (socket_mode & 0007U) != 0U || (socket_mode & 0111U) != 0U) {
-        fputs("invalid [server] configuration\\n", stderr);
+        fputs("invalid [server] configuration\n", stderr);
         goto cleanup;
     }
     memset(&server_config, 0, sizeof(server_config));
@@ -160,25 +160,25 @@ int main(int argc, char **argv)
     server_config.queue_capacity = (size_t)queue_capacity;
     server_config.max_body_size = (size_t)max_body;
     status = cis_http_server_create(&server_config, cis_api_health_handle, &health_state, &server);
-    if (status != CIS_OK) { fprintf(stderr, "unable to create HTTP server (status=%d)\\n", (int)status); goto cleanup; }
+    if (status != CIS_OK) { fprintf(stderr, "unable to create HTTP server (status=%d)\n", (int)status); goto cleanup; }
 
     sigemptyset(&signal_set);
     sigaddset(&signal_set, SIGINT);
     sigaddset(&signal_set, SIGTERM);
     if (pthread_sigmask(SIG_BLOCK, &signal_set, NULL) != 0) {
-        fputs("unable to configure termination signals\\n", stderr);
+        fputs("unable to configure termination signals\n", stderr);
         status = CIS_ERR_INTERNAL;
         goto cleanup;
     }
     signal_context.server = server;
     signal_context.signals = signal_set;
     if (pthread_create(&signal_thread, NULL, cis_signal_waiter, &signal_context) != 0) {
-        fputs("unable to create termination signal waiter\\n", stderr);
+        fputs("unable to create termination signal waiter\n", stderr);
         status = CIS_ERR_INTERNAL;
         goto cleanup;
     }
     signal_thread_started = 1;
-    fprintf(stdout, "CIS HTTP service listening on %s\\n", socket_path);
+    fprintf(stdout, "CIS HTTP service listening on %s\n", socket_path);
     fflush(stdout);
     status = cis_http_server_run(server);
     exit_code = status == CIS_OK ? 0 : 1;
@@ -194,10 +194,10 @@ cleanup:
 #endif
     cis_directory_auth_service_destroy(directory_auth);
     if (database != NULL && cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
-        fprintf(stderr, "database shutdown failed (key=%s)\\n", database_error.message_key);
+        fprintf(stderr, "database shutdown failed (key=%s)\n", database_error.message_key);
         exit_code = 1;
     }
     cis_config_destroy(config);
-    if (exit_code != 0 && status != CIS_OK) fprintf(stderr, "CIS stopped with status=%d\\n", (int)status);
+    if (exit_code != 0 && status != CIS_OK) fprintf(stderr, "CIS stopped with status=%d\n", (int)status);
     return exit_code;
 }

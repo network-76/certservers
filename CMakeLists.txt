@@ -35,7 +35,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 enable_testing()
-add_test(NAME scaffold_smoke COMMAND cis)
+add_test(NAME scaffold_smoke COMMAND cis --self-test)
 set_tests_properties(scaffold_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "cis scaffold: implementation pending"
 )
@@ -77,6 +77,7 @@ add_library(cis_config STATIC
     src/config/password_hash.c
 )
 target_include_directories(cis_config PUBLIC include)
+target_link_libraries(cis PRIVATE cis_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_config PRIVATE -Wall -Wextra -Wpedantic)
 endif()

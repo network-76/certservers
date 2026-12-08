@@ -10,6 +10,7 @@
 #include "certservers/config/password_hash.h"
 #include "certservers/db/db.h"
 
+#include <openssl/crypto.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>

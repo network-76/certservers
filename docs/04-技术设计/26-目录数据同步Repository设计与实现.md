@@ -71,12 +71,12 @@ DirectoryRepository 负责将 LDAP/企业目录中已获取的人员组、设备
 
 测试通过真实 MariaDB 集成环境执行。当前 CI MariaDB 服务端版本不等同于目标 MariaDB 10.3.39，兼容验收仍需单独完成。
 
-## 7. 当前未覆盖范围
+目录来源启用/停用不允许由管理接口直接调用 Repository。应用服务接口 `cis_directory_service_set_source_enabled()` 负责开启事务、调用 `cis_directory_set_source_enabled()` 并追加 `directory.source.enable` / `directory.source.disable` 审计事件；业务状态与审计事件原子提交。审计写入失败则回滚目录来源状态变更。\n\n## 7. 当前未覆盖范围
 
 - 目录来源配置的完整增删改查和连接测试；
 - 目录协议适配器、分页同步游标、同步任务调度及 webhook；
 - 人员/设备组成员关系解析；
-- 同步操作与安全审计事件在同一事务中的联动；
+- 目录来源启用/停用已通过应用服务与安全审计事件同事务联动；目录来源配置 CRUD、连接测试及同步任务操作的审计接入仍待实现；
 - 多来源并发同步的任务级互斥与租约机制。
 
 后续增加同步任务互斥时，应以目录来源 ID 为粒度，防止同一来源的两份快照交错提交。当前 Repository 不自行实现跨事务锁或分布式调度。

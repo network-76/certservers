@@ -26,6 +26,7 @@ typedef struct {
     cis_str_view_t ca_bundle_file;      /* 严格验证目录服务器证书的信任链文件 */
     cis_str_view_t user_base_dn;
     cis_str_view_t login_attribute;     /* 例如 uid */
+    cis_str_view_t display_name_attribute; /* 例如 cn */
     cis_str_view_t unique_id_attribute; /* 必须指向稳定的 eidmpUserID */
     uint32_t connect_timeout_seconds;
     uint32_t search_timeout_seconds;

@@ -38,7 +38,7 @@ struct cis_directory_auth_service {
     char bind_dn[DIR_AUTH_MAX_DN + 1U];
     char *bind_password;
     size_t bind_password_length;
-    char ca_bundle_file[DIR_AUTH_MAX_DN + 1U];
+    char tls_trust_bundle_file[DIR_AUTH_MAX_DN + 1U];
     char user_base_dn[DIR_AUTH_MAX_DN + 1U];
     char login_attribute[DIR_AUTH_MAX_ATTRIBUTE + 1U];
     char display_name_attribute[DIR_AUTH_MAX_ATTRIBUTE + 1U];
@@ -206,7 +206,7 @@ static int directory_auth_connect(cis_directory_auth_service_t *service,
         ldap_set_option(ld, LDAP_OPT_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_X_TLS_CACERTFILE,
-                        service->ca_bundle_file) != LDAP_OPT_SUCCESS ||
+                        service->tls_trust_bundle_file) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_X_TLS_REQUIRE_CERT,
                         &require_cert) != LDAP_OPT_SUCCESS) {
         ldap_unbind_ext_s(ld, NULL, NULL);
@@ -331,8 +331,8 @@ cis_status_t cis_directory_auth_service_create(
                              config->source_code, 1U) ||
         !directory_auth_source_valid(config->source_code) ||
         !directory_auth_copy(service->bind_dn, sizeof(service->bind_dn), config->bind_dn, 1U) ||
-        !directory_auth_copy(service->ca_bundle_file, sizeof(service->ca_bundle_file),
-                             config->ca_bundle_file, 1U) ||
+        !directory_auth_copy(service->tls_trust_bundle_file, sizeof(service->tls_trust_bundle_file),
+                             config->tls_trust_bundle_file, 1U) ||
         !directory_auth_copy(service->user_base_dn, sizeof(service->user_base_dn),
                              config->user_base_dn, 1U) ||
         !directory_auth_copy(service->login_attribute, sizeof(service->login_attribute),
@@ -467,7 +467,7 @@ cis_status_t cis_directory_auth_service_create_from_config(
         !directory_auth_config_value(config, "source_code", &values.source_code) ||
         !directory_auth_config_value(config, "bind_dn", &values.bind_dn) ||
         !directory_auth_config_value(config, "bind_password_file", &password_file) ||
-        !directory_auth_config_value(config, "ca_bundle_file", &values.ca_bundle_file) ||
+        !directory_auth_config_value(config, "tls_trust_bundle_file", &values.tls_trust_bundle_file) ||
         !directory_auth_config_value(config, "user_base_dn", &values.user_base_dn) ||
         !directory_auth_config_value(config, "login_attribute", &values.login_attribute) ||
         !directory_auth_config_value(config, "display_name_attribute",

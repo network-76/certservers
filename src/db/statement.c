@@ -339,8 +339,7 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
             return map_stmt_error(n);
         }
     }
-    if (mysql_stmt_attr_set(s->mysql_stmt, STMT_ATTR_UPDATE_MAX_LENGTH, &(my_bool){1}) != 0 ||
-        mysql_stmt_execute(s->mysql_stmt) != 0) {
+    if (mysql_stmt_execute(s->mysql_stmt) != 0) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);
         stmt_error(e, map_stmt_error(n), n, "db.stmt_execute_failed");
         return map_stmt_error(n);

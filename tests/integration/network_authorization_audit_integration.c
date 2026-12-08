@@ -67,12 +67,39 @@ static cis_status_t remove_fixture(cis_db_t *db, cis_error_t *error)
     cis_db_stmt_t *stmt = NULL;
     cis_status_t status = cis_db_txn_begin(db, &options, &txn, error);
     const char *sql =
-        "DELETE FROM cis_audit_event WHERE action_code IN "
-        "('network.as_network.create','network.as_network.enable',"
+        "DELETE FROM cis_audit_event WHERE "
+        "(action_code IN ('network.as_network.create','network.as_network.enable',"
         "'network.as_network.disable') AND object_id IN "
-        "(SELECT CAST(id AS CHAR) FROM cis_as_network "
-        "WHERE network_code IN ('app-audit-test-network','app-audit-rollback-network'))";
+        "(SELECT CAST(id AS CHAR) FROM cis_as_network WHERE network_code IN "
+        "('app-audit-test-network','app-audit-rollback-network'))) OR "
+        "(object_type='network_group_authorization' AND action_code LIKE "
+        "'network.group_authorization.%' AND object_id IN "
+        "(SELECT CONCAT(g.id,':',n.id) FROM cis_directory_group_ref g "
+        "JOIN cis_network_group_authorization a ON a.directory_group_id=g.id "
+        "JOIN cis_as_network n ON n.id=a.as_network_id WHERE g.source_id IN "
+        "(SELECT id FROM cis_directory_source WHERE source_code='app-audit-test-directory')))";
     if (status == CIS_OK) status = cis_db_stmt_prepare(txn, view_of(sql), &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    stmt = NULL;
+    if (status == CIS_OK) status = cis_db_stmt_prepare(txn,
+        view_of("DELETE FROM cis_network_group_authorization WHERE directory_group_id IN "
+                "(SELECT id FROM cis_directory_group_ref WHERE source_id IN "
+                "(SELECT id FROM cis_directory_source WHERE source_code='app-audit-test-directory'))"),
+        &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    stmt = NULL;
+    if (status == CIS_OK) status = cis_db_stmt_prepare(txn,
+        view_of("DELETE FROM cis_directory_group_ref WHERE source_id IN "
+                "(SELECT id FROM cis_directory_source WHERE source_code='app-audit-test-directory')"),
+        &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    stmt = NULL;
+    if (status == CIS_OK) status = cis_db_stmt_prepare(txn,
+        view_of("DELETE FROM cis_directory_source WHERE source_code='app-audit-test-directory'"),
+        &stmt, error);
     if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
     if (stmt != NULL) cis_db_stmt_destroy(stmt);
     stmt = NULL;
@@ -81,6 +108,56 @@ static cis_status_t remove_fixture(cis_db_t *db, cis_error_t *error)
                 "('app-audit-test-network','app-audit-rollback-network')"),
         &stmt, error);
     if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (txn != NULL) {
+        if (status == CIS_OK) status = cis_db_txn_commit(txn, error);
+        else (void)cis_db_txn_rollback(txn, NULL);
+        cis_db_txn_destroy(txn);
+    }
+    return status;
+}
+
+static cis_status_t create_directory_fixture(cis_db_t *db,
+                                            uint64_t *group_id,
+                                            cis_error_t *error)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *txn = NULL;
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_value_t value;
+    cis_status_t status = cis_db_txn_begin(db, &options, &txn, error);
+
+    if (status == CIS_OK) status = cis_db_stmt_prepare(txn,
+        view_of("INSERT INTO cis_directory_source "
+                "(source_code,display_name,source_type,endpoint,base_dn,"
+                "external_id_attribute,tls_mode) VALUES (?,?,1,?,?,?,1)"),
+        &stmt, error);
+    memset(&value, 0, sizeof(value));
+    value.type = CIS_DB_VALUE_TEXT;
+    value.as.text = view_of("app-audit-test-directory");
+    if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 0U, &value, error);
+    value.as.text = view_of("Application Audit Test Directory");
+    if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 1U, &value, error);
+    value.as.text = view_of("ldaps://directory.example.test");
+    if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 2U, &value, error);
+    value.as.text = view_of("dc=example,dc=test");
+    if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 3U, &value, error);
+    value.as.text = view_of("entryUUID");
+    if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 4U, &value, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    stmt = NULL;
+
+    if (status == CIS_OK) status = cis_db_stmt_prepare(txn,
+        view_of("INSERT INTO cis_directory_group_ref "
+                "(source_id,external_object_id,group_kind,display_name,"
+                "distinguished_name,sync_state,is_active) "
+                "SELECT id,'app-audit-group-uuid',1,'Application Audit Group',"
+                "'cn=Application Audit Group,dc=example,dc=test',1,1 "
+                "FROM cis_directory_source WHERE source_code='app-audit-test-directory'"),
+        &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_last_insert_id(stmt, group_id, error);
     if (stmt != NULL) cis_db_stmt_destroy(stmt);
     if (txn != NULL) {
         if (status == CIS_OK) status = cis_db_txn_commit(txn, error);
@@ -101,7 +178,7 @@ int main(void)
     cis_error_t error;
     cis_as_network_input_t input;
     cis_operation_context_t context;
-    uint64_t network_id = 0U;
+    uint64_t network_id = 0U;\n    uint64_t group_id = 0U;
     uint64_t count = 0U;
     char oversized_actor[CIS_AUDIT_ACTOR_ID_MAX + 2U];
     int result = 1;
@@ -144,6 +221,27 @@ int main(void)
         "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
         "network.as_network.create", &count, &error) != CIS_OK || count != 1U) {
         fail("committed audit event", &error);
+        goto cleanup;
+    }
+
+    if (create_directory_fixture(db, &group_id, &error) != CIS_OK ||
+        cis_network_service_set_group_network(
+            db, group_id, network_id, 1U, &context, &error) != CIS_OK ||
+        cis_network_service_set_group_network(
+            db, group_id, network_id, 0U, &context, &error) != CIS_OK) {
+        fail("audited group network authorization changes", &error);
+        goto cleanup;
+    }
+    if (scalar_count(db,
+        "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
+        "network.group_authorization.enable", &count, &error) != CIS_OK || count != 1U) {
+        fail("group authorization enable audit", &error);
+        goto cleanup;
+    }
+    if (scalar_count(db,
+        "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
+        "network.group_authorization.disable", &count, &error) != CIS_OK || count != 1U) {
+        fail("group authorization disable audit", &error);
         goto cleanup;
     }
 

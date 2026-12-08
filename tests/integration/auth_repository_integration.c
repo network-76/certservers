@@ -48,6 +48,31 @@ static cis_status_t auth_test_role_id(cis_db_txn_t *txn, uint64_t *out_id,
     return status;
 }
 
+
+static cis_status_t auth_test_admin_role_id(cis_db_txn_t *txn,
+                                            uint64_t *out_id,
+                                            cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched;
+    cis_db_value_t value;
+    cis_status_t status = cis_db_stmt_prepare(txn,
+        auth_test_view("SELECT id FROM cis_auth_role WHERE role_code='administrator'"),
+        &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched != CIS_DB_FETCH_ROW) status = CIS_ERR_NOT_FOUND;
+    if (status == CIS_OK) status = cis_db_stmt_column(stmt, 0U, &value, error);
+    if (status == CIS_OK) {
+        if (value.type == CIS_DB_VALUE_U64) *out_id = value.as.u64;
+        else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
+            *out_id = (uint64_t)value.as.i64;
+        else status = CIS_ERR_INTEGRITY;
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return status;
+}
+
 static int auth_test_check(cis_db_txn_t *txn, uint64_t principal_id,
                            uint8_t expected, cis_error_t *error)
 {
@@ -85,6 +110,8 @@ int main(void)
     };
     uint64_t principal_id = 0U;
     uint64_t role_id = 0U;
+    uint64_t admin_role_id = 0U;
+    uint64_t guard_principal_id = 0U;
     int result = 1;
 
     if (socket_path == NULL || database == NULL ||
@@ -147,6 +174,48 @@ int main(void)
         goto cleanup;
     }
     if (auth_test_check(txn, principal_id, 0U, &error) != 0) goto cleanup;
+
+
+    {
+        cis_auth_principal_input_t guard_principal = {
+            CIS_AUTH_PRINCIPAL_LOCAL_ADMIN,
+            {"local", 5U},
+            {"auth-repository-admin-guard", 27U},
+            {"Admin Guard", 11U}
+        };
+        cis_str_view_t global_scope = {"", 0U};
+        if (cis_auth_repository_create_principal(txn, &guard_principal,
+                &guard_principal_id, &error) != CIS_OK ||
+            cis_auth_repository_create_admin_account(txn, guard_principal_id,
+                auth_test_view("auth-guard-test"),
+                auth_test_view("$test-only-not-a-real-password-hash"), &error) != CIS_OK ||
+            auth_test_admin_role_id(txn, &admin_role_id, &error) != CIS_OK ||
+            cis_auth_repository_assign_role(txn, guard_principal_id,
+                admin_role_id, 1U, global_scope, &error) != CIS_OK) {
+            auth_test_fail("create last administrator fixture", &error);
+            goto cleanup;
+        }
+        if (cis_auth_repository_revoke_role(txn, guard_principal_id,
+                admin_role_id, 1U, global_scope, &error) != CIS_ERR_INVALID_STATE) {
+            fputs("last global administrator revocation was not blocked\n", stderr);
+            goto cleanup;
+        }
+        if (cis_auth_repository_set_principal_enabled(txn,
+                guard_principal_id, 0U, &error) != CIS_ERR_INVALID_STATE) {
+            fputs("last global administrator disable was not blocked\n", stderr);
+            goto cleanup;
+        }
+        if (cis_auth_repository_set_admin_account_status(txn,
+                guard_principal_id, 2U, &error) != CIS_ERR_INVALID_STATE) {
+            fputs("last global administrator account disable was not blocked\n", stderr);
+            goto cleanup;
+        }
+        if (cis_auth_repository_set_role_enabled(txn, admin_role_id, 0U,
+                &error) != CIS_ERR_INVALID_STATE) {
+            fputs("built-in administrator role disable was not blocked\n", stderr);
+            goto cleanup;
+        }
+    }
 
     result = 0;
 cleanup:

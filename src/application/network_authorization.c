@@ -6,6 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "certservers/application/network_authorization.h"
+#include "certservers/repository/directory.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -188,6 +189,48 @@ cis_status_t cis_network_service_set_group_network(
                 enabled ? "network.group_authorization.enable" :
                           "network.group_authorization.disable",
                 "network_group_authorization", object_text, out_error);
+        }
+    }
+    return finish_transaction(txn, status, out_error);
+}
+
+/*
+ * 目录来源状态变化必须经过应用服务，避免目录启停绕过安全审计。
+ * Repository 与审计事件借用同一事务；失败时整体回滚。
+ */
+cis_status_t cis_directory_service_set_source_enabled(
+    cis_db_t *db, uint64_t source_id, uint8_t enabled,
+    const cis_operation_context_t *context, cis_error_t *out_error)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *txn = NULL;
+    cis_status_t status;
+    char object_text[32];
+    int length;
+
+    if (db == NULL || source_id == 0U || enabled > 1U || context == NULL)
+        return CIS_ERR_INVALID_ARGUMENT;
+    status = cis_db_txn_begin(db, &options, &txn, out_error);
+    if (status != CIS_OK) return status;
+    status = cis_directory_set_source_enabled(txn, source_id, enabled,
+                                               out_error);
+    if (status == CIS_OK) {
+        length = snprintf(object_text, sizeof(object_text), "%llu",
+                          (unsigned long long)source_id);
+        if (length <= 0 || (size_t)length >= sizeof(object_text)) {
+            status = CIS_ERR_INTERNAL;
+            if (out_error != NULL) {
+                memset(out_error, 0, sizeof(*out_error));
+                out_error->code = status;
+                (void)snprintf(out_error->message_key,
+                    sizeof(out_error->message_key), "%s",
+                    "application.directory_source_id_format_failed");
+            }
+        } else {
+            status = append_audit_event(txn, context,
+                enabled ? "directory.source.enable" :
+                          "directory.source.disable",
+                "directory_source", object_text, out_error);
         }
     }
     return finish_transaction(txn, status, out_error);

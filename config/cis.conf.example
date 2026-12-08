@@ -3,7 +3,7 @@
 # 本文件不得保存明文管理员密码、会话令牌或私钥。
 
 [server]
-name = certservers
+name = cis
 environment = production
 socket_path = /run/certservers/api.sock
 socket_mode = 0660

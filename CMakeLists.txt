@@ -37,6 +37,20 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME public_headers_compile COMMAND public_header_smoke)
 
+# MariaDB Server 与 Connector/C 是两个独立组件。
+# 本目标只验证客户端开发依赖和基础 API，不要求 CI 启动数据库服务。
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
+
+add_executable(mariadb_connector_smoke
+    tests/integration/mariadb_connector_smoke.c
+)
+target_link_libraries(mariadb_connector_smoke PRIVATE PkgConfig::MARIADB)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(mariadb_connector_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME mariadb_connector_smoke COMMAND mariadb_connector_smoke)
+
 install(TARGETS certservers RUNTIME DESTINATION sbin)
 
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)

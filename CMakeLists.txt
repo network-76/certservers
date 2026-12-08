@@ -64,6 +64,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_auth_credential.c
     tests/unit/public_header_config.c
     tests/unit/public_header_password_hash.c
+    tests/unit/public_header_auth_password_hash.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -431,4 +432,20 @@ if(CERTSERVERS_WITH_TONGSUO)
         BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
     )
     add_test(NAME tongsuo_8_5_tsapi_smoke COMMAND tongsuo_smoke)
+
+    # 密码 KDF 适配层仅依赖明确指定的 Tongsuo 安装，不回退链接系统 OpenSSL。
+    add_library(cis_password_hash STATIC
+        src/auth/password_hash.c
+    )
+    target_include_directories(cis_password_hash
+        PUBLIC include
+        PRIVATE "${TONGSUO_INCLUDE_DIR}"
+    )
+    target_link_libraries(cis_password_hash PUBLIC "${TONGSUO_CRYPTO_LIBRARY}")
+    set_target_properties(cis_password_hash PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_password_hash PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()

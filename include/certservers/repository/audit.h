@@ -4,6 +4,8 @@
  * 业务事务回滚后通过独立事务追加。所有字符串视图仅在本次调用期间借用。
  */
 #ifndef CERTSERVERS_REPOSITORY_AUDIT_H
+
+#include <stddef.h>
 #define CERTSERVERS_REPOSITORY_AUDIT_H
 
 #include "certservers/db/db.h"
@@ -58,6 +60,52 @@ cis_status_t cis_audit_append_event(
     cis_db_txn_t *txn,
     const cis_audit_event_t *event,
     uint64_t *out_event_id,
+    cis_error_t *out_error
+);
+
+#define CIS_AUDIT_QUERY_PAGE_MAX 200U
+
+typedef struct {
+    /* 时间边界均为 UTC Unix 毫秒；0 表示不限制。 */
+    cis_timestamp_t from_utc_ms;
+    cis_timestamp_t to_utc_ms;
+    /* actor_type/result_code 为 0 时不筛选。 */
+    cis_audit_actor_type_t actor_type;
+    cis_audit_result_t result_code;
+    cis_str_view_t actor_id;
+    cis_str_view_t action_code;
+    cis_str_view_t object_type;
+    cis_str_view_t object_id;
+    /* 游标采用上一页最后一条记录的时间和 ID，必须同时提供。 */
+    cis_timestamp_t before_utc_ms;
+    uint64_t before_event_id;
+    size_t page_size;
+} cis_audit_query_filter_t;
+
+/*
+ * 查询回调中的字符串视图仅在回调执行期间有效，调用方需要长期保存时
+ * 必须自行复制。回调返回非 CIS_OK 将终止查询并向上传递该状态。
+ */
+typedef cis_status_t (*cis_audit_query_callback_t)(
+    uint64_t event_id,
+    const cis_audit_event_t *event,
+    void *user_data,
+    cis_error_t *out_error
+);
+
+/*
+ * 在调用方只读事务中按 occurred_at DESC、id DESC 查询。
+ * out_has_more 为真时，使用 out_next_* 作为下一页 before 游标。
+ * 不执行 COUNT(*)，避免大表分页时产生额外全表统计成本。
+ */
+cis_status_t cis_audit_query_page(
+    cis_db_txn_t *txn,
+    const cis_audit_query_filter_t *filter,
+    cis_audit_query_callback_t callback,
+    void *user_data,
+    uint8_t *out_has_more,
+    cis_timestamp_t *out_next_utc_ms,
+    uint64_t *out_next_event_id,
     cis_error_t *out_error
 );
 

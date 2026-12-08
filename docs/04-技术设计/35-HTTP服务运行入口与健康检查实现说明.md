@@ -39,9 +39,9 @@ CIS 只监听 Unix 域套接字，不创建公网 TCP 监听端口。外部 TLS 
 公共接口位于 `include/certservers/http/server.h`，实现位于 `src/http/server.c`，编译为 `cis_http` 静态库。
 
 - `cis_http_server_create()`：校验并复制套接字路径、权限、线程数、队列容量和请求体上限。
-- `cis_http_server_run()`：创建监听套接字和工作线程，在调用线程中接收连接。
+- `cis_http_server_run()`：创建监听套接字和工作线程，在调用线程中接收连接；同一服务对象只允许运行一次。
 - `cis_http_server_stop()`：通知监听循环停止，并在退出阶段唤醒工作线程。
-- `cis_http_server_destroy()`：释放服务对象；调用方必须先确保 `run()` 已返回。
+- `cis_http_server_destroy()`：释放服务对象；调用方必须先确保 `run()` 已返回，不得与运行线程并发销毁。
 - `cis_http_request_header()`：大小写不敏感地读取请求头。
 
 路由回调在工作线程中并发执行，必须保证线程安全。请求对象及请求体只在回调期间有效；响应对象由 HTTP 服务提供固定容量缓冲区，最大响应体为 64 KiB。

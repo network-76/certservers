@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "certservers/db/db.h"
+#include "db_internal.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -14,53 +14,6 @@
 #include <mariadb/errmsg.h>
 #include <mariadb/mysql.h>
 
-typedef enum {
-    SLOT_UNUSED = 0,
-    SLOT_CONNECTING = 1,
-    SLOT_IDLE = 2,
-    SLOT_LEASED = 3
-} slot_state_t;
-
-typedef struct {
-    MYSQL *mysql;
-    slot_state_t state;
-} db_slot_t;
-
-struct cis_db {
-    pthread_mutex_t mutex;
-    pthread_cond_t condition;
-    db_slot_t *slots;
-    uint32_t pool_min;
-    uint32_t pool_max;
-    uint32_t leased_count;
-    int closing;
-    int closed;
-    char *endpoint;
-    char *database;
-    char *username;
-    char *password;
-    size_t password_len;
-    int password_locked;
-    uint16_t port;
-    cis_db_endpoint_type_t endpoint_type;
-    uint32_t connect_timeout_ms;
-    uint32_t read_timeout_ms;
-    uint32_t write_timeout_ms;
-};
-
-typedef enum {
-    TXN_ACTIVE = 1,
-    TXN_COMMITTED = 2,
-    TXN_ROLLED_BACK = 3,
-    TXN_UNKNOWN = 4
-} txn_state_t;
-
-struct cis_db_txn {
-    cis_db_t *db;
-    uint32_t slot_index;
-    pthread_t owner;
-    txn_state_t state;
-};
 
 static void set_error(cis_error_t *error, cis_status_t code,
                       uint32_t detail, const char *key)
@@ -542,8 +495,8 @@ cis_status_t cis_db_txn_commit(cis_db_txn_t *txn, cis_error_t *out_error)
         set_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U, "db.txn_wrong_owner");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    if (txn->state != TXN_ACTIVE) {
-        set_error(out_error, CIS_ERR_INVALID_STATE, 0U, "db.txn_not_active");
+    if (txn->state != TXN_ACTIVE || txn->active_stmt_count != 0U) {
+        set_error(out_error, CIS_ERR_INVALID_STATE, txn->active_stmt_count, "db.txn_not_active_or_has_statements");
         return CIS_ERR_INVALID_STATE;
     }
     mysql = txn->db->slots[txn->slot_index].mysql;
@@ -592,7 +545,7 @@ void cis_db_txn_destroy(cis_db_txn_t *txn)
     if (txn == NULL) {
         return;
     }
-    if (txn->state == TXN_ACTIVE && !txn_is_owner(txn)) {
+    if ((txn->state == TXN_ACTIVE && !txn_is_owner(txn)) || txn->active_stmt_count != 0U) {
         return;
     }
     if (txn->state == TXN_ACTIVE && txn_is_owner(txn)) {

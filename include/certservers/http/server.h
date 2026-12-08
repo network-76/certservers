@@ -66,13 +66,13 @@ cis_status_t cis_http_server_create(
     void *user_data,
     cis_http_server_t **out_server);
 
-/* 阻塞运行服务，直到 stop 被调用或监听发生不可恢复错误。 */
+/* 阻塞运行服务直到 stop 或监听错误；同一服务对象只允许调用一次。 */
 cis_status_t cis_http_server_run(cis_http_server_t *server);
 
 /* 请求服务停止；可从信号处理之外的其他线程调用。 */
 void cis_http_server_stop(cis_http_server_t *server);
 
-/* 停止并释放服务资源；允许传入 NULL。 */
+/* 在 run 已返回后停止并释放服务资源；不得与 run 并发销毁；允许传入 NULL。 */
 void cis_http_server_destroy(cis_http_server_t *server);
 
 /* 按名称大小写不敏感地读取请求头；不存在时返回 NULL。 */

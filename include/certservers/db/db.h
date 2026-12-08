@@ -37,8 +37,14 @@ typedef struct {
     uint32_t write_timeout_ms;
 } cis_db_config_t;
 
+typedef enum {
+    CIS_DB_ISOLATION_DEFAULT = 0,       /* 使用 MariaDB 服务端默认隔离级别 */
+    CIS_DB_ISOLATION_READ_COMMITTED = 1 /* 每条一致性读语句读取最新已提交版本 */
+} cis_db_isolation_level_t;
+
 typedef struct {
     uint8_t read_only; /* 0=false, 1=true */
+    cis_db_isolation_level_t isolation_level;
 } cis_db_txn_options_t;
 
 /* Opens the pool. Configuration strings are borrowed for this call only. */
@@ -65,6 +71,12 @@ cis_status_t cis_db_txn_begin(
     cis_db_txn_t **out_txn,
     cis_error_t *out_error
 );
+
+/* 返回事务创建时指定的隔离级别；无效句柄返回 DEFAULT。 */
+cis_db_isolation_level_t cis_db_txn_get_isolation_level(
+    const cis_db_txn_t *txn
+);
+
 
 /* Only the transaction owner may commit or roll back. */
 cis_status_t cis_db_txn_commit(

@@ -41,6 +41,7 @@ static int http_test_wait_socket(const char *path)
         (void)nanosleep(&delay, NULL);
     }
     return 0;
+}
 
 /* 连接本地 Unix 套接字并发送完整 HTTP 请求。 */
 static int http_test_request(const char *path, const char *request,

@@ -3,6 +3,7 @@
 #include "certservers/db/db.h"
 #include "certservers/db/statement.h"
 #include "certservers/repository/network_authorization.h"
+#include "certservers/repository/directory.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -182,6 +183,23 @@ int main(void)
         goto cleanup;
     }
 
+    /* 用完整快照验证稳定外部 ID 的幂等 upsert 和同步状态转换。 */
+    {
+        cis_directory_group_snapshot_t group_snapshot;
+        group_snapshot.external_object_id = view_of("group-entry-uuid-001");
+        group_snapshot.group_kind = 1U;
+        group_snapshot.display_name = view_of("Wireless Employees Updated");
+        group_snapshot.distinguished_name =
+            view_of("cn=Wireless Employees,ou=Groups,dc=example,dc=test");
+        if (cis_directory_sync_begin(txn, source_id, &error) != CIS_OK ||
+            cis_directory_sync_upsert_group(txn, source_id, &group_snapshot,
+                                            &error) != CIS_OK ||
+            cis_directory_sync_complete(txn, source_id, &error) != CIS_OK) {
+            fail("directory snapshot sync", &error);
+            goto cleanup;
+        }
+    }
+
     input.network_code = view_of("repo-test-network");
     input.network_name = view_of("Repository Test Network");
     input.description = view_of("Network authorization repository integration");
@@ -206,13 +224,66 @@ int main(void)
         goto cleanup;
     }
 
-    if (set_source_enabled(txn, source_id, 0U, &error) != CIS_OK ||
+    /* 完整快照中缺失的旧组必须失效；再次出现时沿用原数据库 ID。 */
+    if (cis_directory_sync_begin(txn, source_id, &error) != CIS_OK ||
+        cis_directory_sync_complete(txn, source_id, &error) != CIS_OK ||
+        cis_network_authorization_is_group_allowed(
+            txn, group_id, network_id, &allowed, &error) != CIS_OK ||
+        allowed != 0U) {
+        fail("directory group disappearance", &error);
+        goto cleanup;
+    }
+    {
+        cis_directory_group_snapshot_t group_snapshot;
+        group_snapshot.external_object_id = view_of("group-entry-uuid-001");
+        group_snapshot.group_kind = 1U;
+        group_snapshot.display_name = view_of("Wireless Employees Updated");
+        group_snapshot.distinguished_name =
+            view_of("cn=Wireless Employees,ou=Groups,dc=example,dc=test");
+        if (cis_directory_sync_begin(txn, source_id, &error) != CIS_OK ||
+            cis_directory_sync_upsert_group(txn, source_id, &group_snapshot,
+                                            &error) != CIS_OK ||
+            cis_directory_sync_complete(txn, source_id, &error) != CIS_OK ||
+            cis_network_authorization_is_group_allowed(
+                txn, group_id, network_id, &allowed, &error) != CIS_OK ||
+            allowed != 1U) {
+            fail("directory group reappearance", &error);
+            goto cleanup;
+        }
+    }
+    if (cis_directory_sync_mark_failed(txn, source_id, &error) != CIS_OK ||
+        cis_network_authorization_is_group_allowed(
+            txn, group_id, network_id, &allowed, &error) != CIS_OK ||
+        allowed != 0U) {
+        fail("directory sync fail-closed", &error);
+        goto cleanup;
+    }
+    {
+        cis_directory_group_snapshot_t group_snapshot;
+        group_snapshot.external_object_id = view_of("group-entry-uuid-001");
+        group_snapshot.group_kind = 1U;
+        group_snapshot.display_name = view_of("Wireless Employees Updated");
+        group_snapshot.distinguished_name =
+            view_of("cn=Wireless Employees,ou=Groups,dc=example,dc=test");
+        if (cis_directory_sync_begin(txn, source_id, &error) != CIS_OK ||
+            cis_directory_sync_upsert_group(txn, source_id, &group_snapshot,
+                                            &error) != CIS_OK ||
+            cis_directory_sync_complete(txn, source_id, &error) != CIS_OK ||
+            cis_network_authorization_is_group_allowed(
+                txn, group_id, network_id, &allowed, &error) != CIS_OK ||
+            allowed != 1U) {
+            fail("directory sync recovery", &error);
+            goto cleanup;
+        }
+    }
+
+    if (cis_directory_cis_directory_set_source_enabled(txn, source_id, 0U, &error) != CIS_OK ||
         cis_network_authorization_set_group_network(
             txn, group_id, network_id, 1U, &error) != CIS_ERR_INVALID_STATE ||
         cis_network_authorization_is_group_allowed(
             txn, group_id, network_id, &allowed, &error) != CIS_OK ||
         allowed != 0U ||
-        set_source_enabled(txn, source_id, 1U, &error) != CIS_OK ||
+        cis_directory_set_source_enabled(txn, source_id, 1U, &error) != CIS_OK ||
         cis_network_authorization_is_group_allowed(
             txn, group_id, network_id, &allowed, &error) != CIS_OK ||
         allowed != 1U) {

@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -113,7 +114,8 @@ static int cis_http_parse_length(const char *value, size_t maximum, size_t *out)
         unsigned int digit;
         if (*cursor < '0' || *cursor > '9') return 0;
         digit = (unsigned int)(*cursor - '0');
-        if (result > (maximum - digit) / 10U) return 0;
+        if (result > maximum / 10U ||
+            (result == maximum / 10U && digit > maximum % 10U)) return 0;
         result = result * 10U + digit;
         ++cursor;
     }
@@ -365,12 +367,20 @@ static cis_status_t cis_http_open_listener(cis_http_server_t *server)
     memset(&address, 0, sizeof(address));
     address.sun_family = AF_UNIX;
     (void)snprintf(address.sun_path, sizeof(address.sun_path), "%s", server->socket_path);
-    if (bind(descriptor, (struct sockaddr *)&address, sizeof(address)) != 0 ||
-        chmod(server->socket_path, (mode_t)server->socket_mode) != 0 ||
-        listen(descriptor, (int)server->queue_capacity) != 0 ||
-        lstat(server->socket_path, &info) != 0) {
+    if (bind(descriptor, (struct sockaddr *)&address, sizeof(address)) != 0) {
         (void)close(descriptor);
-        (void)unlink(server->socket_path);
+        return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+    }
+    if (lstat(server->socket_path, &info) == 0) {
+        server->socket_device = info.st_dev;
+        server->socket_inode = info.st_ino;
+        server->socket_created = 1;
+    }
+    if (chmod(server->socket_path, (mode_t)server->socket_mode) != 0 ||
+        listen(descriptor, (int)server->queue_capacity) != 0 ||
+        !server->socket_created) {
+        cis_http_remove_socket(server);
+        (void)close(descriptor);
         return CIS_ERR_DEPENDENCY_UNAVAILABLE;
     }
     server->socket_device = info.st_dev;
@@ -422,8 +432,12 @@ cis_status_t cis_http_server_create(
     server->handler = handler;
     server->user_data = user_data;
     server->listen_fd = -1;
-    if (pthread_mutex_init(&server->queue_mutex, NULL) != 0 ||
-        pthread_cond_init(&server->queue_condition, NULL) != 0) {
+    if (pthread_mutex_init(&server->queue_mutex, NULL) != 0) {
+        free(server);
+        return CIS_ERR_INTERNAL;
+    }
+    if (pthread_cond_init(&server->queue_condition, NULL) != 0) {
+        (void)pthread_mutex_destroy(&server->queue_mutex);
         free(server);
         return CIS_ERR_INTERNAL;
     }

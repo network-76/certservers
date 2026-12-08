@@ -62,6 +62,7 @@ struct cis_db_txn {
 cis_status_t cis_db_txn_handle_stmt_error(cis_db_txn_t *txn,
                                           unsigned int mysql_error);
 void cis_db_txn_statement_closed(cis_db_txn_t *txn);
+cis_status_t cis_db_txn_handle_stmt_connection_error(cis_db_txn_t *txn);
 
 static inline MYSQL *cis_db_txn_mysql(cis_db_txn_t *txn)
 {

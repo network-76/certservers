@@ -135,7 +135,7 @@ int main(int argc, char **argv)
         !cis_config_unsigned(config, "queue_capacity", 32U, 128U, &queue_capacity) ||
         !cis_config_unsigned(config, "max_body_size", 65536U, 1048576U, &max_body) ||
         workers == 0U || queue_capacity < workers || max_body == 0U ||
-        (socket_mode & 0007U) != 0U) {
+        (socket_mode & 0007U) != 0U || (socket_mode & 0111U) != 0U) {
         fputs("invalid [server] configuration\n", stderr);
         cis_config_destroy(config);
         return 1;

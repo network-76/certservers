@@ -503,7 +503,7 @@ int main(void)
     }
 
     if (test_connection_loss(db) != 0) {
-        fputs("connection loss integration failed\\n", stderr);
+        fputs("connection loss integration failed\n", stderr);
         return 1;
     }
 

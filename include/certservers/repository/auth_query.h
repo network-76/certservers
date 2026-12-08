@@ -38,6 +38,12 @@ cis_status_t cis_auth_repository_get_principal(
     void *user_data,
     cis_error_t *out_error);
 
+/* 在当前事务中锁定主体行并读取最新已提交状态，用于认证/会话撤销一致性。 */
+cis_status_t cis_auth_repository_get_principal_for_update(
+    cis_db_txn_t *txn, uint64_t principal_id,
+    cis_auth_principal_callback_t callback, void *user_data,
+    cis_error_t *out_error);
+
 /*
  * 按主体 ID 升序分页。principal_type=0 表示全部类型；
  * enabled_filter=-1 表示全部，0/1 分别筛选禁用/启用主体。

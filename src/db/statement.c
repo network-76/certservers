@@ -12,6 +12,8 @@
 #include <string.h>
 #include <time.h>
 
+#define CIS_DB_COLUMN_INITIAL_CAPACITY 4096UL
+
 #include <mariadb/errmsg.h>
 
 typedef struct {
@@ -365,6 +367,8 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
             if (cap == ULONG_MAX) { mysql_free_result(meta); free_columns(s); stmt_error(e,CIS_ERR_RESOURCE_EXHAUSTED,0,"db.stmt_column_too_large"); return CIS_ERR_RESOURCE_EXHAUSTED; }
             s->columns[i].capacity = cap + 1UL;
             if (s->columns[i].capacity == 0UL) s->columns[i].capacity = 1UL;
+            if (s->columns[i].capacity > CIS_DB_COLUMN_INITIAL_CAPACITY)
+                s->columns[i].capacity = CIS_DB_COLUMN_INITIAL_CAPACITY;
             s->columns[i].buffer = malloc(s->columns[i].capacity);
             if (s->columns[i].buffer == NULL) { mysql_free_result(meta); free_columns(s); stmt_error(e,CIS_ERR_RESOURCE_EXHAUSTED,0,"db.stmt_no_memory"); return CIS_ERR_RESOURCE_EXHAUSTED; }
             s->columns[i].field = fields[i];

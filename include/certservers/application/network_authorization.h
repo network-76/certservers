@@ -20,6 +20,7 @@ typedef struct {
     cis_str_view_t correlation_id;
 } cis_operation_context_t;
 
+/* 创建 AS 网络，并将创建成功事件与业务写入放在同一事务提交。 */
 cis_status_t cis_network_service_create_as_network(
     cis_db_t *db,
     const cis_as_network_input_t *input,
@@ -28,6 +29,7 @@ cis_status_t cis_network_service_create_as_network(
     cis_error_t *out_error
 );
 
+/* 启用或停用 AS 网络，并原子追加对应审计事件。 */
 cis_status_t cis_network_service_set_as_network_enabled(
     cis_db_t *db,
     uint64_t network_id,
@@ -36,6 +38,7 @@ cis_status_t cis_network_service_set_as_network_enabled(
     cis_error_t *out_error
 );
 
+/* 设置目录组到 AS 网络的授权状态，并原子追加审计事件。 */
 cis_status_t cis_network_service_set_group_network(
     cis_db_t *db,
     uint64_t directory_group_id,

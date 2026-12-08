@@ -474,7 +474,7 @@ if(CERTSERVERS_WITH_TONGSUO)
         src/application/admin_bootstrap.c
         src/application/auth_session.c
     )
-    target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth)
+    target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_authentication PUBLIC
         cis_repository cis_auth cis_password_hash
     )
@@ -487,7 +487,7 @@ endif()
 if(CERTSERVERS_WITH_TONGSUO)
     # 首次管理员初始化命令仅在铜锁可用时构建，避免链接系统 OpenSSL。
     add_executable(cis-admin-init src/tools/admin_init.c)
-    target_include_directories(cis-admin-init PRIVATE include)
+    target_include_directories(cis-admin-init PRIVATE include "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis-admin-init PRIVATE cis_config cis_authentication)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis-admin-init PRIVATE -Wall -Wextra -Wpedantic)

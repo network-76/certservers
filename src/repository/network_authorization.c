@@ -1,3 +1,8 @@
+/*
+ * 中文模块说明：本文件实现 AS 网络及目录组网络授权的数据访问。
+ * 授权判定必须同时检查来源、目录组同步状态、授权关系和网络启用状态。
+ */
+
 #include "certservers/repository/network_authorization.h"
 
 #include "certservers/db/statement.h"

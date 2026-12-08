@@ -159,6 +159,10 @@ int main(void)
 
     if (cis_auth_repository_set_admin_account_status(txn, principal_id, 1U,
             &error) != CIS_OK ||
+        cis_auth_repository_set_admin_account_status(txn, principal_id, 1U,
+            &error) != CIS_OK ||
+        cis_auth_repository_set_role_enabled(txn, role_id, 1U, &error) != CIS_OK ||
+        cis_auth_repository_set_role_enabled(txn, role_id, 1U, &error) != CIS_OK ||
         cis_auth_repository_revoke_role(txn, principal_id, role_id, 2U,
             auth_test_view("auth-test-net"), &error) != CIS_OK) {
         auth_test_fail("restore account and revoke assignment", &error);

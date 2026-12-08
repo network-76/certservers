@@ -7,6 +7,14 @@
 
 #include "certservers/http/server.h"
 
+#ifdef __cplusplus
+extern "C" {
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+
 typedef struct {
     int dependencies_ready;
 } cis_api_health_state_t;

@@ -1,0 +1,83 @@
+#ifndef CERTSERVERS_DB_DB_H
+#define CERTSERVERS_DB_DB_H
+
+#include <stdint.h>
+
+#include "certservers/common/error.h"
+#include "certservers/common/status.h"
+#include "certservers/common/string.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct cis_db cis_db_t;
+typedef struct cis_db_txn cis_db_txn_t;
+
+typedef enum {
+    CIS_DB_ENDPOINT_UNIX_SOCKET = 1,
+    CIS_DB_ENDPOINT_TCP = 2
+} cis_db_endpoint_type_t;
+
+typedef struct {
+    cis_db_endpoint_type_t endpoint_type;
+    cis_str_view_t endpoint; /* socket path or host name */
+    uint16_t port;            /* TCP only; ignored for Unix socket */
+    cis_str_view_t database;
+    cis_str_view_t username;
+    cis_str_view_t password;  /* borrowed only during cis_db_open */
+    uint32_t pool_min;
+    uint32_t pool_max;
+    uint32_t connect_timeout_ms;
+    uint32_t read_timeout_ms;
+    uint32_t write_timeout_ms;
+} cis_db_config_t;
+
+typedef struct {
+    uint8_t read_only; /* 0=false, 1=true */
+} cis_db_txn_options_t;
+
+/* Opens the pool. Configuration strings are borrowed for this call only. */
+cis_status_t cis_db_open(
+    const cis_db_config_t *config,
+    cis_db_t **out_db,
+    cis_error_t *out_error
+);
+
+/* Stops accepting work and waits up to timeout_ms for leased transactions. */
+cis_status_t cis_db_close(
+    cis_db_t *db,
+    uint32_t timeout_ms,
+    cis_error_t *out_error
+);
+
+/* Destroys the manager after a successful close. */
+void cis_db_destroy(cis_db_t *db);
+
+/* Begins a transaction and leases one connection to the current thread. */
+cis_status_t cis_db_txn_begin(
+    cis_db_t *db,
+    const cis_db_txn_options_t *options,
+    cis_db_txn_t **out_txn,
+    cis_error_t *out_error
+);
+
+/* Only the transaction owner may commit or roll back. */
+cis_status_t cis_db_txn_commit(
+    cis_db_txn_t *txn,
+    cis_error_t *out_error
+);
+
+cis_status_t cis_db_txn_rollback(
+    cis_db_txn_t *txn,
+    cis_error_t *out_error
+);
+
+/* Destroy never commits; an active transaction is rolled back best-effort. */
+void cis_db_txn_destroy(cis_db_txn_t *txn);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CERTSERVERS_DB_DB_H */

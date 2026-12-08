@@ -27,6 +27,7 @@ provider = tongsuo
 # 不得在配置文件中放置明文私钥。
 
 [ldap]
+source_code = eidmp-primary
 # 生产环境优先使用 ldaps://，或配置 ldap:// 并启用 StartTLS。
 url = ldaps://ldap.example.internal:636
 use_starttls = false
@@ -39,7 +40,8 @@ user_base_dn = ou=users,dc=example,dc=internal
 user_filter = (&(objectClass=person)(uid={login}))
 login_attribute = uid
 # 优先使用目录提供的稳定唯一标识，例如 entryUUID 或 objectGUID。
-unique_id_attribute = entryUUID
+unique_id_attribute = eidmpUserID
+
 display_name_attribute = cn
 email_attribute = mail
 department_attribute = ou

@@ -73,6 +73,8 @@ add_executable(public_header_smoke
     tests/unit/public_header_audit_query.c
     tests/unit/public_header_http_server.c
     tests/unit/public_header_api_health.c
+    tests/unit/public_header_secret_file.c
+    tests/unit/public_header_db_config.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -133,7 +135,7 @@ target_link_libraries(cis_api PUBLIC cis_http)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_api PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-target_link_libraries(cis PRIVATE cis_api)
+target_link_libraries(cis PRIVATE cis_api cis_db)
 
 add_executable(http_server_integration
     tests/integration/http_server_integration.c
@@ -148,8 +150,10 @@ set_tests_properties(http_server_integration PROPERTIES TIMEOUT 15)
 # 数据库访问实现是独立静态库；MariaDB 与 pthread 依赖不泄漏到公共头文件。
 add_library(cis_db STATIC
     src/db/db.c
+    src/db/config.c
     src/db/statement.c
     src/db/migration.c
+    src/common/secret_file.c
 )
 
 add_library(cis_repository STATIC
@@ -224,7 +228,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 target_include_directories(cis_db PUBLIC include)
-target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)
+target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads cis_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_db PRIVATE -Wall -Wextra -Wpedantic)
 endif()

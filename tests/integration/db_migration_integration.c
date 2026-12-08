@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 #include <unistd.h>
 
 static cis_str_view_t view_of(const char *value)
@@ -24,6 +25,28 @@ static int fail(const char *where, const cis_error_t *error)
             error != NULL ? error->message_key : "none",
             error != NULL ? error->detail_code : 0U);
     return 1;
+}
+
+typedef struct {
+    cis_db_t *db;
+    const char *directory;
+    pthread_barrier_t *barrier;
+    uint64_t version;
+    cis_status_t status;
+    cis_error_t error;
+} migration_worker_context_t;
+
+static void *migration_worker(void *argument)
+{
+    migration_worker_context_t *context = (migration_worker_context_t *)argument;
+    int barrier_status = pthread_barrier_wait(context->barrier);
+    if (barrier_status != 0 && barrier_status != PTHREAD_BARRIER_SERIAL_THREAD) {
+        context->status = CIS_ERR_INTERNAL;
+        return NULL;
+    }
+    context->status = cis_db_migrate(context->db, view_of(context->directory),
+                                     &context->version, &context->error);
+    return NULL;
 }
 
 static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
@@ -152,6 +175,10 @@ int main(void)
     cis_db_t *db = NULL;
     cis_error_t error;
     uint64_t version = 0U;
+    pthread_barrier_t barrier;
+    pthread_t migration_threads[2];
+    migration_worker_context_t migration_workers[2];
+    size_t worker_index;
     int result = 1;
 
     if (socket_path == NULL || database == NULL || username == NULL ||
@@ -175,14 +202,35 @@ int main(void)
     if (cis_db_open(&config, &db, &error) != CIS_OK) {
         return fail("open", &error);
     }
-    if (cis_db_migrate(db, view_of(migration_directory), &version, &error) != CIS_OK ||
-        version != 1U) {
-        fail("first migration", &error);
+    if (pthread_barrier_init(&barrier, NULL, 2U) != 0) {
+        fputs("migration barrier initialization failed\\n", stderr);
         goto cleanup;
     }
+    memset(migration_workers, 0, sizeof(migration_workers));
+    for (worker_index = 0U; worker_index < 2U; ++worker_index) {
+        migration_workers[worker_index].db = db;
+        migration_workers[worker_index].directory = migration_directory;
+        migration_workers[worker_index].barrier = &barrier;
+        if (pthread_create(&migration_threads[worker_index], NULL,
+                           migration_worker, &migration_workers[worker_index]) != 0) {
+            fputs("migration worker creation failed\\n", stderr);
+            exit(1);
+        }
+    }
+    for (worker_index = 0U; worker_index < 2U; ++worker_index) {
+        (void)pthread_join(migration_threads[worker_index], NULL);
+        if (migration_workers[worker_index].status != CIS_OK ||
+            migration_workers[worker_index].version != 2U) {
+            fail("concurrent first migration", &migration_workers[worker_index].error);
+            (void)pthread_barrier_destroy(&barrier);
+            goto cleanup;
+        }
+    }
+    (void)pthread_barrier_destroy(&barrier);
+
     version = 0U;
     if (cis_db_migrate(db, view_of(migration_directory), &version, &error) != CIS_OK ||
-        version != 1U) {
+        version != 2U) {
         fail("repeat migration", &error);
         goto cleanup;
     }

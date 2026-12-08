@@ -252,7 +252,7 @@ int main(void)
         }
     }
 
-    if (cis_directory_cis_directory_set_source_enabled(txn, source_id, 0U, &error) != CIS_OK ||
+    if (cis_directory_set_source_enabled(txn, source_id, 0U, &error) != CIS_OK ||
         cis_network_authorization_set_group_network(
             txn, group_id, network_id, 1U, &error) != CIS_ERR_INVALID_STATE ||
         cis_network_authorization_is_group_allowed(

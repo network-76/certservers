@@ -178,7 +178,8 @@ int main(void)
     cis_error_t error;
     cis_as_network_input_t input;
     cis_operation_context_t context;
-    uint64_t network_id = 0U;\n    uint64_t group_id = 0U;
+    uint64_t network_id = 0U;
+    uint64_t group_id = 0U;
     uint64_t count = 0U;
     char oversized_actor[CIS_AUDIT_ACTOR_ID_MAX + 2U];
     int result = 1;

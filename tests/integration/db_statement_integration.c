@@ -34,7 +34,7 @@ int main(void){
  if(cis_db_stmt_column(stmt,4,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_TIMESTAMP_UTC_MS||v.as.timestamp_utc_ms!=INT64_C(1700000000123)){fputs("timestamp mismatch\n",stderr);goto done;}
  if(cis_db_stmt_column(stmt,5,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_F64||v.as.f64!=3.125){fputs("float mismatch\n",stderr);goto done;}
  if(cis_db_stmt_column(stmt,6,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_NULL){fputs("NULL mismatch\n",stderr);goto done;}
- if(cis_db_stmt_column(stmt,7,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_TEXT||v.as.text.len!=16384U||v.as.text.data[16383]!='z'){fputs("long text/truncation mismatch\n",stderr);goto done;}
+ {cis_status_t st=cis_db_stmt_column(stmt,7,&v,&error); if(st!=CIS_OK||v.type!=CIS_DB_VALUE_TEXT||v.as.text.len!=16384U||v.as.text.data[16383]!='z'){fprintf(stderr,"long text mismatch status=%d type=%d len=%zu last=%u key=%s\n",st,(int)v.type,v.type==CIS_DB_VALUE_TEXT?v.as.text.len:(v.type==CIS_DB_VALUE_BYTES?v.as.bytes.len:0U),v.type==CIS_DB_VALUE_TEXT?(unsigned char)v.as.text.data[v.as.text.len?v.as.text.len-1:0]:0U,error.message_key);goto done;}}
  if(cis_db_stmt_column(stmt,8,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_TEXT||v.as.text.len!=0U){fputs("empty text mismatch\n",stderr);goto done;}
  if(cis_db_stmt_fetch(stmt,&fetched,&error)!=CIS_OK||fetched!=CIS_DB_FETCH_DONE){fail("fetch done",&error);goto done;}
  if(cis_db_stmt_reset(stmt,&error)!=CIS_OK){fail("reset",&error);goto done;}

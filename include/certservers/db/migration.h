@@ -1,3 +1,4 @@
+/* 中文接口说明：数据库迁移由专用会话串行执行；RUNNING 残留必须人工核查，不自动重放。 */
 #ifndef CERTSERVERS_DB_MIGRATION_H
 #define CERTSERVERS_DB_MIGRATION_H
 

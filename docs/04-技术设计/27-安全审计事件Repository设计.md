@@ -9,7 +9,7 @@
 
 安全审计用于记录管理操作、身份与授权变更、证书生命周期操作、密码服务管理操作及关键系统事件，为追溯、责任认定和安全检查提供依据。
 
-本阶段只实现**追加写入**能力，不实现审计查询、筛选、导出、归档或防篡改外部存证。审计查询应在后续独立设计，避免写入 Repository 同时承担复杂查询职责。
+本阶段实现审计事件追加写入和只读分页查询；暂不实现导出、归档或防篡改外部存证。追加写入与只读查询分别放在独立实现文件中，避免查询逻辑影响写入契约。
 
 审计事件不是普通应用日志。事件应表达“谁在何时对什么对象执行了什么操作，结果如何”，不保存完整请求体、密码、私钥、令牌或不必要的个人信息。
 
@@ -106,12 +106,13 @@ metadata 必须是 JSON 对象，最大 16 KiB。仅允许与审计目的直接�
 
 公共头文件为 `include/certservers/repository/audit.h`，实现文件为 `src/repository/audit.c`。首版已加入 `cis_repository` 静态库。
 
-首期只提供：
+首期提供：
 - `cis_audit_append_event(txn, event, out_event_id, error)`：在调用方事务中追加一条事件。
+- `cis_audit_query_page(txn, filter, callback, user_data, ...)`：在调用方只读事务中执行条件筛选和游标分页。
 
 事件输入结构包含 occurred_at_utc_ms、actor_type、actor_id、action_code、object_type、object_id、result_code、source_address、request_id、correlation_id 和 metadata_json。可选字符串以 NULL 视图表示 SQL NULL；必填字段执行长度、空值和内嵌 NUL 校验。metadata_json 由 Repository 校验为合法 JSON 对象，限制最大 16 KiB 和嵌套深度 32。
 
-接口不提供 UPDATE、DELETE 或任意 SQL。审计事件追加成功后不可由业务 API 修改或删除。
+查询接口仅允许读取，不提供 UPDATE、DELETE 或任意 SQL。查询条件由 Repository 构造固定参数化 SQL，支持时间范围、操作者类型/标识、动作代码、对象类型/标识和结果类型筛选。排序固定为 `occurred_at DESC, id DESC`，使用时间与事件 ID 组成复合游标；每页最多 200 条，不执行额外 `COUNT(*)`。回调中的字符串视图只在回调期间有效。审计事件追加成功后不可由业务 API 修改或删除。
 
 ## 6. 不可变性与权限控制
 
@@ -131,13 +132,14 @@ metadata 必须是 JSON 对象，最大 16 KiB。仅允许与审计目的直接�
 - 业务事务回滚时业务写入和同事务成功审计同时不存在；
 - 独立事务可在业务事务回滚后追加失败事件；
 - 多条事件按时间与 ID 可稳定排序；
-- 重复调用是追加两条事件，不隐式覆盖旧事件。
+- 重复调用是追加两条事件，不隐式覆盖旧事件；
+- 审计查询按操作者和动作代码筛选，并验证同一时间戳下的复合游标分页。
 
 目录来源启用/停用已通过应用服务接入审计：`cis_directory_service_set_source_enabled()` 在同一事务中调用 DirectoryRepository 的来源状态更新，并追加 `directory.source.enable` / `directory.source.disable` 事件。审计追加失败时来源状态变更回滚；回滚结果无法确认时返回 `CIS_ERR_OUTCOME_UNKNOWN`。目录来源配置 CRUD、连接测试和同步任务的审计接入仍需逐项实现。
 
 ## 8. 暂不纳入首期
 
-- 审计查询、分页、条件筛选和导出；
+- 审计查询导出、复杂统计与报表；
 - 异机归档、哈希链/签名链及防篡改证明；
 - 审计保留期限和自动归档/清理策略；
 - 对外部系统审计事件的可靠消息队列与补偿机制；

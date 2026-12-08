@@ -91,7 +91,7 @@ cis_status_t cis_authz_repository_check(
         "JOIN cis_auth_role_permission AS rp ON rp.role_id=r.id "
         "JOIN cis_auth_permission AS pm ON pm.id=rp.permission_id "
         "LEFT JOIN cis_admin_account AS aa ON aa.principal_id=p.id "
-        "WHERE p.id=? AND p.enabled=1 AND p.principal_type IN (1,2) "
+        "WHERE p.id=? AND p.enabled=1 AND p.principal_type IN (1,2,3) "
         "AND (p.principal_type<>1 OR "
         "(aa.id IS NOT NULL AND aa.account_status=1 AND "
         "(aa.locked_until IS NULL OR aa.locked_until<=UTC_TIMESTAMP(6)))) "

@@ -95,6 +95,25 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 # 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
+# 身份句柄独立于数据库 Repository；仅认证模块内部拥有创建能力。
+add_library(cis_auth STATIC
+    src/auth/principal.c
+)
+target_include_directories(cis_auth PUBLIC include PRIVATE src/auth)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_auth PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(auth_principal_handle_smoke
+    tests/unit/auth_principal_handle.c
+)
+target_include_directories(auth_principal_handle_smoke PRIVATE src/auth)
+target_link_libraries(auth_principal_handle_smoke PRIVATE cis_auth)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(auth_principal_handle_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME auth_principal_handle_smoke COMMAND auth_principal_handle_smoke)
+
 add_library(cis_application STATIC
     src/application/network_authorization.c
 )

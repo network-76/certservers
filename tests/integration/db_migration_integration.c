@@ -170,7 +170,7 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
     if (value.type == CIS_DB_VALUE_U64) count = value.as.u64;
     else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
         count = (uint64_t)value.as.i64;
-    if (count != 4U) {
+    if (count != 5U) {
         fprintf(stderr, "production schema table count mismatch: %llu\n",
                 (unsigned long long)count);
         goto cleanup;
@@ -343,12 +343,12 @@ int main(void)
     }
     version = 0U;
     if (cis_db_migrate(db, view_of(production_migration_directory),
-                       &version, &error) != CIS_OK || version != 4U) {
+                       &version, &error) != CIS_OK || version != 5U) {
         fail("apply production schema", &error);
         goto cleanup;
     }
     if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
-        version != 4U || verify_production_tables(db, &error) != 0) {
+        version != 5U || verify_production_tables(db, &error) != 0) {
         fail("verify production schema", &error);
         goto cleanup;
     }

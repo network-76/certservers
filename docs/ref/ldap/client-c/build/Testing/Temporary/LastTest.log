@@ -1,0 +1,21 @@
+Start testing: Dec 02 10:32 CST
+----------------------------------------------------------
+1/1 Testing: test_device_utils
+1/1 Test: test_device_utils
+Command: "/mnt/d/project/EIDMP/src/client-c/build/test_device_utils"
+Directory: /mnt/d/project/EIDMP/src/client-c/build
+"test_device_utils" start time: Dec 02 10:32 CST
+Output:
+----------------------------------------------------------
+=== 运行 EIDMP client-c 受控设备模块单元测试 ===
+总计执行断言: 57，失败: 0
+[PASS] 全部受控设备单元测试通过！
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_device_utils" end time: Dec 02 10:32 CST
+"test_device_utils" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 02 10:32 CST

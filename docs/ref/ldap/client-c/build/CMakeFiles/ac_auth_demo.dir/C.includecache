@@ -1,0 +1,32 @@
+#IncludeRegexLine: ^[ 	]*[#%][ 	]*(include|import)[ 	]*[<"]([^">]+)([">])
+
+#IncludeRegexScan: ^.*$
+
+#IncludeRegexComplain: ^$
+
+#IncludeRegexTransform: 
+
+../include/eidmp_errno.h
+
+../include/eidmp_ldap.h
+eidmp_types.h
+../include/eidmp_types.h
+eidmp_errno.h
+../include/eidmp_errno.h
+
+../include/eidmp_types.h
+stdbool.h
+-
+stddef.h
+-
+
+/mnt/d/project/EIDMP/src/client-c/examples/ac_auth_demo.c
+eidmp_ldap.h
+/mnt/d/project/EIDMP/src/client-c/examples/eidmp_ldap.h
+stdio.h
+-
+stdlib.h
+-
+string.h
+-
+

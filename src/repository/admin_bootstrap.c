@@ -19,16 +19,6 @@ static void admin_bootstrap_error(cis_error_t *error, cis_status_t status,
     (void)snprintf(error->message_key, sizeof(error->message_key), "%s", key);
 }
 
-/* 构造无符号整数绑定值。 */
-static cis_db_value_t admin_bootstrap_u64(uint64_t value)
-{
-    cis_db_value_t result;
-    memset(&result, 0, sizeof(result));
-    result.type = CIS_DB_VALUE_U64;
-    result.as.u64 = value;
-    return result;
-}
-
 /* 执行无参数 SQL 语句，供锁定内置管理员角色使用。 */
 static cis_status_t admin_bootstrap_lock_role(
     cis_db_txn_t *txn, cis_error_t *error)

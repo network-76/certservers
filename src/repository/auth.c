@@ -312,9 +312,15 @@ cis_status_t cis_auth_repository_set_admin_account_status(
                            auth_u64(principal_id)},
         3U, NULL, &affected, out_error);
     if (status == CIS_OK && affected == 0U) {
-        auth_repo_error(out_error, CIS_ERR_NOT_FOUND,
-                        "auth_repository.admin_account_not_found");
-        return CIS_ERR_NOT_FOUND;
+        uint64_t exists = 0U;
+        status = auth_query_u64(txn,
+            "SELECT EXISTS(SELECT 1 FROM cis_admin_account WHERE principal_id=?)",
+            (cis_db_value_t[]){auth_u64(principal_id)}, 1U, &exists, out_error);
+        if (status == CIS_OK && exists == 0U) {
+            auth_repo_error(out_error, CIS_ERR_NOT_FOUND,
+                            "auth_repository.admin_account_not_found");
+            return CIS_ERR_NOT_FOUND;
+        }
     }
     return status;
 }
@@ -345,9 +351,15 @@ cis_status_t cis_auth_repository_set_role_enabled(
         "UPDATE cis_auth_role SET enabled=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?",
         values, 2U, NULL, &affected, out_error);
     if (status == CIS_OK && affected == 0U) {
-        auth_repo_error(out_error, CIS_ERR_NOT_FOUND,
-                        "auth_repository.role_not_found");
-        return CIS_ERR_NOT_FOUND;
+        uint64_t exists = 0U;
+        status = auth_query_u64(txn,
+            "SELECT EXISTS(SELECT 1 FROM cis_auth_role WHERE id=?)",
+            (cis_db_value_t[]){auth_u64(role_id)}, 1U, &exists, out_error);
+        if (status == CIS_OK && exists == 0U) {
+            auth_repo_error(out_error, CIS_ERR_NOT_FOUND,
+                            "auth_repository.role_not_found");
+            return CIS_ERR_NOT_FOUND;
+        }
     }
     return status;
 }

@@ -19,7 +19,7 @@ static cis_str_view_t view_of(const char *value)
 static void usage(const char *program)
 {
     fprintf(stderr,
-        "Usage: %s --migrations DIR\n"
+        "Usage: %s [--status] [--migrations DIR]\n"
         "Required environment: CIS_DB_SOCKET, CIS_DB_NAME, "
         "CIS_DB_USER, CIS_DB_PASSWORD\n",
         program);
@@ -46,12 +46,17 @@ int main(int argc, char **argv)
     cis_error_t error;
     uint64_t schema_version = 0U;
     int i;
+    int status_only = 0;
     int result = 1;
 
     for (i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0) {
             usage(argv[0]);
             return 0;
+        }
+        if (strcmp(argv[i], "--status") == 0) {
+            status_only = 1;
+            continue;
         }
         if (strcmp(argv[i], "--migrations") == 0 && i + 1 < argc) {
             migration_directory = argv[++i];
@@ -62,7 +67,7 @@ int main(int argc, char **argv)
     }
 
     if (socket_path == NULL || database == NULL || username == NULL ||
-        password == NULL || migration_directory == NULL) {
+        password == NULL || (status_only == 0 && migration_directory == NULL)) {
         usage(argv[0]);
         return 2;
     }
@@ -82,13 +87,25 @@ int main(int argc, char **argv)
     if (cis_db_open(&config, &db, &error) != CIS_OK) {
         return report_error("database open", &error);
     }
-    if (cis_db_migrate(db, view_of(migration_directory),
-                       &schema_version, &error) != CIS_OK) {
-        report_error("database migration", &error);
-        goto cleanup;
+    if (status_only != 0) {
+        if (cis_db_migration_status(db, &schema_version, &error) != CIS_OK) {
+            report_error("database migration status", &error);
+            goto cleanup;
+        }
+        if (schema_version == 0U) {
+            puts("Database schema has not been initialized.");
+        } else {
+            printf("Database schema version: %" PRIu64 "\n", schema_version);
+        }
+    } else {
+        if (cis_db_migrate(db, view_of(migration_directory),
+                           &schema_version, &error) != CIS_OK) {
+            report_error("database migration", &error);
+            goto cleanup;
+        }
+        printf("Database schema is up to date (version=%" PRIu64 ").\n",
+               schema_version);
     }
-    printf("Database schema is up to date (version=%" PRIu64 ").\n",
-           schema_version);
     result = 0;
 
 cleanup:

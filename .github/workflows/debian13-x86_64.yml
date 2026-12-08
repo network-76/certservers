@@ -2,6 +2,10 @@ name: Debian 13 x86_64 构建验证
 
 on:
   # 仅在完整功能节点手动触发，避免每个小提交重复消耗构建资源。
+  # 仅在功能 PR 首次创建时运行一次；后续小提交不重复触发。
+  pull_request:
+    types: [ opened ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:

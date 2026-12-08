@@ -174,6 +174,7 @@ cis_status_t cis_audit_query_page(
         return CIS_ERR_INVALID_ARGUMENT;
     }
 
+    query_error(out_error, CIS_OK, "ok");
     status = cis_db_stmt_prepare(txn,
         (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, out_error);
     if (status == CIS_OK) status = bind_filter(stmt, filter, out_error);

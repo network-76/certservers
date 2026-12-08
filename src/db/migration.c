@@ -1,3 +1,8 @@
+/*
+ * 中文模块说明：本文件负责迁移文件校验、版本检查和串行执行。
+ * MariaDB DDL 不具备事务原子性，异常中断必须保留状态并拒绝盲目重放。
+ */
+
 #define _POSIX_C_SOURCE 200809L
 
 #include "db_internal.h"

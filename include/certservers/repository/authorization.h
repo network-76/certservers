@@ -25,6 +25,18 @@ typedef struct {
 } cis_authz_scope_t;
 
 /*
+ * 锁定主体记录并核对可信句柄的授权版本。
+ * 必须使用可写事务；行锁保持到调用方提交/回滚，以串行化授权检查与授权变更。
+ * 主体不存在、已禁用或授权版本不一致时返回 CIS_ERR_INVALID_STATE。
+ */
+cis_status_t cis_authz_repository_lock_principal(
+    cis_db_txn_t *txn,
+    uint64_t principal_id,
+    uint64_t expected_authz_version,
+    cis_error_t *out_error
+);
+
+/*
  * 在调用方事务中检查主体是否拥有指定权限及范围。
  * principal_id 必须来自服务端可信身份主体记录，不能直接采用客户端输入。
  * 返回 CIS_OK 表示查询成功，out_allowed=0 表示明确拒绝；数据库错误单独返回。

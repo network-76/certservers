@@ -27,6 +27,12 @@
 | base_dn | VARCHAR(1024) | 搜索基准 DN |
 | bind_identity | VARCHAR(255) | 绑定身份标识，可空 |
 | credential_ref | VARCHAR(255) | 外部受保护凭据引用，不保存明文密码 |
+| external_id_attribute | VARCHAR(64) | 稳定对象标识属性，AD 建议 objectGUID，OpenLDAP 建议 entryUUID |
+| tls_mode | TINYINT UNSIGNED | 1=LDAPS，2=StartTLS；不允许生产明文绑定 |
+| tls_ca_ref | VARCHAR(255) | 服务端证书信任配置引用，可空 |
+| tls_verify_peer | TINYINT UNSIGNED | 默认 1，必须验证服务端证书 |
+| connect_timeout_ms | INT UNSIGNED | 连接超时 |
+| read_timeout_ms | INT UNSIGNED | 查询超时 |
 | enabled | TINYINT UNSIGNED | 1=启用，0=停用 |
 | created_at | DATETIME(6) | 创建时间，UTC |
 | updated_at | DATETIME(6) | 更新时间，UTC |
@@ -41,7 +47,7 @@
 |---|---|---|
 | id | BIGINT UNSIGNED | 主键，自增 |
 | source_id | BIGINT UNSIGNED | 外键，引用 cis_directory_source.id |
-| external_object_id | VARCHAR(255) | 目录侧稳定对象标识，不使用显示名称作为主键 |
+| external_object_id | VARCHAR(255) | 目录侧稳定对象标识，使用来源配置的 objectGUID/entryUUID，不使用 DN 或显示名称作为主键 |
 | group_kind | TINYINT UNSIGNED | 1=人员组，2=设备组 |
 | display_name | VARCHAR(255) | 目录组显示名称 |
 | distinguished_name | VARCHAR(1024) | LDAP DN，可空 |
@@ -65,8 +71,8 @@
 | 字段 | 类型 | 约束/说明 |
 |---|---|---|
 | id | BIGINT UNSIGNED | 主键，自增 |
-| network_code | VARCHAR(64) | 唯一、稳定的网络编码 |
-| network_name | VARCHAR(128) | AS 网络名称 |
+| network_code | VARCHAR(64) | 唯一、稳定的内部网络编码，不随显示名称变化 |
+| network_name | VARCHAR(128) | AS 网络名称/显示名称 |
 | description | VARCHAR(512) | 说明，可空 |
 | enabled | TINYINT UNSIGNED | 1=启用，0=停用 |
 | created_at | DATETIME(6) | 创建时间，UTC |

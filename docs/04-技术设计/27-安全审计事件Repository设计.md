@@ -133,6 +133,8 @@ metadata 必须是 JSON 对象，最大 16 KiB。仅允许与审计目的直接�
 - 多条事件按时间与 ID 可稳定排序；
 - 重复调用是追加两条事件，不隐式覆盖旧事件。
 
+目录来源启用/停用已通过应用服务接入审计：`cis_directory_service_set_source_enabled()` 在同一事务中调用 DirectoryRepository 的来源状态更新，并追加 `directory.source.enable` / `directory.source.disable` 事件。审计追加失败时来源状态变更回滚；回滚结果无法确认时返回 `CIS_ERR_OUTCOME_UNKNOWN`。目录来源配置 CRUD、连接测试和同步任务的审计接入仍需逐项实现。
+
 ## 8. 暂不纳入首期
 
 - 审计查询、分页、条件筛选和导出；

@@ -88,8 +88,8 @@ int main(void)
     const char *username = getenv("CIS_TEST_DB_USER");
     const char *password = getenv("CIS_TEST_DB_PASSWORD");
     cis_db_config_t config;
-    cis_db_txn_options_t options = {0U};
-    cis_db_txn_options_t read_options = {1U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
+    cis_db_txn_options_t read_options = {1U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_t *db = NULL;
     cis_db_txn_t *txn = NULL;
     cis_error_t error;

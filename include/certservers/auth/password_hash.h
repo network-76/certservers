@@ -11,6 +11,7 @@
 
 #include "certservers/common/bytes.h"
 #include "certservers/common/error.h"
+#include "certservers/common/string.h"
 #include "certservers/config/password_hash.h"
 
 #ifdef __cplusplus
@@ -33,6 +34,32 @@ cis_status_t cis_password_hash_derive(
     cis_bytes_view_t password,
     cis_bytes_view_t salt,
     cis_mut_bytes_t *out_hash,
+    cis_error_t *out_error);
+
+
+/*
+ * 创建自描述密码哈希记录。
+ * 格式：$cis$1$argon2id$m=...,t=...,p=...$salt_hex$hash_hex
+ * 或：$cis$1$pbkdf2-hmac-sm3$i=...$salt_hex$hash_hex
+ */
+cis_status_t cis_password_hash_record_create(
+    const cis_password_hash_config_t *policy,
+    cis_bytes_view_t password,
+    char *out_record,
+    size_t record_capacity,
+    size_t *out_record_length,
+    cis_error_t *out_error);
+
+/*
+ * 按记录自身的算法和参数验证密码，不以当前配置覆盖历史参数。
+ * 密码匹配时返回 out_matches=1；参数与当前策略不同则 out_needs_rehash=1。
+ */
+cis_status_t cis_password_hash_record_verify(
+    cis_str_view_t encoded_record,
+    cis_bytes_view_t password,
+    const cis_password_hash_config_t *current_policy,
+    uint8_t *out_matches,
+    uint8_t *out_needs_rehash,
     cis_error_t *out_error);
 
 /* 以常量时间比较两个等长摘要；长度不一致时直接返回不匹配。 */

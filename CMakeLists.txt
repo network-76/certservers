@@ -157,7 +157,7 @@ target_include_directories(cis_directory_authentication
     PRIVATE src/auth "${OPENLDAP_INCLUDE_DIR}"
 )
 target_link_libraries(cis_directory_authentication
-    PUBLIC cis_repository cis_auth
+    PUBLIC cis_repository cis_auth cis_config
     PRIVATE "${OPENLDAP_LDAP_LIBRARY}" "${OPENLDAP_LBER_LIBRARY}"
 )
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

@@ -150,7 +150,7 @@ int main(int argc, char **argv)
         status = cis_directory_auth_service_create_from_config(
             database, config, &directory_auth, &directory_error);
         if (status != CIS_OK) {
-            fprintf(stderr, "unable to initialize directory service (status=%d, key=%s)\\n",
+            fprintf(stderr, "unable to initialize directory service (status=%d, key=%s)\n",
                     (int)status, directory_error.message_key);
             (void)cis_runtime_database_close(database, 5000U, NULL);
             cis_config_destroy(config);
@@ -182,6 +182,7 @@ int main(int argc, char **argv)
                                     &health_state, &server);
     if (status != CIS_OK) {
         fprintf(stderr, "unable to create HTTP server (status=%d)\n", (int)status);
+        cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;
@@ -193,6 +194,7 @@ int main(int argc, char **argv)
     if (pthread_sigmask(SIG_BLOCK, &signal_set, NULL) != 0) {
         fputs("unable to configure termination signals\n", stderr);
         cis_http_server_destroy(server);
+        cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;
@@ -204,6 +206,7 @@ int main(int argc, char **argv)
     else {
         fputs("unable to create termination signal waiter\n", stderr);
         cis_http_server_destroy(server);
+        cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;

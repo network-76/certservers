@@ -114,6 +114,19 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
         ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
         TIMEOUT 30
     )
+
+    add_executable(db_migration_integration
+        tests/integration/db_migration_integration.c
+    )
+    target_link_libraries(db_migration_integration PRIVATE cis_db)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(db_migration_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME db_migration_integration COMMAND db_migration_integration)
+    set_tests_properties(db_migration_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password;CIS_TEST_MIGRATIONS_DIR=${CMAKE_SOURCE_DIR}/tests/fixtures/migrations"
+        TIMEOUT 30
+    )
 endif()
 
 install(TARGETS certservers RUNTIME DESTINATION sbin)

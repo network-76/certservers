@@ -521,7 +521,7 @@ cis_status_t cis_db_txn_rollback(cis_db_txn_t *txn, cis_error_t *out_error)
         set_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U, "db.txn_wrong_owner");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    if (txn->state != TXN_ACTIVE) {
+    if (txn->state != TXN_ACTIVE || txn->active_stmt_count != 0U) {
         set_error(out_error, CIS_ERR_INVALID_STATE, 0U, "db.txn_not_active");
         return CIS_ERR_INVALID_STATE;
     }

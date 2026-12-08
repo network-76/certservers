@@ -733,11 +733,11 @@ static int password_kdf_smoke(void)
     params[n++] = OSSL_PARAM_construct_octet_string(
         OSSL_KDF_PARAM_SECRET, (void *)argon_secret, sizeof(argon_secret));
     params[n++] = OSSL_PARAM_construct_octet_string(
-        OSSL_KDF_PARAM_ARGON2_AD, (void *)argon_ad, sizeof(argon_ad));
+        "ad", (void *)argon_ad, sizeof(argon_ad));
     params[n++] = OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER, &argon_iterations);
-    params[n++] = OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES, &argon_lanes);
-    params[n++] = OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_MEMCOST, &argon_memory_kib);
-    params[n++] = OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_VERSION, &argon_version);
+    params[n++] = OSSL_PARAM_construct_uint32("lanes", &argon_lanes);
+    params[n++] = OSSL_PARAM_construct_uint32("memcost", &argon_memory_kib);
+    params[n++] = OSSL_PARAM_construct_uint32("version", &argon_version);
     params[n++] = OSSL_PARAM_construct_end();
     if (EVP_KDF_derive(ctx, output, sizeof(output), params) != 1 ||
         CRYPTO_memcmp(output, argon_expected, sizeof(output)) != 0) {

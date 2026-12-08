@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# 功能分支连续提交时，仅保留最新一次铜锁源码构建，避免重复消耗构建资源。
+concurrency:
+  group: tongsuo-8-5-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-tongsuo-8-5:
     name: 铜锁 8.5.0 源码构建与 TSAPI 验证

@@ -80,7 +80,7 @@ int main(void)
     cis_auth_principal_input_t principal = {
         CIS_AUTH_PRINCIPAL_LOCAL_ADMIN,
         {"local", 5U},
-        {"auth-repository-integration", 28U},
+        {"auth-repository-integration", 27U},
         {"Repository Test", 15U}
     };
     uint64_t principal_id = 0U;

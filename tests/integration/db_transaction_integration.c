@@ -1,0 +1,135 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "certservers/db/db.h"
+
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    cis_db_t *db;
+    int failed;
+} worker_context_t;
+
+static cis_str_view_t view_of(const char *value)
+{
+    cis_str_view_t view;
+    view.data = value;
+    view.len = strlen(value);
+    return view;
+}
+
+static void *transaction_worker(void *argument)
+{
+    worker_context_t *context = (worker_context_t *)argument;
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *txn = NULL;
+    cis_error_t error;
+    cis_status_t status;
+
+    status = cis_db_txn_begin(context->db, &options, &txn, &error);
+    if (status != CIS_OK) {
+        context->failed = 1;
+        return NULL;
+    }
+    status = cis_db_txn_commit(txn, &error);
+    if (status != CIS_OK) {
+        context->failed = 1;
+    }
+    cis_db_txn_destroy(txn);
+    return NULL;
+}
+
+int main(void)
+{
+    const char *socket_path = getenv("CIS_TEST_DB_SOCKET");
+    const char *database = getenv("CIS_TEST_DB_NAME");
+    const char *username = getenv("CIS_TEST_DB_USER");
+    const char *password = getenv("CIS_TEST_DB_PASSWORD");
+    cis_db_config_t config;
+    cis_db_t *db = NULL;
+    cis_db_txn_t *txn = NULL;
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t read_only = {1U};
+    cis_error_t error;
+    pthread_t threads[8];
+    worker_context_t workers[8];
+    size_t i;
+
+    if (socket_path == NULL || database == NULL ||
+        username == NULL || password == NULL) {
+        fputs("database integration environment is incomplete\n", stderr);
+        return 1;
+    }
+
+    memset(&config, 0, sizeof(config));
+    config.endpoint_type = CIS_DB_ENDPOINT_UNIX_SOCKET;
+    config.endpoint = view_of(socket_path);
+    config.database = view_of(database);
+    config.username = view_of(username);
+    config.password = view_of(password);
+    config.pool_min = 1U;
+    config.pool_max = 4U;
+    config.connect_timeout_ms = 3000U;
+    config.read_timeout_ms = 3000U;
+    config.write_timeout_ms = 3000U;
+
+    if (cis_db_open(&config, &db, &error) != CIS_OK) {
+        fprintf(stderr, "cis_db_open failed: %s (%u)\n",
+                error.message_key, error.detail_code);
+        return 1;
+    }
+
+    if (cis_db_txn_begin(db, &read_only, &txn, &error) != CIS_OK ||
+        cis_db_txn_commit(txn, &error) != CIS_OK) {
+        fprintf(stderr, "read-only transaction failed: %s\n", error.message_key);
+        if (txn != NULL) {
+            cis_db_txn_destroy(txn);
+        }
+        (void)cis_db_close(db, 3000U, NULL);
+        cis_db_destroy(db);
+        return 1;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    for (i = 0U; i < 8U; ++i) {
+        workers[i].db = db;
+        workers[i].failed = 0;
+        if (pthread_create(&threads[i], NULL, transaction_worker, &workers[i]) != 0) {
+            fputs("pthread_create failed\n", stderr);
+            return 1;
+        }
+    }
+    for (i = 0U; i < 8U; ++i) {
+        (void)pthread_join(threads[i], NULL);
+        if (workers[i].failed != 0) {
+            fputs("concurrent transaction worker failed\n", stderr);
+            return 1;
+        }
+    }
+
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK) {
+        fprintf(stderr, "hold transaction begin failed: %s\n", error.message_key);
+        return 1;
+    }
+    if (cis_db_close(db, 5U, &error) != CIS_ERR_TIMEOUT) {
+        fputs("close should time out while a transaction is leased\n", stderr);
+        return 1;
+    }
+    if (cis_db_txn_rollback(txn, &error) != CIS_OK) {
+        fprintf(stderr, "rollback after close timeout failed: %s\n", error.message_key);
+        return 1;
+    }
+    cis_db_txn_destroy(txn);
+
+    if (cis_db_close(db, 3000U, &error) != CIS_OK) {
+        fprintf(stderr, "final close failed: %s\n", error.message_key);
+        return 1;
+    }
+    cis_db_destroy(db);
+
+    puts("MariaDB connection pool and transaction integration: OK");
+    return 0;
+}

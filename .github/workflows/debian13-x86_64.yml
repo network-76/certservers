@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # 仅在完整功能里程碑 PR 首次创建时执行；后续小提交不重复触发。
+  pull_request:
+    types: [ opened ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:

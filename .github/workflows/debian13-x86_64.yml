@@ -1,9 +1,7 @@
 name: Debian 13 x86_64 构建验证
 
 on:
-  # 仅主分支功能里程碑合并后运行；功能分支的中间提交不触发完整验证。
-  push:
-    branches: [ main ]
+  # 仅在功能里程碑完成后手动触发；日常提交不自动下载依赖或执行完整验证。
   workflow_dispatch:
 
 permissions:

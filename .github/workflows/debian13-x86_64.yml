@@ -1,8 +1,7 @@
 name: Debian 13 x86_64 构建验证
 
 on:
-  # 仅在完整功能节点手动触发，避免每个小提交重复消耗构建资源。
-  # 在功能 PR 首次创建或里程碑最终同步时运行；不为每个中间提交重复触发。
+  # 仅在功能里程碑 PR 创建或最终同步时执行；后续开发提交不自动触发。
   pull_request:
     types: [ opened, synchronize ]
     branches: [ main ]

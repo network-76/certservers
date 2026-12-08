@@ -70,6 +70,11 @@ typedef struct {
     const char *data;
     size_t len;
 } cis_str_view_t;
+
+typedef struct {
+    const uint8_t *data;
+    size_t len;
+} cis_bytes_view_t;
 ```
 
 业务编号生成规则由相应领域模块定义。公共层不规定所有编号采用同一前缀或长度，但必须满足：
@@ -559,6 +564,7 @@ include/certservers/
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h> /* 仅示例实现使用 memset；纯类型头文件不需要此头文件 */
 
 typedef uint64_t cis_id_t;
 typedef uint64_t cis_version_t;

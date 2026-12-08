@@ -229,12 +229,10 @@ static int directory_auth_bind(LDAP *ld, const char *dn,
                                const unsigned char *password, size_t length)
 {
     struct berval credential;
-    int rc;
     credential.bv_val = (char *)password;
     credential.bv_len = length;
-    rc = ldap_sasl_bind_s(ld, dn, LDAP_SASL_SIMPLE, &credential,
-                          NULL, NULL, NULL);
-    return rc == LDAP_SUCCESS;
+    return ldap_sasl_bind_s(ld, dn, LDAP_SASL_SIMPLE, &credential,
+                            NULL, NULL, NULL);
 }
 
 /* 检索唯一员工条目，读取稳定 ID、显示名和 DN，再验证目录状态。 */
@@ -547,9 +545,9 @@ cis_status_t cis_directory_authenticate(
                              "auth.directory_unavailable");
         return CIS_ERR_DEPENDENCY_UNAVAILABLE;
     }
-    if (!directory_auth_bind(ld, service->bind_dn,
+    if (directory_auth_bind(ld, service->bind_dn,
             (const unsigned char *)service->bind_password,
-            service->bind_password_length)) {
+            service->bind_password_length) != LDAP_SUCCESS) {
         status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
         directory_auth_error(out_error, status, "auth.directory.service_bind_failed");
         goto cleanup;
@@ -561,10 +559,19 @@ cis_status_t cis_directory_authenticate(
         goto cleanup;
     }
     /* 先完成服务账号搜索，再使用用户 DN 执行真实用户密码 Bind。 */
-    if (!directory_auth_bind(ld, user_dn, password.data, password.len)) {
-        directory_auth_error(out_error, CIS_ERR_PERMISSION_DENIED,
-                             "auth.directory.invalid_credentials");
-        goto cleanup;
+    {
+        int bind_result = directory_auth_bind(ld, user_dn, password.data, password.len);
+        if (bind_result != LDAP_SUCCESS) {
+            status = (bind_result == LDAP_SERVER_DOWN ||
+                      bind_result == LDAP_TIMEOUT ||
+                      bind_result == LDAP_CONNECT_ERROR)
+                ? CIS_ERR_DEPENDENCY_UNAVAILABLE : CIS_ERR_PERMISSION_DENIED;
+            directory_auth_error(out_error, status,
+                status == CIS_ERR_PERMISSION_DENIED
+                    ? "auth.directory.invalid_credentials"
+                    : "auth.directory.unavailable");
+            goto cleanup;
+        }
     }
     (void)snprintf(identity_namespace, sizeof(identity_namespace),
                    "directory:%s", service->source_code);

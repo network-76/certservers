@@ -468,3 +468,15 @@ if(CERTSERVERS_WITH_TONGSUO)
         target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endif()
+
+
+if(CERTSERVERS_WITH_TONGSUO)
+    # 首次管理员初始化命令仅在铜锁可用时构建，避免链接系统 OpenSSL。
+    add_executable(cis-admin-init src/tools/admin_init.c)
+    target_include_directories(cis-admin-init PRIVATE include)
+    target_link_libraries(cis-admin-init PRIVATE cis_config cis_authentication)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis-admin-init PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    install(TARGETS cis-admin-init RUNTIME DESTINATION sbin)
+endif()

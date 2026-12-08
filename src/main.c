@@ -5,6 +5,7 @@
 #include "certservers/http/server.h"
 #include "certservers/runtime/database.h"
 #include "certservers/db/db.h"
+#include "certservers/application/directory_authentication.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -78,7 +79,9 @@ int main(int argc, char **argv)
     const char *socket_path;
     cis_config_t *config = NULL;
     cis_db_t *database = NULL;
+    cis_directory_auth_service_t *directory_auth = NULL;
     cis_error_t database_error = {0};
+    cis_error_t directory_error = {0};
     cis_http_server_t *server = NULL;
     cis_http_server_config_t server_config;
     cis_api_health_state_t health_state = {0};
@@ -142,6 +145,19 @@ int main(int argc, char **argv)
     /* 数据库已连接；认证/目录/会话服务接入前，整体业务就绪状态仍保持失败关闭。 */
     health_state.dependencies_ready = 0;
 
+    /* 配置了企业目录时，在启动阶段校验配置并装载服务绑定凭据。 */
+    if (cis_config_get(config, "ldap", "url") != NULL) {
+        status = cis_directory_auth_service_create_from_config(
+            database, config, &directory_auth, &directory_error);
+        if (status != CIS_OK) {
+            fprintf(stderr, "unable to initialize directory service (status=%d, key=%s)\\n",
+                    (int)status, directory_error.message_key);
+            (void)cis_runtime_database_close(database, 5000U, NULL);
+            cis_config_destroy(config);
+            return 1;
+        }
+    }
+
     socket_path = cis_config_get(config, "server", "socket_path");
     if (socket_path == NULL || socket_path[0] != '/' ||
         !cis_config_unsigned(config, "socket_mode", 0660U, 0770U, &socket_mode) ||
@@ -151,6 +167,7 @@ int main(int argc, char **argv)
         workers == 0U || queue_capacity < workers || max_body == 0U ||
         (socket_mode & 0007U) != 0U || (socket_mode & 0111U) != 0U) {
         fputs("invalid [server] configuration\n", stderr);
+        cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;
@@ -200,6 +217,7 @@ int main(int argc, char **argv)
         (void)pthread_join(signal_thread, NULL);
     }
     cis_http_server_destroy(server);
+    cis_directory_auth_service_destroy(directory_auth);
     if (cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
         fprintf(stderr, "database shutdown failed (key=%s)\n",
                 database_error.message_key);

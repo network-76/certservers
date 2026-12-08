@@ -237,6 +237,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_runtime_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 target_link_libraries(cis PRIVATE cis_runtime_database)
+target_link_libraries(cis PRIVATE cis_directory_authentication)
 
 add_executable(runtime_database_config_smoke tests/unit/runtime_database_config_smoke.c)
 target_link_libraries(runtime_database_config_smoke PRIVATE cis_runtime_database)

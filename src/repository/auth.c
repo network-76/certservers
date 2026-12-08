@@ -157,9 +157,12 @@ cis_status_t cis_auth_repository_create_admin_account(
     cis_db_txn_t *txn, uint64_t principal_id, cis_str_view_t login_name,
     cis_str_view_t password_hash, cis_error_t *out_error)
 {
-    cis_db_value_t values[3] = {
-        auth_u64(principal_id), auth_text(login_name), auth_text(password_hash)
+    cis_db_value_t values[4] = {
+        auth_u64(principal_id), auth_text(login_name), auth_text(password_hash),
+        auth_u64(principal_id)
     };
+    uint64_t affected = 0U;
+    cis_status_t status;
     if (txn == NULL || principal_id == 0U ||
         !auth_text_valid(login_name, 128U, 0) ||
         !auth_text_valid(password_hash, 512U, 0)) {
@@ -167,19 +170,23 @@ cis_status_t cis_auth_repository_create_admin_account(
                         "auth_repository.invalid_admin_account");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    return auth_exec(txn,
+    status = auth_exec(txn,
         "INSERT INTO cis_admin_account "
-        "(principal_id,login_name,password_hash,account_status) VALUES (?,?,?,1)",
-        values, 3U, NULL, NULL, out_error);
+        "(principal_id,login_name,password_hash,account_status) "
+        "SELECT ?,?,?,1 FROM cis_auth_principal WHERE id=? AND principal_type=1",
+        values, 4U, NULL, &affected, out_error);
+    if (status == CIS_OK && affected == 0U) {
+        auth_repo_error(out_error, CIS_ERR_INVALID_STATE,
+                        "auth_repository.local_principal_required");
+        return CIS_ERR_INVALID_STATE;
+    }
+    return status;
 }
 
 cis_status_t cis_auth_repository_set_admin_account_status(
     cis_db_txn_t *txn, uint64_t principal_id, uint8_t account_status,
     cis_error_t *out_error)
 {
-    cis_db_value_t values[2] = {
-        auth_u64((uint64_t)account_status), auth_u64(principal_id)
-    };
     uint64_t affected = 0U;
     cis_status_t status;
     if (txn == NULL || principal_id == 0U ||

@@ -164,6 +164,7 @@ int main(void)
         fputs("unknown route was not rejected\n", stderr);
         cis_http_server_stop(server);
         (void)pthread_join(thread, NULL);
+        thread_started = 0;
         goto cleanup;
     }
     result = 0;

@@ -6,6 +6,7 @@
 #include "certservers/application/auth_session.h"
 
 #include "certservers/repository/auth_session.h"
+#include "certservers/repository/audit.h"
 #include "certservers/repository/auth_query.h"
 #include "principal_internal.h"
 
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define SESSION_TOKEN_BYTES 32U
 #define SESSION_HASH_BYTES 32U
@@ -220,6 +222,36 @@ cis_status_t cis_auth_session_create(
         service->absolute_timeout_seconds, client_metadata, &session_id,
         out_error);
     if (status != CIS_OK) goto rollback;
+    /* 登录成功审计与会话创建使用同一事务，审计写入失败则不签发会话。 */
+    {
+        struct timespec now;
+        char actor_id[32], session_object_id[32];
+        cis_audit_event_t event;
+        uint64_t event_id = 0U;
+        if (clock_gettime(CLOCK_REALTIME, &now) != 0) {
+            status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+            session_app_error(out_error, status, "auth_session.audit_clock_unavailable");
+            goto rollback;
+        }
+        (void)snprintf(actor_id, sizeof(actor_id), "%llu",
+                       (unsigned long long)principal_id);
+        (void)snprintf(session_object_id, sizeof(session_object_id), "%llu",
+                       (unsigned long long)session_id);
+        memset(&event, 0, sizeof(event));
+        event.occurred_at_utc_ms = (cis_timestamp_t)now.tv_sec * 1000 +
+                                   (cis_timestamp_t)(now.tv_nsec / 1000000L);
+        event.actor_type = CIS_AUDIT_ACTOR_USER;
+        event.actor_id = (cis_str_view_t){actor_id, strlen(actor_id)};
+        event.action_code = (cis_str_view_t){"auth.session.created", 20U};
+        event.object_type = (cis_str_view_t){"auth_session", 12U};
+        event.object_id = (cis_str_view_t){session_object_id,
+                                           strlen(session_object_id)};
+        event.result_code = CIS_AUDIT_RESULT_SUCCESS;
+        status = cis_audit_append_event(txn, &event, &event_id, out_error);
+        OPENSSL_cleanse(actor_id, sizeof(actor_id));
+        OPENSSL_cleanse(session_object_id, sizeof(session_object_id));
+        if (status != CIS_OK) goto rollback;
+    }
     status = cis_db_txn_commit(txn, out_error);
     if (status != CIS_OK) goto cleanup;
     session_token_encode(token, encoded);

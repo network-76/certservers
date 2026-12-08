@@ -70,6 +70,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_admin_bootstrap.c
     tests/unit/public_header_directory_authentication.c
     tests/unit/public_header_authentication.c
+    tests/unit/public_header_audit_query.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -183,6 +184,7 @@ add_test(NAME auth_principal_handle_smoke COMMAND auth_principal_handle_smoke)
 add_library(cis_application STATIC
     src/application/network_authorization.c
     src/application/authorization.c
+    src/application/audit_query.c
 )
 target_include_directories(cis_application PUBLIC include PRIVATE src/auth)
 target_link_libraries(cis_application PUBLIC cis_repository cis_auth)

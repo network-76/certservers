@@ -115,7 +115,7 @@ cis_status_t cis_auth_repository_list_principals(cis_db_txn_t *txn, uint8_t prin
 {
     static const char sql[] =
         "SELECT id,principal_type,identity_namespace,external_subject_id,display_name,enabled,authz_version "
-        "FROM cis_auth_principal WHERE (?=0 OR principal_type=?) AND (?=18446744073709551615 OR enabled=?) "
+        "FROM cis_auth_principal WHERE (?=0 OR principal_type=?) AND (?=2 OR enabled=?) "
         "AND id>? ORDER BY id ASC LIMIT ?";
     cis_db_stmt_t *stmt = NULL;
     cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
@@ -134,7 +134,7 @@ cis_status_t cis_auth_repository_list_principals(cis_db_txn_t *txn, uint8_t prin
     status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, out_error);
     if (status == CIS_OK) status = auth_query_bind_u64(stmt, 0U, principal_type, out_error);
     if (status == CIS_OK) status = auth_query_bind_u64(stmt, 1U, principal_type, out_error);
-    if (status == CIS_OK) status = auth_query_bind_u64(stmt, 2U, enabled_filter < 0 ? UINT64_MAX : (uint64_t)enabled_filter, out_error);
+    if (status == CIS_OK) status = auth_query_bind_u64(stmt, 2U, enabled_filter < 0 ? 2U : (uint64_t)enabled_filter, out_error);
     if (status == CIS_OK) status = auth_query_bind_u64(stmt, 3U, enabled_filter < 0 ? UINT64_MAX : (uint64_t)enabled_filter, out_error);
     if (status == CIS_OK) status = auth_query_bind_u64(stmt, 4U, after_id, out_error);
     if (status == CIS_OK) status = auth_query_bind_u64(stmt, 5U, (uint64_t)page_size + 1U, out_error);

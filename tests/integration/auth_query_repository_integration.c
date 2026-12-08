@@ -6,7 +6,6 @@
 #include "certservers/db/db.h"
 #include "certservers/repository/auth.h"
 #include "certservers/db/statement.h"
-#include "certservers/db/statement.h"
 #include "certservers/repository/auth_query.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -200,9 +199,20 @@ int main(void)
     if (cis_auth_repository_set_role_permission(txn, role_id, permission_id, 1U, &error) != CIS_OK ||
         cis_auth_repository_create_admin_account(txn, first_id,
             (cis_str_view_t){"auth-query-version-test", 23U},
-            (cis_str_view_t){"$test-only-placeholder", 22U}, &error) != CIS_OK ||
-        cis_auth_repository_set_admin_account_status(txn, first_id, 2U, &error) != CIS_OK) {
-        fprintf(stderr, "account state change fixture failed: %s\n", error.message_key);
+            (cis_str_view_t){"$test-only-placeholder", 22U}, &error) != CIS_OK) {
+        fprintf(stderr, "create admin account fixture failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    memset(&state, 0, sizeof(state));
+    status = cis_auth_repository_get_principal(txn, first_id,
+        principal_query_test_callback, &state, &error);
+    if (status != CIS_OK || state.authz_version <= initial_version) {
+        fprintf(stderr, "admin account creation did not advance authz_version\n");
+        goto cleanup;
+    }
+    initial_version = state.authz_version;
+    if (cis_auth_repository_set_admin_account_status(txn, first_id, 2U, &error) != CIS_OK) {
+        fprintf(stderr, "disable admin account failed: %s\n", error.message_key);
         goto cleanup;
     }
     memset(&state, 0, sizeof(state));

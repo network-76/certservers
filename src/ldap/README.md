@@ -17,3 +17,10 @@
 - 只读取证书申请所需的最少目录属性。
 - 优先使用 entryUUID、objectGUID 等稳定标识关联用户。
 - LDAP 身份验证通过不代表证书申请自动获批；签发授权由申请策略模块独立判断。
+
+
+## CIS 管理端员工登录适配
+
+CIS 管理端认证由 `application/directory_authentication` 应用服务执行，不直接复用设备侧 SDK 的服务账号 Bind 作为员工身份认证。每次员工登录均使用受限服务账号检索唯一员工条目，确认 `employeeType=NORMAL` 且未命中 `shadowExpire=1` / `pwdAccountLockedTime` 后，再使用该员工 DN 和本次提交的密码执行 LDAP Simple Bind。稳定主体标识固定使用 `eidmpUserID`，并与目录来源编码组成身份命名空间。目录密码仅在本次 Bind 过程中使用，不写入数据库、配置文件或日志。
+
+管理端必须使用 LDAPS 或 LDAP + StartTLS，并严格验证服务器证书；禁止关闭证书校验或在明文 LDAP 上发送密码。目录认证成功只创建/取得目录人员主体，不自动授予管理员、操作员或审计员角色。

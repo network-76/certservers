@@ -9,10 +9,6 @@
 
 #ifdef __cplusplus
 extern "C" {
-#ifdef __cplusplus
-}
-#endif
-
 #endif
 
 typedef struct {
@@ -25,4 +21,7 @@ cis_status_t cis_api_health_handle(
     cis_http_response_t *response,
     void *user_data);
 
+#ifdef __cplusplus
+}
+#endif
 #endif

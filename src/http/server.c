@@ -133,6 +133,15 @@ static int cis_http_parse_headers(unsigned char *buffer, size_t header_length,
     size_t content_length = 0U;
     int content_length_seen = 0;
     int transfer_encoding_seen = 0;
+    if (memchr(buffer, '\0', header_length) != NULL) return 0;
+    {
+        size_t i;
+        for (i = 0U; i < header_length; ++i) {
+            unsigned char ch = buffer[i];
+            if ((ch < 0x20U && ch != '\r' && ch != '\n' && ch != '\t') ||
+                ch == 0x7fU) return 0;
+        }
+    }
     buffer[header_length] = '\0';
     line = strtok_r((char *)buffer, "\r\n", &save);
     if (line == NULL) return 0;
@@ -419,7 +428,8 @@ cis_status_t cis_http_server_create(
         config->queue_capacity > CIS_HTTP_QUEUE_MAX ||
         config->max_body_size == 0U || config->max_body_size > 1048576U ||
         (config->socket_mode & ~0777U) != 0U ||
-        (config->socket_mode & 0007U) != 0U)
+        (config->socket_mode & 0007U) != 0U ||
+        (config->socket_mode & 0111U) != 0U)
         return CIS_ERR_INVALID_ARGUMENT;
     path_length = strlen(config->socket_path);
     if (path_length >= sizeof(((struct sockaddr_un *)0)->sun_path))

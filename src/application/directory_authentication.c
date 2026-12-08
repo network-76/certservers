@@ -101,6 +101,21 @@ static int directory_auth_url_valid(const char *url, uint8_t starttls)
     return 0;
 }
 
+/* 目录来源编码仅允许稳定 ASCII 字符，避免身份命名空间产生歧义。 */
+static int directory_auth_source_valid(cis_str_view_t source)
+{
+    size_t i;
+    if (source.data == NULL || source.len == 0U ||
+        source.len > DIR_AUTH_MAX_SOURCE) return 0;
+    for (i = 0U; i < source.len; ++i) {
+        unsigned char ch = (unsigned char)source.data[i];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.'))
+            return 0;
+    }
+    return 1;
+}
+
 /* 按 RFC 4515 转义登录名中的过滤器特殊字符。 */
 static int directory_auth_escape_filter(cis_str_view_t input, char *output,
                                         size_t capacity)
@@ -176,6 +191,7 @@ static int directory_auth_connect(cis_directory_auth_service_t *service,
     struct timeval timeout;
     int version = LDAP_VERSION3;
     int require_cert = LDAP_OPT_X_TLS_DEMAND;
+    int referrals = LDAP_OPT_OFF;
     int rc;
     timeout.tv_sec = (time_t)service->connect_timeout_seconds;
     timeout.tv_usec = 0;
@@ -184,6 +200,7 @@ static int directory_auth_connect(cis_directory_auth_service_t *service,
     if (ldap_set_option(ld, LDAP_OPT_PROTOCOL_VERSION, &version) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_NETWORK_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
+        ldap_set_option(ld, LDAP_OPT_REFERRALS, &referrals) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_X_TLS_CACERTFILE,
                         service->ca_bundle_file) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_X_TLS_REQUIRE_CERT,
@@ -310,6 +327,7 @@ cis_status_t cis_directory_auth_service_create(
     if (!directory_auth_copy(service->url, sizeof(service->url), config->url, 8U) ||
         !directory_auth_copy(service->source_code, sizeof(service->source_code),
                              config->source_code, 1U) ||
+        !directory_auth_source_valid(config->source_code) ||
         !directory_auth_copy(service->bind_dn, sizeof(service->bind_dn), config->bind_dn, 1U) ||
         !directory_auth_copy(service->ca_bundle_file, sizeof(service->ca_bundle_file),
                              config->ca_bundle_file, 1U) ||

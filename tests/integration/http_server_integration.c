@@ -133,6 +133,7 @@ int main(void)
         fputs("readiness must fail closed before dependencies are initialized\n", stderr);
         cis_http_server_stop(server);
         (void)pthread_join(thread, NULL);
+        thread_started = 0;
         goto cleanup;
     }
     health.dependencies_ready = 1;

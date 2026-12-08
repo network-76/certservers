@@ -70,15 +70,16 @@ CIS 至少同步以下对象和关系：
 同步采用三种机制组合：
 
 1. **首次基线同步**：CIS 通过 LDAP 只读服务账号读取人员、用户组、设备、设备组及成员关系，建立完整本地镜像。
-2. **Webhook 增量通知**：企业目录推送 `user.*`、`dept.*`、`device.*`、`device_group.*` 事件。接收后按事件对象 ID 刷新对应目录对象，并按 `event_id` 幂等处理、按 `object_version` 防止旧事件覆盖新数据。
-3. **周期性对账**：定期重新读取 LDAP 目录，补偿事件遗漏、乱序和成员关系变化，校正本地镜像。
+2. **Webhook 增量通知**：企业目录推送 `user.*`、`dept.*`、`group.*`、`device.*`、`device_group.*` 事件。用户组事件包含 `group.created`、`group.updated`、`group.deleted`、`group.members_changed`；成员变更事件中的 `member_users` 是变更后全量用户名列表。接收后按 `event_id` 幂等处理、按 `object_version` 防止旧事件覆盖新数据。
+3. **周期性对账**：定期重新读取 LDAP 目录，补偿 Webhook 漏投递、乱序、处理失败及本地数据异常，校正本地镜像；周期对账是兜底机制。
 
 必须注意参考接口的实际限制：
-- Webhook 的人员事件不包含用户组成员关系；当前推送规范没有用户组及用户组成员变更事件。
-- Webhook 的设备事件包含固定 MAC、辅助 MAC、owner_user_id、设备状态和设备组编码等当前值快照；设备组事件包含成员 device_uuid 列表。
-- Webhook 事件载荷不包含完整自定义属性、用户组信息等所有 LDAP 字段。
-- `GET /identity-api/v1/sync/full` 仅提供人员/部门数据，不提供设备和设备组，也不能代替用户组 LDAP 同步。
-- 受控设备与设备组应直接通过 LDAP 检索；用户组及其成员关系也应通过 LDAP 读取和周期校准。
+- Webhook 的 `user.*` 人员事件不包含用户组成员关系；用户组本体及成员关系由独立的 `group.*` 事件维护，不能期待从人员事件载荷中取得用户所属组列表。
+- 用户组事件包含 `group_id`、`group_code`、`group_name`、`description`、`status`、`member_users`；`group.members_changed` 中的 `member_users` 是变更后的全量用户名列表，接收方按 `group_id` 全量覆写成员关系。CIS 应通过用户名关联本地人员记录，并以 `eidmpUserID` 建立内部成员关系；`group_code` 用于与 LDAP 用户组 `cn` 对应。
+- Webhook 的设备事件包含固定 MAC、辅助 MAC、owner_user_id、设备状态和设备组编码等当前值快照；设备组事件包含成员 `device_uuid` 列表。
+- Webhook 事件载荷不包含完整 LDAP 自定义属性等所有目录字段；需要这些字段时仍应查询 LDAP。
+- `GET /identity-api/v1/sync/full` 仅提供人员/部门数据，不提供设备和设备组，也不能代替 LDAP 首次基线同步。
+- 受控设备与设备组仍需通过 LDAP 建立首次基线；后续增量变更可由对应 Webhook 事件更新。用户组同样通过 LDAP 建立首次基线，后续由 `group.*` 事件实时维护，周期 LDAP 对账用于可靠性校准。
 - 参考 C SDK 提供设备端 LDAP 查询实现与字段解析示例，可用于核对过滤器和属性语义；它不是 CIS 的业务接口，也不意味着 CIS 必须把设备端 SDK 作为运行依赖。
 
 Webhook 报文采用参考规范定义的 SM4-CBC 加密与 HmacSM3 完整性校验。CIS 接收端必须先验证完整性再解密，完成事件持久化后再返回 ACK；ACK 只表示事件已可靠接收/处理到约定阶段，不得在尚未持久化时提前确认。

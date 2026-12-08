@@ -3,6 +3,7 @@ name: 铜锁 8.5.0 专项验证
 on:
   push:
     branches:
+      - main
       - feature/authz-repository
   workflow_dispatch:
 

@@ -68,6 +68,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_local_authentication.c
     tests/unit/public_header_application_auth_session.c
     tests/unit/public_header_admin_bootstrap.c
+    tests/unit/public_header_directory_authentication.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -140,6 +141,26 @@ endif()
 add_library(cis_auth STATIC
     src/auth/principal.c
 )
+
+# 企业目录认证依赖 OpenLDAP 客户端库；LDAP 网络访问仅发生在认证应用服务层。
+find_path(OPENLDAP_INCLUDE_DIR ldap.h REQUIRED)
+find_library(OPENLDAP_LDAP_LIBRARY NAMES ldap REQUIRED)
+find_library(OPENLDAP_LBER_LIBRARY NAMES lber REQUIRED)
+add_library(cis_directory_authentication STATIC
+    src/application/directory_authentication.c
+)
+target_include_directories(cis_directory_authentication
+    PUBLIC include
+    PRIVATE src/auth "${OPENLDAP_INCLUDE_DIR}"
+)
+target_link_libraries(cis_directory_authentication
+    PUBLIC cis_repository cis_auth
+    PRIVATE "${OPENLDAP_LDAP_LIBRARY}" "${OPENLDAP_LBER_LIBRARY}"
+)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 target_include_directories(cis_auth PUBLIC include PRIVATE src/auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_auth PRIVATE -Wall -Wextra -Wpedantic)

@@ -75,6 +75,7 @@ int main(void)
     pthread_t thread;
     cis_status_t status;
     int result = 1;
+    int thread_started = 0;
     (void)snprintf(socket_path, sizeof(socket_path),
                    "/tmp/cis-http-test-%ld.sock", (long)getpid());
     memset(&config, 0, sizeof(config));
@@ -102,6 +103,7 @@ int main(void)
         fputs("liveness request failed\n", stderr);
         cis_http_server_stop(server);
         (void)pthread_join(thread, NULL);
+        thread_started = 0;
         goto cleanup;
     }
     if (!http_test_request(socket_path,
@@ -125,7 +127,12 @@ int main(void)
     result = 0;
     cis_http_server_stop(server);
     (void)pthread_join(thread, NULL);
+    thread_started = 0;
 cleanup:
+    if (thread_started) {
+        cis_http_server_stop(server);
+        (void)pthread_join(thread, NULL);
+    }
     cis_http_server_destroy(server);
     if (access(socket_path, F_OK) == 0) {
         fputs("HTTP socket path was not cleaned up\n", stderr);

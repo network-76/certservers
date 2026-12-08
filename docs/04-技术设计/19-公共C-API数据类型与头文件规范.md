@@ -334,6 +334,7 @@ typedef struct {
 需要封装内部资源的模块使用不透明句柄：
 
 ```c
+typedef struct cis_db cis_db_t;
 typedef struct cis_db_txn cis_db_txn_t;
 typedef struct cis_crypto_context cis_crypto_context_t;
 typedef struct cis_storage_object cis_storage_object_t;

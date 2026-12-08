@@ -28,7 +28,7 @@ static cis_status_t scalar_count(cis_db_t *db, const char *sql,
                                  const char *parameter, uint64_t *count,
                                  cis_error_t *error)
 {
-    cis_db_txn_options_t options = {1U};
+    cis_db_txn_options_t options = {1U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_db_value_t bind;
@@ -62,7 +62,7 @@ static cis_status_t scalar_count(cis_db_t *db, const char *sql,
 
 static cis_status_t remove_fixture(cis_db_t *db, cis_error_t *error)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_status_t status = cis_db_txn_begin(db, &options, &txn, error);
@@ -122,7 +122,7 @@ static cis_status_t create_directory_fixture(cis_db_t *db,
                                             uint64_t *group_id,
                                             cis_error_t *error)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_db_value_t value;

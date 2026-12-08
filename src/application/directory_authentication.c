@@ -3,6 +3,7 @@
  * 每次认证创建独立 LDAP 连接，先用只读服务账号按登录名检索唯一用户，再执行用户 DN Bind。
  * 只有用户凭据验证成功且目录状态正常后，才在数据库中幂等映射主体；不会授予管理角色。
  */
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/application/directory_authentication.h"
 
@@ -11,6 +12,10 @@
 #include "principal_internal.h"
 
 #include <ldap.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <lber.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -364,6 +369,137 @@ cis_status_t cis_directory_auth_service_create(
     *out_service = service;
     directory_auth_error(out_error, CIS_OK, "ok");
     return CIS_OK;
+}
+
+/* 从 INI 配置中读取必需字符串并生成借用视图。 */
+static int directory_auth_config_value(const cis_config_t *config,
+                                       const char *key, cis_str_view_t *out)
+{
+    const char *value = cis_config_get(config, "ldap", key);
+    if (value == NULL || value[0] == '\0' || out == NULL) return 0;
+    out->data = value;
+    out->len = strlen(value);
+    return 1;
+}
+
+/* 严格解析目录连接超时，拒绝符号、空值、溢出和超出范围的参数。 */
+static int directory_auth_config_timeout(const cis_config_t *config,
+                                         const char *key, uint32_t *out)
+{
+    const char *value = cis_config_get(config, "ldap", key);
+    char *end = NULL;
+    unsigned long parsed;
+    if (value == NULL || value[0] == '\0' || out == NULL) return 0;
+    errno = 0;
+    parsed = strtoul(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' ||
+        parsed == 0UL || parsed > 60UL) return 0;
+    *out = (uint32_t)parsed;
+    return 1;
+}
+
+/* 严格解析 true/false 布尔配置，不接受含糊的其他写法。 */
+static int directory_auth_config_bool(const cis_config_t *config,
+                                      const char *key, uint8_t *out)
+{
+    const char *value = cis_config_get(config, "ldap", key);
+    if (value == NULL || out == NULL) return 0;
+    if (strcmp(value, "true") == 0) { *out = 1U; return 1; }
+    if (strcmp(value, "false") == 0) { *out = 0U; return 1; }
+    return 0;
+}
+
+/* 从受保护的服务密码文件读取秘密，拒绝链接、非普通文件和可被其他用户修改的文件。 */
+static int directory_auth_read_secret(const char *path, char *buffer,
+                                      size_t capacity, size_t *out_length)
+{
+    struct stat info;
+    size_t total = 0U, expected;
+    int fd;
+    if (out_length != NULL) *out_length = 0U;
+    if (path == NULL || buffer == NULL || out_length == NULL || capacity < 2U)
+        return 0;
+    fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return 0;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
+        (info.st_mode & (S_IWGRP | S_IWOTH)) != 0 ||
+        (info.st_uid != 0U && info.st_uid != geteuid()) ||
+        info.st_size <= 0 || (uintmax_t)info.st_size >= capacity) {
+        close(fd);
+        return 0;
+    }
+    expected = (size_t)info.st_size;
+    while (total < expected) {
+        ssize_t count = read(fd, buffer + total, expected - total);
+        if (count <= 0) {
+            close(fd);
+            directory_auth_wipe(buffer, capacity);
+            return 0;
+        }
+        total += (size_t)count;
+    }
+    close(fd);
+    if (memchr(buffer, '\0', total) != NULL) {
+        directory_auth_wipe(buffer, capacity);
+        return 0;
+    }
+    while (total > 0U && (buffer[total - 1U] == '\n' ||
+                          buffer[total - 1U] == '\r')) --total;
+    if (total == 0U) {
+        directory_auth_wipe(buffer, capacity);
+        return 0;
+    }
+    *out_length = total;
+    return 1;
+}
+
+/* 从 cis.conf 读取目录服务参数，并安全读取服务账号密码文件。 */
+cis_status_t cis_directory_auth_service_create_from_config(
+    cis_db_t *db, const cis_config_t *config,
+    cis_directory_auth_service_t **out_service, cis_error_t *out_error)
+{
+    cis_directory_auth_config_t values;
+    cis_str_view_t password_file;
+    char secret[DIR_AUTH_MAX_PASSWORD + 1U] = {0};
+    size_t secret_length = 0U;
+    cis_status_t status;
+    memset(&values, 0, sizeof(values));
+    if (out_service != NULL) *out_service = NULL;
+    if (db == NULL || config == NULL || out_service == NULL ||
+        !directory_auth_config_value(config, "url", &values.url) ||
+        !directory_auth_config_value(config, "source_code", &values.source_code) ||
+        !directory_auth_config_value(config, "bind_dn", &values.bind_dn) ||
+        !directory_auth_config_value(config, "bind_password_file", &password_file) ||
+        !directory_auth_config_value(config, "ca_bundle_file", &values.ca_bundle_file) ||
+        !directory_auth_config_value(config, "user_base_dn", &values.user_base_dn) ||
+        !directory_auth_config_value(config, "login_attribute", &values.login_attribute) ||
+        !directory_auth_config_value(config, "display_name_attribute",
+                                     &values.display_name_attribute) ||
+        !directory_auth_config_value(config, "unique_id_attribute",
+                                     &values.unique_id_attribute) ||
+        !directory_auth_config_timeout(config, "connect_timeout_seconds",
+                                       &values.connect_timeout_seconds) ||
+        !directory_auth_config_timeout(config, "search_timeout_seconds",
+                                       &values.search_timeout_seconds) ||
+        !directory_auth_config_bool(config, "use_starttls", &values.use_starttls) ||
+        !directory_auth_config_bool(config, "verify_server_certificate",
+                                    &values.verify_server_certificate)) {
+        directory_auth_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                             "auth.directory_config_missing_or_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    if (!directory_auth_read_secret(
+            password_file.data, secret, sizeof(secret), &secret_length)) {
+        directory_auth_error(out_error, CIS_ERR_PERMISSION_DENIED,
+                             "auth.directory_secret_file_unavailable");
+        return CIS_ERR_PERMISSION_DENIED;
+    }
+    values.bind_password = (cis_bytes_view_t){
+        (const uint8_t *)secret, secret_length
+    };
+    status = cis_directory_auth_service_create(db, &values, out_service, out_error);
+    directory_auth_wipe(secret, sizeof(secret));
+    return status;
 }
 
 /* 销毁目录认证服务并擦除长期驻留内存的服务绑定凭据。 */

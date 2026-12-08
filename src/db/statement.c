@@ -108,11 +108,12 @@ static int valid_datetime_ms(int64_t ms, MYSQL_TIME *out)
 static int64_t days_from_civil(int y, unsigned m, unsigned d)
 {
     int era;
-    unsigned yoe, doy, doe;
+    unsigned yoe, doy, doe, mp;
     y -= m <= 2U;
     era = (y >= 0 ? y : y - 399) / 400;
     yoe = (unsigned)(y - era * 400);
-    doy = (153U * (m + (m > 2U ? (unsigned)-3 : 9U)) + 2U) / 5U + d - 1U;
+    mp = m > 2U ? m - 3U : m + 9U;
+    doy = (153U * mp + 2U) / 5U + d - 1U;
     doe = yoe * 365U + yoe / 4U - yoe / 100U + doy;
     return (int64_t)era * 146097 + (int64_t)doe - 719468;
 }
@@ -123,7 +124,10 @@ static int datetime_to_ms(const char *s, unsigned long n, int64_t *out)
     int used = 0;
     unsigned ms = 0;
     int64_t days;
-    if (n < 19UL || sscanf(s, "%4d-%2d-%2d %2d:%2d:%2d%n",
+    if (n == 10UL) {
+        if (sscanf(s, "%4d-%2d-%2d%n", &y, &mo, &d, &used) != 3 || used != 10) return 0;
+        h = mi = sec = 0;
+    } else if (n < 19UL || sscanf(s, "%4d-%2d-%2d %2d:%2d:%2d%n",
         &y, &mo, &d, &h, &mi, &sec, &used) != 6 || used != 19) return 0;
     if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > 31 ||
         h > 23 || mi > 59 || sec > 59) return 0;
@@ -151,25 +155,25 @@ static int bind_one_param(stmt_param_t *p, MYSQL_BIND *b, const cis_db_value_t *
     case CIS_DB_VALUE_BOOL:
         if (v->as.boolean > 1U) return 0;
         b->buffer_type = MYSQL_TYPE_TINY;
-        b->buffer = &v->as.boolean;
+        p->scalar.boolean = v->as.boolean; b->buffer = &p->scalar.boolean;
         b->is_unsigned = 1;
         b->buffer_length = sizeof(v->as.boolean);
         break;
     case CIS_DB_VALUE_I64:
         b->buffer_type = MYSQL_TYPE_LONGLONG;
-        b->buffer = (void *)&v->as.i64;
+        p->scalar.i64 = v->as.i64; b->buffer = &p->scalar.i64;
         b->buffer_length = sizeof(v->as.i64);
         break;
     case CIS_DB_VALUE_U64:
         b->buffer_type = MYSQL_TYPE_LONGLONG;
-        b->buffer = (void *)&v->as.u64;
+        p->scalar.u64 = v->as.u64; b->buffer = &p->scalar.u64;
         b->is_unsigned = 1;
         b->buffer_length = sizeof(v->as.u64);
         break;
     case CIS_DB_VALUE_F64:
         if (!isfinite(v->as.f64)) return 0;
         b->buffer_type = MYSQL_TYPE_DOUBLE;
-        b->buffer = (void *)&v->as.f64;
+        p->scalar.f64 = v->as.f64; b->buffer = &p->scalar.f64;
         b->buffer_length = sizeof(v->as.f64);
         break;
     case CIS_DB_VALUE_TEXT:
@@ -196,7 +200,7 @@ static int bind_one_param(stmt_param_t *p, MYSQL_BIND *b, const cis_db_value_t *
             memcpy(p->owned, v->as.bytes.data, p->length);
         }
         b->buffer_type = MYSQL_TYPE_BLOB;
-        b->buffer = p->owned;
+        b->buffer = p->owned != NULL ? p->owned : &p->length;
         b->buffer_length = p->length;
         b->length = &p->length;
         break;

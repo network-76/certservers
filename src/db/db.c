@@ -235,6 +235,17 @@ void cis_db_txn_statement_closed(cis_db_txn_t *txn)
     }
 }
 
+cis_status_t cis_db_txn_handle_stmt_connection_error(cis_db_txn_t *txn)
+{
+    if (txn == NULL || !txn_is_owner(txn) || txn->state != TXN_ACTIVE) {
+        return CIS_ERR_OUTCOME_UNKNOWN;
+    }
+    txn->state = TXN_UNKNOWN;
+    txn->release_pending = 1;
+    txn->release_reusable = 0;
+    return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+}
+
 cis_status_t cis_db_open(const cis_db_config_t *config,
                          cis_db_t **out_db,
                          cis_error_t *out_error)

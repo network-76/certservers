@@ -60,6 +60,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_application_authorization.c
     tests/unit/public_header_authorization.c
     tests/unit/public_header_auth.c
+    tests/unit/public_header_auth_session.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -85,6 +86,7 @@ add_library(cis_repository STATIC
     src/repository/authorization.c
     src/repository/auth.c
     src/repository/auth_query.c
+    src/repository/auth_session.c
     src/repository/directory.c
     src/repository/audit.c
     src/repository/audit_query.c

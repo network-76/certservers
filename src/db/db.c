@@ -190,6 +190,51 @@ static int txn_is_owner(const cis_db_txn_t *txn)
     return pthread_equal(txn->owner, pthread_self()) != 0;
 }
 
+cis_status_t cis_db_txn_handle_stmt_error(cis_db_txn_t *txn,
+                                          unsigned int mysql_error)
+{
+    MYSQL *mysql;
+    int rollback_ok;
+
+    if (txn == NULL || !txn_is_owner(txn) || txn->state != TXN_ACTIVE ||
+        (mysql_error != 1205U && mysql_error != 1213U)) {
+        return CIS_ERR_INTERNAL;
+    }
+
+    mysql = cis_db_txn_mysql(txn);
+    if (mysql == NULL) {
+        txn->state = TXN_UNKNOWN;
+        txn->release_pending = 1;
+        txn->release_reusable = 0;
+        return CIS_ERR_OUTCOME_UNKNOWN;
+    }
+
+    /*
+     * 1205 默认只回滚当前语句；1213 通常已回滚整个事务。
+     * 两种情况均显式执行 ROLLBACK，以统一事务边界。
+     */
+    rollback_ok = mysql_rollback(mysql) == 0;
+    txn->state = rollback_ok != 0 ? TXN_ROLLED_BACK : TXN_UNKNOWN;
+    txn->release_pending = 1;
+    txn->release_reusable = rollback_ok;
+    return rollback_ok != 0 ? CIS_ERR_RETRYABLE : CIS_ERR_OUTCOME_UNKNOWN;
+}
+
+void cis_db_txn_statement_closed(cis_db_txn_t *txn)
+{
+    if (txn == NULL || !txn_is_owner(txn)) {
+        return;
+    }
+    if (txn->active_stmt_count > 0U) {
+        txn->active_stmt_count--;
+    }
+    if (txn->active_stmt_count == 0U && txn->release_pending != 0) {
+        int reusable = txn->release_reusable;
+        txn->release_pending = 0;
+        release_slot(txn->db, txn->slot_index, reusable);
+    }
+}
+
 cis_status_t cis_db_open(const cis_db_config_t *config,
                          cis_db_t **out_db,
                          cis_error_t *out_error)

@@ -81,12 +81,21 @@ add_library(cis_repository STATIC
     src/repository/network_authorization.c
     src/repository/directory.c
     src/repository/audit.c
-    src/application/network_authorization.c
 )
 target_include_directories(cis_repository PUBLIC include)
 target_link_libraries(cis_repository PUBLIC cis_db)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_repository PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
+add_library(cis_application STATIC
+    src/application/network_authorization.c
+)
+target_include_directories(cis_application PUBLIC include)
+target_link_libraries(cis_application PUBLIC cis_repository)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 target_include_directories(cis_db PUBLIC include)
 target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)
@@ -196,7 +205,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(network_authorization_audit_integration
         tests/integration/network_authorization_audit_integration.c
     )
-    target_link_libraries(network_authorization_audit_integration PRIVATE cis_repository)
+    target_link_libraries(network_authorization_audit_integration PRIVATE cis_application)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(network_authorization_audit_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()

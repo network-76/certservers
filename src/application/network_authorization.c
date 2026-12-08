@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+/* 获取当前 UTC Unix 毫秒时间；系统时钟读取失败时返回内部错误。 */
 static cis_status_t current_utc_ms(cis_timestamp_t *out_time,
                                    cis_error_t *error)
 {
@@ -30,6 +31,7 @@ static cis_status_t current_utc_ms(cis_timestamp_t *out_time,
     return CIS_OK;
 }
 
+/* 在调用方事务中追加成功事件；本函数不拥有也不提交事务。 */
 static cis_status_t append_audit_event(
     cis_db_txn_t *txn, const cis_operation_context_t *context,
     const char *action, const char *object_type, const char *object_id,
@@ -55,6 +57,7 @@ static cis_status_t append_audit_event(
     return cis_audit_append_event(txn, &event, &audit_id, error);
 }
 
+/* 将网络对象 ID 转成稳定文本后，委托通用审计追加函数写入事件。 */
 static cis_status_t append_network_audit(
     cis_db_txn_t *txn, const cis_operation_context_t *context,
     const char *action, uint64_t object_id, cis_error_t *error)
@@ -75,6 +78,7 @@ static cis_status_t append_network_audit(
                               object_text, error);
 }
 
+/* 统一结束用例事务；回滚无法确认时提升为 OUTCOME_UNKNOWN。 */
 static cis_status_t finish_transaction(cis_db_txn_t *txn,
                                         cis_status_t operation_status,
                                         cis_error_t *error)
@@ -106,6 +110,7 @@ static cis_status_t finish_transaction(cis_db_txn_t *txn,
     return status;
 }
 
+/* 创建 AS 网络并记录成功审计；失败时清零输出 ID。 */
 cis_status_t cis_network_service_create_as_network(
     cis_db_t *db, const cis_as_network_input_t *input,
     const cis_operation_context_t *context, uint64_t *out_network_id,
@@ -131,6 +136,7 @@ cis_status_t cis_network_service_create_as_network(
     return status;
 }
 
+/* 更新 AS 网络启停状态并记录审计，事务由本服务独占管理。 */
 cis_status_t cis_network_service_set_as_network_enabled(
     cis_db_t *db, uint64_t network_id, uint8_t enabled,
     const cis_operation_context_t *context, cis_error_t *out_error)
@@ -154,6 +160,7 @@ cis_status_t cis_network_service_set_as_network_enabled(
     return finish_transaction(txn, status, out_error);
 }
 
+/* 更新目录组网络授权并记录审计，事务由本服务独占管理。 */
 cis_status_t cis_network_service_set_group_network(
     cis_db_t *db, uint64_t directory_group_id, uint64_t as_network_id,
     uint8_t enabled, const cis_operation_context_t *context,

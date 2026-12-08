@@ -62,7 +62,6 @@ static int test_lock_wait_timeout(cis_db_t *db)
     cis_db_txn_t *holder = NULL;
     cis_db_txn_t *waiter = NULL;
     cis_db_stmt_t *stmt = NULL;
-    cis_db_value_t value;
     cis_error_t error;
     cis_status_t status;
     int result = 1;

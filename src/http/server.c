@@ -35,7 +35,6 @@ struct cis_http_server {
     size_t max_body_size;
     cis_http_handler_fn handler;
     void *user_data;
-    int listen_fd;
     pthread_t *workers;
     cis_http_queue_item_t *queue;
     size_t queue_head;
@@ -370,11 +369,14 @@ static int cis_http_enqueue(cis_http_server_t *server, int descriptor)
 static void cis_http_remove_socket(cis_http_server_t *server);
 
 /* 创建 Unix 域监听套接字并记录文件身份，避免退出时误删被替换的路径。 */
-static cis_status_t cis_http_open_listener(cis_http_server_t *server)
+static cis_status_t cis_http_open_listener(cis_http_server_t *server,
+                                            int *out_descriptor)
 {
     struct sockaddr_un address;
     struct stat info;
     int descriptor;
+    if (out_descriptor != NULL) *out_descriptor = -1;
+    if (out_descriptor == NULL) return CIS_ERR_INVALID_ARGUMENT;
     descriptor = socket(AF_UNIX, SOCK_STREAM, 0);
     if (descriptor < 0) return CIS_ERR_DEPENDENCY_UNAVAILABLE;
     memset(&address, 0, sizeof(address));
@@ -399,7 +401,7 @@ static cis_status_t cis_http_open_listener(cis_http_server_t *server)
     server->socket_device = info.st_dev;
     server->socket_inode = info.st_ino;
     server->socket_created = 1;
-    server->listen_fd = descriptor;
+    *out_descriptor = descriptor;
     return CIS_OK;
 }
 
@@ -445,7 +447,6 @@ cis_status_t cis_http_server_create(
     server->max_body_size = config->max_body_size;
     server->handler = handler;
     server->user_data = user_data;
-    server->listen_fd = -1;
     if (pthread_mutex_init(&server->queue_mutex, NULL) != 0) {
         free(server);
         return CIS_ERR_INTERNAL;
@@ -471,12 +472,13 @@ cis_status_t cis_http_server_create(
 cis_status_t cis_http_server_run(cis_http_server_t *server)
 {
     size_t started = 0U;
+    int listener_fd = -1;
     cis_status_t status;
     if (server == NULL || server->running || server->run_called)
         return CIS_ERR_INVALID_STATE;
     server->running = 1;
     server->run_called = 1;
-    status = cis_http_open_listener(server);
+    status = cis_http_open_listener(server, &listener_fd);
     if (status != CIS_OK) {
         server->running = 0;
         return status;
@@ -493,7 +495,7 @@ cis_status_t cis_http_server_run(cis_http_server_t *server)
     while (status == CIS_OK && atomic_load(&server->stopping) == 0) {
         struct pollfd poll_descriptor;
         int ready;
-        poll_descriptor.fd = server->listen_fd;
+        poll_descriptor.fd = listener_fd;
         poll_descriptor.events = POLLIN;
         poll_descriptor.revents = 0;
         ready = poll(&poll_descriptor, 1U, 500);
@@ -504,7 +506,7 @@ cis_status_t cis_http_server_run(cis_http_server_t *server)
         }
         if (ready == 0) continue;
         if ((poll_descriptor.revents & POLLIN) != 0) {
-            int descriptor = accept(server->listen_fd, NULL, NULL);
+            int descriptor = accept(listener_fd, NULL, NULL);
             if (descriptor < 0 && (errno == EINTR || errno == EAGAIN)) continue;
             if (descriptor < 0) {
                 status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
@@ -523,9 +525,9 @@ cis_status_t cis_http_server_run(cis_http_server_t *server)
     (void)pthread_mutex_lock(&server->queue_mutex);
     (void)pthread_cond_broadcast(&server->queue_condition);
     (void)pthread_mutex_unlock(&server->queue_mutex);
-    if (server->listen_fd >= 0) {
-        (void)close(server->listen_fd);
-        server->listen_fd = -1;
+    if (listener_fd >= 0) {
+        (void)close(listener_fd);
+        listener_fd = -1;
     }
     while (started > 0U) {
         --started;
@@ -551,7 +553,6 @@ void cis_http_server_destroy(cis_http_server_t *server)
 {
     if (server == NULL) return;
     if (server->running) cis_http_server_stop(server);
-    if (server->listen_fd >= 0) (void)close(server->listen_fd);
     cis_http_remove_socket(server);
     free(server->workers);
     free(server->queue);

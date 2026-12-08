@@ -27,6 +27,7 @@ struct cis_db {
     uint32_t pool_min;
     uint32_t pool_max;
     uint32_t leased_count;
+    uint32_t external_count;
     int closing;
     int closed;
     char *endpoint;
@@ -58,6 +59,10 @@ struct cis_db_txn {
     int release_pending;
     int release_reusable;
 };
+
+cis_status_t cis_db_open_dedicated_session(cis_db_t *db, MYSQL **out_mysql,
+                                           unsigned int *mysql_error);
+void cis_db_close_dedicated_session(cis_db_t *db, MYSQL *mysql);
 
 cis_status_t cis_db_txn_handle_stmt_error(cis_db_txn_t *txn,
                                           unsigned int mysql_error);

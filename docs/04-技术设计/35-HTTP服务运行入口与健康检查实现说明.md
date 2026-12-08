@@ -1,0 +1,148 @@
+# HTTP 服务运行入口与健康检查实现说明
+
+- 文档编号：TECH-RUNTIME-001
+- 版本：V1.0
+- 状态：Unix 域套接字 HTTP/1.1 服务、有限工作线程队列、优雅退出和健康检查首版已实现；数据库连接、认证中间件和业务 API 路由尚未接入
+- 关联文档：[系统架构设计](00-系统架构设计.md)、[API 接口契约与错误码规范](10-API接口契约与错误码规范.md)、[模块接口与依赖关系设计](17-模块接口与依赖关系设计.md)、[测试策略与阶段验收标准](14-测试策略与阶段验收标准.md)
+
+## 1. 本阶段目标
+
+建立可实际运行的 CIS HTTP 接入进程，使 Nginx 可以通过 Unix 域套接字连接 C 服务，并提供独立于业务认证的存活/就绪探针。
+
+本阶段只交付 HTTP 传输基础设施和健康检查，不把尚未接入的认证、数据库或证书业务描述为已完成。
+
+## 2. 运行结构
+
+```text
+浏览器
+  |
+  | HTTPS
+  v
+Nginx
+  |
+  | /run/certservers/api.sock
+  v
+/usr/sbin/cis
+  |
+  +-- HTTP/1.1 请求解析
+  +-- 有界连接队列
+  +-- 固定数量工作线程
+  +-- API 路由回调
+       +-- GET /api/v1/health/live
+       +-- GET /api/v1/health/ready
+```
+
+CIS 只监听 Unix 域套接字，不创建公网 TCP 监听端口。外部 TLS 由 Nginx 终止，内部 Unix Socket 不再叠加 TLS。
+
+## 3. HTTP 服务接口
+
+公共接口位于 `include/certservers/http/server.h`，实现位于 `src/http/server.c`，编译为 `cis_http` 静态库。
+
+- `cis_http_server_create()`：校验并复制套接字路径、权限、线程数、队列容量和请求体上限。
+- `cis_http_server_run()`：创建监听套接字和工作线程，在调用线程中接收连接。
+- `cis_http_server_stop()`：通知监听循环停止，并在退出阶段唤醒工作线程。
+- `cis_http_server_destroy()`：释放服务对象；调用方必须先确保 `run()` 已返回。
+- `cis_http_request_header()`：大小写不敏感地读取请求头。
+
+路由回调在工作线程中并发执行，必须保证线程安全。请求对象及请求体只在回调期间有效；响应对象由 HTTP 服务提供固定容量缓冲区，最大响应体为 64 KiB。
+
+## 4. 请求处理约束
+
+首版采用 HTTP/1.0、HTTP/1.1 单请求单连接模型，每次响应强制 `Connection: close`，暂不支持 Keep-Alive 和 HTTP 分块传输编码。
+
+| 项目 | 首版限制 |
+|---|---|
+| 请求头总长度 | 最大 16 KiB |
+| 请求头字段数量 | 最大 32 |
+| 单个请求头名称 | 最大 63 字节 |
+| 单个请求头值 | 最大 1023 字节 |
+| 请求体 | 配置指定，最大 1 MiB |
+| 工作线程 | 1–32，默认 4 |
+| 等待队列 | 至少等于工作线程数，最大 128，默认 32 |
+| 连接读写超时 | 5 秒 |
+| 响应体 | 最大 64 KiB |
+| 连接处理 | 每个连接只处理一个请求 |
+
+首版只接受 `Content-Length` 请求体，拒绝 `Transfer-Encoding`。Content-Length 重复、非法、溢出或超过配置上限时拒绝请求。队列满时返回 HTTP 503，不无限创建线程或无限缓存连接。
+
+解析失败返回统一错误响应，不把解析器内部错误、内存地址或系统调用细节返回客户端。所有响应设置 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。
+
+## 5. Unix 套接字安全
+
+- 套接字路径必须是绝对路径，并且长度符合 `sockaddr_un.sun_path` 上限。
+- 服务不主动创建父目录；部署由 systemd 创建 `/run/certservers`。
+- 套接字权限由 `server.socket_mode` 配置，示例为 `0660`；禁止其他用户访问。
+- 服务进程以 `certservers:certservers` 运行，Nginx 工作进程应加入 `certservers` 组，才能访问该套接字。
+- 如果套接字路径已存在，bind 失败并停止启动；不得盲目删除可能属于另一个运行实例的套接字文件。
+- 退出清理时会比较本进程创建的套接字设备号和 inode，只有路径仍指向原文件时才 unlink，避免删除被替换的路径。
+- Unix Socket 来源不是管理员身份凭据；业务 API 仍须执行独立身份认证和授权。
+
+## 6. 健康检查
+
+健康检查路由位于 `include/certservers/api/health.h` 和 `src/api/health.c`，编译为 `cis_api`。
+
+| 方法 | 路径 | 成功响应 | 语义 |
+|---|---|---|---|
+| GET | `/api/v1/health/live` | 200 `{"status":"alive"}` | 进程 HTTP 工作线程可响应 |
+| GET | `/api/v1/health/ready` | 200 或 503 | 依赖初始化状态 |
+
+就绪状态由启动编排层提供，健康检查本身不自行猜测数据库、目录或密码服务是否可用。当前主程序尚未接入数据库连接池和认证服务，因此 `dependencies_ready=0`，就绪探针固定返回 503。这是有意的失败关闭行为，不能将当前版本部署状态标记为业务就绪。
+
+未知路径返回 404；探针使用非 GET 方法返回 405。
+
+## 7. 配置项
+
+`config/cis.conf.example` 的 `[server]` 新增：
+
+```ini
+[server]
+socket_path = /run/certservers/api.sock
+socket_mode = 0660
+worker_count = 4
+queue_capacity = 32
+max_body_size = 65536
+```
+
+约束：
+
+- `socket_path` 必须是绝对路径。
+- `socket_mode` 使用八进制文本，默认/示例为 0660。
+- `worker_count` 范围 1–32。
+- `queue_capacity` 范围为 worker_count–128。
+- `max_body_size` 范围 1–1048576 字节。
+
+启动命令为 `/usr/sbin/cis --config /etc/cis/cis.conf`；不指定配置文件时默认使用 `/etc/cis/cis.conf`。主程序校验配置后启动 HTTP 监听，并通过 SIGINT/SIGTERM 执行有序退出。
+
+## 8. 当前实现边界
+
+本阶段完成：
+
+- Unix 域套接字监听和权限设置；
+- 有界工作线程与连接队列；
+- HTTP 请求头、Content-Length 和请求体上限校验；
+- 超时、过载响应、统一错误响应；
+- liveness/readiness 路由；
+- SIGINT/SIGTERM 停止与套接字安全清理；
+- HTTP 集成测试覆盖正常请求、就绪失败关闭、未知路径和套接字清理。
+
+尚未完成：
+
+- MariaDB 配置解析、连接池初始化和数据库就绪检查；
+- LDAP 目录服务运行配置装载；
+- 本地/目录登录 API、会话 Cookie、CSRF 和认证中间件；
+- 审计查询 API 的参数映射及 JSON 序列化；
+- 证书申请、签发、状态和管理 API；
+- 多请求 Keep-Alive、分块传输编码和文件流式下载。
+
+这些功能必须在后续模块实现后接入，不得在 HTTP 层直接写 SQL 或调用密码引擎。
+
+## 9. 测试
+
+新增 `http_server_integration`，启动真实 Unix Socket 服务并发起 HTTP 请求，检查：
+
+1. GET liveness 返回 200 和 alive；
+2. 依赖未就绪时 GET readiness 返回 503；
+3. 未知路径返回 404；
+4. 服务停止后清理自己创建的套接字文件。
+
+Debian 13 里程碑构建通过后，再将本功能状态更新为已验证。麒麟 V10 ARM64 的原生运行和 Nginx 组权限仍需目标环境验收。

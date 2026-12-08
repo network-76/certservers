@@ -77,6 +77,10 @@ cis_db_isolation_level_t cis_db_txn_get_isolation_level(
     const cis_db_txn_t *txn
 );
 
+/* 返回事务是否只读；无效句柄返回 1，按失败关闭处理。 */
+uint8_t cis_db_txn_is_read_only(const cis_db_txn_t *txn);
+
+
 
 /* Only the transaction owner may commit or roll back. */
 cis_status_t cis_db_txn_commit(

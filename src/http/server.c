@@ -356,6 +356,9 @@ static int cis_http_enqueue(cis_http_server_t *server, int descriptor)
     return accepted;
 }
 
+/* 删除本进程创建且尚未被替换的 Unix 套接字文件。 */
+static void cis_http_remove_socket(cis_http_server_t *server);
+
 /* 创建 Unix 域监听套接字并记录文件身份，避免退出时误删被替换的路径。 */
 static cis_status_t cis_http_open_listener(cis_http_server_t *server)
 {

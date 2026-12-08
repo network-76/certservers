@@ -16,6 +16,13 @@
 - MariaDB 错误码到 CIS 公共状态码的集中映射。
 - 数据库结构迁移版本管理。
 
+## 构建依赖
+- 私有实现使用 MariaDB Connector/C；业务模块和公共头文件不得直接依赖其类型。
+- CMake 通过 pkg-config 的 `libmariadb` 模块查找客户端开发库。
+- Debian 13 CI 使用 `libmariadb-dev`；麒麟 V10 ARM64 应以目标系统仓库实际提供的 Connector/C 开发包为准。
+- MariaDB Server 10.3.39 与 Connector/C 版本是两个独立版本号，不得混为一谈。
+- `mariadb_connector_smoke` 只验证客户端开发依赖，不代表已连接数据库服务器或完成事务测试。
+
 ## 约束
 - 业务 SQL 由各领域 Repository 持有，本模块不集中编写业务 SQL。
 - 禁止将不可信输入直接拼接到 SQL 语句中；必须使用预处理语句和参数绑定。

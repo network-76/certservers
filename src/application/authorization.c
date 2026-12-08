@@ -69,6 +69,12 @@ cis_status_t cis_authz_check(
     }
 
     authz_app_error(out_error, CIS_OK, "ok");
+    if (cis_db_txn_get_isolation_level(txn) !=
+        CIS_DB_ISOLATION_READ_COMMITTED) {
+        authz_app_error(out_error, CIS_ERR_INVALID_STATE,
+                        "authz.read_committed_transaction_required");
+        return CIS_ERR_INVALID_STATE;
+    }
     status = cis_auth_principal_snapshot_internal(
         principal, &principal_id, &expected_version, out_error);
     if (status != CIS_OK) return status;

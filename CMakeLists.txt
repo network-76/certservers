@@ -41,6 +41,17 @@ add_test(NAME public_headers_compile COMMAND public_header_smoke)
 # 本目标只验证客户端开发依赖和基础 API，不要求 CI 启动数据库服务。
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
+find_package(Threads REQUIRED)
+
+# 数据库访问实现是独立静态库；MariaDB 与 pthread 依赖不泄漏到公共头文件。
+add_library(cis_db STATIC
+    src/db/db.c
+)
+target_include_directories(cis_db PUBLIC include)
+target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_db PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 add_executable(mariadb_connector_smoke
     tests/integration/mariadb_connector_smoke.c

@@ -288,7 +288,7 @@ cis_status_t cis_db_stmt_bind(cis_db_stmt_t *s, size_t i,
                               const cis_db_value_t *v, cis_error_t *e)
 {
     int rc;
-    if (!stmt_owner(s) || s->executed || v == NULL || i >= s->param_count) {
+    if (!stmt_owner(s) || s->txn->state != TXN_ACTIVE || s->executed || v == NULL || i >= s->param_count) {
         stmt_error(e, CIS_ERR_INVALID_ARGUMENT, 0, "db.stmt_invalid_bind");
         return CIS_ERR_INVALID_ARGUMENT;
     }
@@ -321,7 +321,7 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
     MYSQL_RES *meta;
     MYSQL_FIELD *fields;
     unsigned long i;
-    if (!stmt_owner(s) || s->executed) {
+    if (!stmt_owner(s) || s->txn->state != TXN_ACTIVE || s->executed) {
         stmt_error(e, CIS_ERR_INVALID_STATE, 0, "db.stmt_invalid_execute");
         return CIS_ERR_INVALID_STATE;
     }
@@ -341,8 +341,11 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
     }
     if (mysql_stmt_execute(s->mysql_stmt) != 0) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);
-        stmt_error(e, map_stmt_error(n), n, "db.stmt_execute_failed");
-        return map_stmt_error(n);
+        cis_status_t status = (n == 1205U || n == 1213U)
+            ? cis_db_txn_handle_stmt_error(s->txn, n)
+            : map_stmt_error(n);
+        stmt_error(e, status, n, "db.stmt_execute_failed");
+        return status;
     }
     { my_ulonglong affected = mysql_stmt_affected_rows(s->mysql_stmt); s->rows = affected == (my_ulonglong)-1 ? 0U : (uint64_t)affected; }
     s->insert_id = (uint64_t)mysql_stmt_insert_id(s->mysql_stmt);
@@ -397,7 +400,7 @@ cis_status_t cis_db_stmt_fetch(cis_db_stmt_t *s, cis_db_fetch_result_t *out,
 {
     int rc;
     size_t i;
-    if (!stmt_owner(s) || out == NULL || !s->executed) {
+    if (!stmt_owner(s) || s->txn->state != TXN_ACTIVE || out == NULL || !s->executed) {
         stmt_error(e, CIS_ERR_INVALID_STATE, 0, "db.stmt_invalid_fetch");
         return CIS_ERR_INVALID_STATE;
     }
@@ -412,8 +415,11 @@ cis_status_t cis_db_stmt_fetch(cis_db_stmt_t *s, cis_db_fetch_result_t *out,
     }
     if (rc != 0 && rc != MYSQL_DATA_TRUNCATED) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);
-        stmt_error(e, map_stmt_error(n), n, "db.stmt_fetch_failed");
-        return map_stmt_error(n);
+        cis_status_t status = (n == 1205U || n == 1213U)
+            ? cis_db_txn_handle_stmt_error(s->txn, n)
+            : map_stmt_error(n);
+        stmt_error(e, status, n, "db.stmt_fetch_failed");
+        return status;
     }
     for (i = 0; i < s->column_count; ++i) {
         stmt_column_t *c = &s->columns[i];
@@ -499,7 +505,7 @@ cis_status_t cis_db_stmt_last_insert_id(cis_db_stmt_t *s,uint64_t *out,cis_error
 cis_status_t cis_db_stmt_reset(cis_db_stmt_t *s,cis_error_t *e)
 {
     size_t i;
-    if(!stmt_owner(s)){stmt_error(e,CIS_ERR_INVALID_ARGUMENT,0,"db.stmt_wrong_owner");return CIS_ERR_INVALID_ARGUMENT;}
+    if(!stmt_owner(s) || s->txn->state != TXN_ACTIVE){stmt_error(e,CIS_ERR_INVALID_STATE,0,"db.stmt_wrong_owner_or_inactive_txn");return CIS_ERR_INVALID_STATE;}
     if(mysql_stmt_reset(s->mysql_stmt)!=0){unsigned int n=mysql_stmt_errno(s->mysql_stmt);stmt_error(e,map_stmt_error(n),n,"db.stmt_reset_failed");return map_stmt_error(n);}
     for(i=0;i<s->param_count;i++)clear_param(&s->params[i]);
     free_columns(s);
@@ -514,6 +520,6 @@ void cis_db_stmt_destroy(cis_db_stmt_t *s)
     for(i=0;i<s->param_count;i++)clear_param(&s->params[i]);
     free(s->params);free(s->param_binds);free_columns(s);
     if(s->mysql_stmt!=NULL)mysql_stmt_close(s->mysql_stmt);
-    if(s->txn!=NULL&&s->txn->active_stmt_count>0U)s->txn->active_stmt_count--;
+    if(s->txn!=NULL)cis_db_txn_statement_closed(s->txn);
     free(s);
 }

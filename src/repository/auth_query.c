@@ -153,3 +153,43 @@ cis_status_t cis_auth_repository_list_principals(cis_db_txn_t *txn, uint8_t prin
         auth_query_error(out_error, status, "auth_query.list_failed");
     return status;
 }
+
+
+/* 锁定主体行并读取当前状态，避免会话验证与并发禁用/授权变更穿越。 */
+cis_status_t cis_auth_repository_get_principal_for_update(
+    cis_db_txn_t *txn, uint64_t principal_id,
+    cis_auth_principal_callback_t callback, void *user_data,
+    cis_error_t *out_error)
+{
+    static const char sql[] =
+        "SELECT id,principal_type,identity_namespace,external_subject_id,"
+        "display_name,enabled,authz_version FROM cis_auth_principal "
+        "WHERE id=? FOR UPDATE";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    if (txn == NULL || principal_id == 0U || callback == NULL) {
+        auth_query_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                         "auth_query.invalid_get_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    auth_query_error(out_error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, out_error);
+    if (status == CIS_OK)
+        status = auth_query_bind_u64(stmt, 0U, principal_id, out_error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, out_error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, out_error);
+    if (status == CIS_OK && fetched == CIS_DB_FETCH_DONE) {
+        auth_query_error(out_error, CIS_ERR_NOT_FOUND,
+                         "auth_query.principal_not_found");
+        status = CIS_ERR_NOT_FOUND;
+    }
+    if (status == CIS_OK)
+        status = auth_query_emit_principal(stmt, callback, user_data, NULL,
+                                           out_error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK && out_error != NULL && out_error->code == CIS_OK)
+        auth_query_error(out_error, status, "auth_query.get_for_update_failed");
+    return status;
+}

@@ -151,6 +151,20 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
         TIMEOUT 30
     )
 
+    add_executable(network_authorization_integration
+        tests/integration/network_authorization_integration.c
+    )
+    target_link_libraries(network_authorization_integration PRIVATE cis_repository)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(network_authorization_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME network_authorization_integration COMMAND network_authorization_integration)
+    set_tests_properties(network_authorization_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
 
 endif()
 

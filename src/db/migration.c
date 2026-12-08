@@ -494,6 +494,129 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
     return CIS_OK;
 }
 
+cis_status_t cis_db_migration_status(cis_db_t *db,
+                                          uint64_t *out_schema_version,
+                                          cis_error_t *out_error)
+{
+    MYSQL *mysql = NULL;
+    MYSQL_RES *result = NULL;
+    MYSQL_ROW row;
+    unsigned int mysql_error = 0U;
+    unsigned long long version_value;
+    unsigned long long running_value;
+    char *end = NULL;
+    cis_status_t status;
+
+    if (out_schema_version != NULL) *out_schema_version = 0U;
+    if (db == NULL || out_schema_version == NULL) {
+        migration_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U,
+                        "db.migration_status_invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+
+    status = cis_db_open_dedicated_session(db, &mysql, &mysql_error);
+    if (status != CIS_OK) {
+        migration_error(out_error, status, mysql_error,
+                        "db.migration_status_connection_failed");
+        return status;
+    }
+
+    if (mysql_query(mysql,
+        "SELECT COUNT(*) FROM information_schema.tables "
+        "WHERE table_schema=DATABASE() "
+        "AND table_name='cis_schema_migrations'") != 0) {
+        mysql_error = mysql_errno(mysql);
+        status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+        migration_error(out_error, status, mysql_error,
+                        "db.migration_status_table_check_failed");
+        goto cleanup;
+    }
+    result = mysql_store_result(mysql);
+    if (result == NULL) {
+        mysql_error = mysql_errno(mysql);
+        status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+        migration_error(out_error, status, mysql_error,
+                        "db.migration_status_table_read_failed");
+        goto cleanup;
+    }
+    row = mysql_fetch_row(result);
+    if (row == NULL || row[0] == NULL) {
+        mysql_free_result(result);
+        result = NULL;
+        status = CIS_ERR_INTEGRITY;
+        migration_error(out_error, status, 0U,
+                        "db.migration_status_table_result_invalid");
+        goto cleanup;
+    }
+    if (strcmp(row[0], "0") == 0) {
+        mysql_free_result(result);
+        result = NULL;
+        status = CIS_OK;
+        migration_error(out_error, CIS_OK, 0U, "ok");
+        goto cleanup;
+    }
+    mysql_free_result(result);
+    result = NULL;
+
+    if (mysql_query(mysql,
+        "SELECT COALESCE(MAX(CASE WHEN state='APPLIED' THEN version ELSE 0 END),0), "
+        "COALESCE(SUM(state='RUNNING'),0) FROM cis_schema_migrations") != 0) {
+        mysql_error = mysql_errno(mysql);
+        status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+        migration_error(out_error, status, mysql_error,
+                        "db.migration_status_query_failed");
+        goto cleanup;
+    }
+    result = mysql_store_result(mysql);
+    if (result == NULL) {
+        mysql_error = mysql_errno(mysql);
+        status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+        migration_error(out_error, status, mysql_error,
+                        "db.migration_status_read_failed");
+        goto cleanup;
+    }
+    row = mysql_fetch_row(result);
+    if (row == NULL || row[0] == NULL || row[1] == NULL) {
+        status = CIS_ERR_INTEGRITY;
+        migration_error(out_error, status, 0U,
+                        "db.migration_status_result_invalid");
+        goto cleanup;
+    }
+
+    errno = 0;
+    version_value = strtoull(row[0], &end, 10);
+    if (errno == ERANGE || end == row[0] || *end != '\0') {
+        status = CIS_ERR_INTEGRITY;
+        migration_error(out_error, status, 0U,
+                        "db.migration_status_version_invalid");
+        goto cleanup;
+    }
+    end = NULL;
+    errno = 0;
+    running_value = strtoull(row[1], &end, 10);
+    if (errno == ERANGE || end == row[1] || *end != '\0') {
+        status = CIS_ERR_INTEGRITY;
+        migration_error(out_error, status, 0U,
+                        "db.migration_status_running_invalid");
+        goto cleanup;
+    }
+
+    *out_schema_version = (uint64_t)version_value;
+    if (running_value != 0ULL) {
+        status = CIS_ERR_INVALID_STATE;
+        migration_error(out_error, status, 0U,
+                        "db.migration_interrupted_requires_recovery");
+    } else {
+        status = CIS_OK;
+        migration_error(out_error, CIS_OK, 0U, "ok");
+    }
+
+cleanup:
+    if (result != NULL) mysql_free_result(result);
+    cis_db_close_dedicated_session(db, mysql);
+    return status;
+}
+
 cis_status_t cis_db_migrate(cis_db_t *db, cis_str_view_t migration_directory,
                             uint64_t *out_schema_version,
                             cis_error_t *out_error)

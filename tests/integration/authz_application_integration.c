@@ -119,14 +119,14 @@ static void *revoke_role_thread(void *argument)
 
     context->operation_status = cis_db_txn_begin(
         context->db, &options, &txn, &context->error);
-    if (context->operation_status != CIS_OK) {
-        context->finish_status = context->operation_status;
-        return NULL;
-    }
     (void)pthread_mutex_lock(&context->mutex);
     context->started = 1;
     (void)pthread_cond_signal(&context->condition);
     (void)pthread_mutex_unlock(&context->mutex);
+    if (context->operation_status != CIS_OK) {
+        context->finish_status = context->operation_status;
+        return NULL;
+    }
 
     context->operation_status = cis_auth_repository_revoke_role(
         txn, context->principal_id, context->role_id, 2U,
@@ -276,9 +276,13 @@ int main(void)
     revoke_context.db = db;
     revoke_context.principal_id = principal_id;
     revoke_context.role_id = role_id;
-    if (pthread_mutex_init(&revoke_context.mutex, NULL) != 0 ||
-        pthread_cond_init(&revoke_context.condition, NULL) != 0) {
-        fputs("initialize revoke synchronization failed\n", stderr);
+    if (pthread_mutex_init(&revoke_context.mutex, NULL) != 0) {
+        fputs("initialize revoke mutex failed\n", stderr);
+        goto cleanup;
+    }
+    if (pthread_cond_init(&revoke_context.condition, NULL) != 0) {
+        fputs("initialize revoke condition failed\n", stderr);
+        (void)pthread_mutex_destroy(&revoke_context.mutex);
         goto cleanup;
     }
     if (pthread_create(&revoke_thread, NULL, revoke_role_thread,
@@ -350,14 +354,15 @@ int main(void)
     result = 0;
 
 cleanup:
+    /* 先释放主事务持有的主体锁，再等待撤销线程，避免错误路径死锁。 */
+    if (txn != NULL) {
+        (void)cis_db_txn_rollback(txn, NULL);
+        cis_db_txn_destroy(txn);
+    }
     if (thread_created != 0) {
         (void)pthread_join(revoke_thread, NULL);
         (void)pthread_cond_destroy(&revoke_context.condition);
         (void)pthread_mutex_destroy(&revoke_context.mutex);
-    }
-    if (txn != NULL) {
-        (void)cis_db_txn_rollback(txn, NULL);
-        cis_db_txn_destroy(txn);
     }
     cis_auth_principal_release(principal);
     cis_auth_principal_release(fresh_principal);

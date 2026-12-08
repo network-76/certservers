@@ -77,7 +77,7 @@ static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
 static int set_migration_state(cis_db_t *db, const char *state,
                                cis_error_t *error)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     char sql[160];
     int result = 1;
@@ -145,7 +145,7 @@ static int test_checksum_mismatch(cis_db_t *db, cis_error_t *error)
  */
 static int reset_fixture_schema(cis_db_t *db, cis_error_t *error)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     int result = 1;
 
@@ -170,7 +170,7 @@ cleanup:
  */
 static int verify_production_tables(cis_db_t *db, cis_error_t *error)
 {
-    cis_db_txn_options_t options = {1U};
+    cis_db_txn_options_t options = {1U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_db_fetch_result_t fetched;
@@ -186,7 +186,7 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
                     "'cis_as_network','cis_network_group_authorization','cis_audit_event',"
                     "'cis_auth_principal','cis_admin_account','cis_auth_role',"
                     "'cis_auth_permission','cis_auth_role_permission',"
-                    "'cis_auth_principal_role')"),
+                    "'cis_auth_principal_role','cis_auth_session')"),
             &stmt, error) != CIS_OK ||
         cis_db_stmt_execute(stmt, error) != CIS_OK ||
         cis_db_stmt_fetch(stmt, &fetched, error) != CIS_OK ||
@@ -197,7 +197,7 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
     if (value.type == CIS_DB_VALUE_U64) count = value.as.u64;
     else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
         count = (uint64_t)value.as.i64;
-    if (count != 11U) {
+    if (count != 12U) {
         fprintf(stderr, "production schema table count mismatch: %llu\n",
                 (unsigned long long)count);
         goto cleanup;
@@ -222,7 +222,7 @@ cleanup:
  */
 static int verify_probe_table(cis_db_t *db, cis_error_t *error)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_db_fetch_result_t fetched;
@@ -267,7 +267,7 @@ cleanup:
  */
 static int verify_authz_seed_data(cis_db_t *db, cis_error_t *error)
 {
-    cis_db_txn_options_t options = {1U};
+    cis_db_txn_options_t options = {1U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_db_fetch_result_t fetched;
@@ -445,12 +445,12 @@ int main(void)
     }
     version = 0U;
     if (cis_db_migrate(db, view_of(production_migration_directory),
-                       &version, &error) != CIS_OK || version != 14U) {
+                       &version, &error) != CIS_OK || version != 15U) {
         fail("apply production schema", &error);
         goto cleanup;
     }
     if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
-        version != 14U || verify_production_tables(db, &error) != 0 ||
+        version != 15U || verify_production_tables(db, &error) != 0 ||
         verify_authz_seed_data(db, &error) != 0) {
         fail("verify production schema", &error);
         goto cleanup;

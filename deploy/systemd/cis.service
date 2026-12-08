@@ -1,5 +1,5 @@
 [Unit]
-Description=certservers certificate management service
+Description=CIS certificate management service
 After=network.target mariadb.service
 Wants=mariadb.service
 
@@ -9,7 +9,7 @@ User=certservers
 Group=certservers
 RuntimeDirectory=certservers
 RuntimeDirectoryMode=0750
-ExecStart=/usr/sbin/certservers --config /etc/certservers/certservers.toml
+ExecStart=/usr/sbin/cis --config /etc/cis/cis.conf
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

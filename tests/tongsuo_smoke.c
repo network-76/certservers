@@ -673,6 +673,7 @@ cleanup:
     return ok;
 }
 
+
 int main(void)
 {
     static const unsigned char message[] = "certservers Tongsuo integration smoke test";

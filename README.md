@@ -48,6 +48,7 @@
 - `web/`：管理界面。
 - `config/`：示例配置。
 - `deploy/`：Nginx、systemd 等部署文件。
+- 服务可执行文件：`cis`，安装路径为 `/usr/sbin/cis`；systemd 单元为 `cis.service`。
 - `tests/`：自动化测试。
 
 ## 开发原则

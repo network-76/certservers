@@ -1,0 +1,71 @@
+# CIS 主配置文件示例
+# 安装后复制为 /etc/cis/cis.conf，并按部署环境修改。
+# 本文件不得保存明文管理员密码、会话令牌或私钥。
+
+[server]
+name = cis
+environment = production
+socket_path = /run/certservers/api.sock
+socket_mode = 0660
+run_user = certservers
+run_group = certservers
+
+[database]
+host = 127.0.0.1
+port = 3306
+name = certservers
+user = certservers
+password_file = /etc/cis/db-password
+
+[storage]
+certificate_dir = /var/lib/certservers/certificates
+crl_dir = /var/lib/certservers/crl
+private_key_dir = /var/lib/certservers/private
+
+[crypto]
+provider = tongsuo
+# 不得在配置文件中放置明文私钥。
+
+[ldap]
+# 生产环境优先使用 ldaps://，或配置 ldap:// 并启用 StartTLS。
+url = ldaps://ldap.example.internal:636
+use_starttls = false
+verify_server_certificate = true
+ca_bundle_file = /etc/cis/ldap-ca.pem
+# 服务绑定账号仅用于搜索用户和读取授权范围内的目录属性。
+bind_dn = cn=certservers-reader,ou=service-accounts,dc=example,dc=internal
+bind_password_file = /etc/cis/ldap-bind-password
+user_base_dn = ou=users,dc=example,dc=internal
+user_filter = (&(objectClass=person)(uid={login}))
+login_attribute = uid
+# 优先使用目录提供的稳定唯一标识，例如 entryUUID 或 objectGUID。
+unique_id_attribute = entryUUID
+display_name_attribute = cn
+email_attribute = mail
+department_attribute = ou
+group_membership_attribute = memberOf
+connect_timeout_seconds = 5
+search_timeout_seconds = 5
+
+[certificate_application]
+# LDAP 身份验证成功后，仍需按领域模板和审批策略判断是否签发。
+default_decision = manual_review
+allow_automatic_issuance = false
+require_template_version = true
+
+[password_hash]
+# 新建密码及成功登录后升级密码所采用的算法。
+# 允许值：argon2id、pbkdf2-hmac-sm3；默认 argon2id。
+algorithm = argon2id
+
+# Argon2id 初始基准参数，须经目标平台压测后确定。
+argon2id_memory_kib = 19456
+argon2id_iterations = 2
+argon2id_parallelism = 1
+argon2id_salt_length = 16
+argon2id_hash_length = 32
+
+# PBKDF2-HMAC-SM3 参数；迭代次数须经目标平台压测和安全评审确定。
+pbkdf2_sm3_iterations = 600000
+pbkdf2_sm3_salt_length = 16
+pbkdf2_sm3_hash_length = 32

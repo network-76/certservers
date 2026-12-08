@@ -498,7 +498,9 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
         *out_txn = NULL;
     }
     if (db == NULL || options == NULL || out_txn == NULL ||
-        options->read_only > 1U) {
+        options->read_only > 1U ||
+        (options->isolation_level != CIS_DB_ISOLATION_DEFAULT &&
+         options->isolation_level != CIS_DB_ISOLATION_READ_COMMITTED)) {
         set_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U, "db.invalid_txn_args");
         return CIS_ERR_INVALID_ARGUMENT;
     }
@@ -578,6 +580,17 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
         set_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, 0U, "db.no_memory");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
+    /* 仅在调用方显式要求时设置下一事务隔离级别，不改变连接池默认行为。 */
+    if (options->isolation_level == CIS_DB_ISOLATION_READ_COMMITTED &&
+        mysql_query(mysql,
+            "SET TRANSACTION ISOLATION LEVEL READ COMMITTED") != 0) {
+        mysql_error = mysql_errno(mysql);
+        release_slot(db, i, 0);
+        free(txn);
+        set_error(out_error, CIS_ERR_DEPENDENCY_UNAVAILABLE, mysql_error,
+                  "db.isolation_level_setup_failed");
+        return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+    }
     if (mysql_query(mysql, options->read_only != 0U
                               ? "START TRANSACTION READ ONLY"
                               : "START TRANSACTION") != 0) {
@@ -592,9 +605,24 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
     txn->slot_index = i;
     txn->owner = pthread_self();
     txn->state = TXN_ACTIVE;
+    txn->isolation_level = options->isolation_level;
+    txn->read_only = options->read_only;
     *out_txn = txn;
     set_error(out_error, CIS_OK, 0U, "ok");
     return CIS_OK;
+}
+
+/* 返回事务隔离级别；该字段创建后不可变，可安全供事务所有者读取。 */
+cis_db_isolation_level_t cis_db_txn_get_isolation_level(
+    const cis_db_txn_t *txn)
+{
+    return txn != NULL ? txn->isolation_level : CIS_DB_ISOLATION_DEFAULT;
+}
+
+/* 返回只读标记；无效句柄按只读处理，避免错误路径意外执行写操作。 */
+uint8_t cis_db_txn_is_read_only(const cis_db_txn_t *txn)
+{
+    return txn != NULL ? txn->read_only : 1U;
 }
 
 cis_status_t cis_db_txn_commit(cis_db_txn_t *txn, cis_error_t *out_error)

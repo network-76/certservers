@@ -1,10 +1,7 @@
 name: Debian 13 x86_64 构建验证
 
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+  # 仅在完整功能节点手动触发，避免每个小提交重复消耗构建资源。
   workflow_dispatch:
 
 permissions:

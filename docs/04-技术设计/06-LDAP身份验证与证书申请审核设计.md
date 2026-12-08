@@ -119,7 +119,7 @@ CIS 应通过只读服务账号对 LDAP 执行分页查询，读取：
 
 事件数据是当前值快照。用户组事件包含 `group_id`、`group_code`、`group_name`、`description`、`status` 和 `member_users`；其中 `group.members_changed` 的 `member_users` 是变更后的全量用户名列表，接收方按 `group_id` 覆写成员关系，并通过用户名关联本地人员记录，以 `eidmpUserID` 建立成员关系。`group_code` 应与 LDAP 用户组 `cn` 对应。设备事件包含 `device_uuid`、固定 `mac_address`、`auxiliary_macs`、`owner_user_id`、`status` 和 `groups`；设备组事件包含 `group_code` 与 `member_device_uuids`。
 
-用户事件本身仍不包含用户组成员关系，必须消费独立的 `group.*` 事件。全量同步接口 `GET /identity-api/v1/sync/full` 仅导出人员/部门，不能用来同步设备和设备组；用户组首次基线仍从 LDAP 读取，后续由 `group.*` 事件增量维护。
+用户事件本身仍不包含用户组成员关系，必须消费独立的 `group.*` 事件。根据 EIDMP 5.3 规范，`GET /identity-api/v1/sync/full` 导出部门、用户和用户组，可用于建立用户组首次基线；该接口不导出受控设备和设备组，二者首次基线仍从 LDAP 读取。后续用户组成员变化由 `group.*` 事件增量维护，设备组成员变化由 `device_group.*` 事件维护。
 
 ### 6.3 事件处理要求
 

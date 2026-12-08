@@ -1,3 +1,3 @@
+/* 公共头文件独立包含测试：运行时认证服务集合。 */
 #include "certservers/runtime/authentication.h"
-/* 验证运行时认证服务集合公共头文件可独立包含。 */
-int main(void) { return 0; }
+int cis_public_header_runtime_authentication(void) { return 0; }

@@ -160,7 +160,8 @@ static int directory_auth_user_is_active(LDAP *ld, LDAPMessage *entry)
                                    shadow_expire, sizeof(shadow_expire), 0) &&
         strcmp(shadow_expire, "1") == 0) return 0;
     if (directory_auth_read_single(ld, entry, "pwdAccountLockedTime",
-                                   locked_time, sizeof(locked_time), 0)) return 0;
+                                   locked_time, sizeof(locked_time), 0) &&
+        locked_time[0] != '\0') return 0;
     return 1;
 }
 
@@ -371,7 +372,7 @@ cis_status_t cis_directory_authenticate(
     cis_auth_principal_t *principal = NULL;
     uint64_t principal_id = 0U;
     cis_status_t status;
-    int ldap_ok = 0;
+    status = CIS_ERR_PERMISSION_DENIED;
     if (out_principal != NULL) *out_principal = NULL;
     if (service == NULL || out_principal == NULL || login_name.data == NULL ||
         login_name.len == 0U || login_name.len > DIR_AUTH_MAX_LOGIN ||
@@ -401,7 +402,6 @@ cis_status_t cis_directory_authenticate(
                              "auth.directory.invalid_credentials");
         goto cleanup;
     }
-    ldap_ok = 1;
     (void)snprintf(identity_namespace, sizeof(identity_namespace),
                    "directory:%s", service->source_code);
     if (display_name[0] == '\0') {
@@ -449,6 +449,5 @@ cleanup:
     directory_auth_wipe(external_id, sizeof(external_id));
     directory_auth_wipe(display_name, sizeof(display_name));
     directory_auth_wipe(identity_namespace, sizeof(identity_namespace));
-    (void)ldap_ok;
     return status;
 }

@@ -499,7 +499,8 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
     }
     if (db == NULL || options == NULL || out_txn == NULL ||
         options->read_only > 1U ||
-        options->isolation_level > CIS_DB_ISOLATION_READ_COMMITTED) {
+        (options->isolation_level != CIS_DB_ISOLATION_DEFAULT &&
+         options->isolation_level != CIS_DB_ISOLATION_READ_COMMITTED)) {
         set_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U, "db.invalid_txn_args");
         return CIS_ERR_INVALID_ARGUMENT;
     }

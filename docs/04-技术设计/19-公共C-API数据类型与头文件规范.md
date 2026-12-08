@@ -96,6 +96,10 @@ typedef struct {
 
 typedef cis_uuid_t cis_request_id_t;
 typedef cis_uuid_t cis_correlation_id_t;
+
+typedef struct {
+    uint8_t bytes[16];
+} cis_key_id_t;
 ```
 
 约定：
@@ -106,6 +110,8 @@ typedef cis_uuid_t cis_correlation_id_t;
 - 数据库可使用 `BINARY(16)` 保存；
 - 幂等键是独立的业务输入，不等同于 request_id；必须绑定调用主体、操作类型和请求摘要；
 - 同一个业务操作重试时应复用幂等键，但每次 HTTP 请求可以有新的 request_id。
+
+KEY-ID 使用独立的 128 位随机标识类型 `cis_key_id_t`，不得复用普通 `cis_id_t`。它全局唯一、销毁后不复用；其文本展示格式由密钥管理模块统一定义。KEY-ID 不是 SDF 设备内部密钥索引，设备索引只能作为密码服务私有映射保存。
 
 ### 2.5 版本号
 
@@ -233,7 +239,9 @@ typedef struct {
 首期定义以下稳定内部状态码：
 
 ```c
-typedef enum {
+typedef int32_t cis_status_t;
+
+enum {
     CIS_OK = 0,
     CIS_ERR_INVALID_ARGUMENT = 1,
     CIS_ERR_NOT_FOUND = 2,
@@ -249,7 +257,7 @@ typedef enum {
     CIS_ERR_CANCELLED = 12,
     CIS_ERR_RESOURCE_EXHAUSTED = 13,
     CIS_ERR_INTERNAL = 1000
-} cis_status_t;
+};
 ```
 
 要求：
@@ -271,7 +279,7 @@ typedef enum {
 typedef struct {
     cis_status_t code;
     uint32_t detail_code;
-    bool retryable;
+    uint8_t retryable; /* 0=false, 1=true */
     char message_key[CIS_ERROR_KEY_MAX];
     char field[CIS_ERROR_FIELD_MAX];
 } cis_error_t;
@@ -594,7 +602,9 @@ typedef struct {
 #ifndef CERTSERVERS_COMMON_STATUS_H
 #define CERTSERVERS_COMMON_STATUS_H
 
-typedef enum {
+typedef int32_t cis_status_t;
+
+enum {
     CIS_OK = 0,
     CIS_ERR_INVALID_ARGUMENT = 1,
     CIS_ERR_NOT_FOUND = 2,
@@ -610,7 +620,7 @@ typedef enum {
     CIS_ERR_CANCELLED = 12,
     CIS_ERR_RESOURCE_EXHAUSTED = 13,
     CIS_ERR_INTERNAL = 1000
-} cis_status_t;
+};
 
 #endif
 ```

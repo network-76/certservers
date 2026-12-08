@@ -22,14 +22,25 @@ static void *http_test_run_server(void *argument)
 /* 等待 Unix 套接字创建完成；超时则让测试明确失败。 */
 static int http_test_wait_socket(const char *path)
 {
+    struct sockaddr_un address;
     struct timespec delay = {0, 100000000L};
     unsigned int attempt;
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    (void)snprintf(address.sun_path, sizeof(address.sun_path), "%s", path);
     for (attempt = 0U; attempt < 50U; ++attempt) {
-        if (access(path, F_OK) == 0) return 1;
+        int descriptor = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (descriptor >= 0) {
+            if (connect(descriptor, (struct sockaddr *)&address,
+                        sizeof(address)) == 0) {
+                close(descriptor);
+                return 1;
+            }
+            close(descriptor);
+        }
         (void)nanosleep(&delay, NULL);
     }
     return 0;
-}
 
 /* 连接本地 Unix 套接字并发送完整 HTTP 请求。 */
 static int http_test_request(const char *path, const char *request,

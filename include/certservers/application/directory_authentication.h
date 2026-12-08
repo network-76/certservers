@@ -10,6 +10,7 @@
 #include "certservers/auth/principal.h"
 #include "certservers/common/bytes.h"
 #include "certservers/common/string.h"
+#include "certservers/config/config.h"
 #include "certservers/db/db.h"
 
 #ifdef __cplusplus
@@ -37,6 +38,14 @@ typedef struct {
 /* 创建目录认证服务；验证配置并复制服务绑定凭据，禁止关闭证书校验。 */
 cis_status_t cis_directory_auth_service_create(
     cis_db_t *db, const cis_directory_auth_config_t *config,
+    cis_directory_auth_service_t **out_service, cis_error_t *out_error);
+
+/*
+ * 直接从 cis.conf 的 [ldap] 节读取目录参数，并从 bind_password_file 受保护文件读取服务密码。
+ * 秘密文件须为 root 或当前服务账号所有的普通文件，且不得允许组/其他用户写入。
+ */
+cis_status_t cis_directory_auth_service_create_from_config(
+    cis_db_t *db, const cis_config_t *config,
     cis_directory_auth_service_t **out_service, cis_error_t *out_error);
 
 /* 销毁目录认证服务并清理服务绑定密码。 */

@@ -171,13 +171,23 @@ int main(int argc, char **argv)
     if (status != CIS_OK) {
         fprintf(stderr, "unable to initialize authentication services (status=%d, key=%s)\\n",
                 (int)status, directory_error.message_key);
+        cis_runtime_authentication_destroy(runtime_auth);
 #ifdef CIS_WITH_TONGSUO
         cis_runtime_authentication_destroy(runtime_auth);
+#endif
+        cis_directory_auth_service_destroy(directory_auth);
+        (void)cis_runtime_database_close(database, 5000U, NULL);
+        cis_config_destroy(config);
+        return 1;
+    }
 #endif
     #ifdef CIS_WITH_TONGSUO
     cis_runtime_authentication_destroy(runtime_auth);
 #endif
-    cis_directory_auth_service_destroy(directory_auth);
+#ifdef CIS_WITH_TONGSUO
+        cis_runtime_authentication_destroy(runtime_auth);
+#endif
+        cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;
@@ -193,6 +203,9 @@ int main(int argc, char **argv)
         workers == 0U || queue_capacity < workers || max_body == 0U ||
         (socket_mode & 0007U) != 0U || (socket_mode & 0111U) != 0U) {
         fputs("invalid [server] configuration\n", stderr);
+#ifdef CIS_WITH_TONGSUO
+        cis_runtime_authentication_destroy(runtime_auth);
+#endif
         cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
@@ -208,6 +221,9 @@ int main(int argc, char **argv)
                                     &health_state, &server);
     if (status != CIS_OK) {
         fprintf(stderr, "unable to create HTTP server (status=%d)\n", (int)status);
+#ifdef CIS_WITH_TONGSUO
+        cis_runtime_authentication_destroy(runtime_auth);
+#endif
         cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
@@ -220,7 +236,10 @@ int main(int argc, char **argv)
     if (pthread_sigmask(SIG_BLOCK, &signal_set, NULL) != 0) {
         fputs("unable to configure termination signals\n", stderr);
         cis_http_server_destroy(server);
-        cis_directory_auth_service_destroy(directory_auth);
+#ifdef CIS_WITH_TONGSUO
+    cis_runtime_authentication_destroy(runtime_auth);
+#endif
+    cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;
@@ -232,6 +251,9 @@ int main(int argc, char **argv)
     else {
         fputs("unable to create termination signal waiter\n", stderr);
         cis_http_server_destroy(server);
+#ifdef CIS_WITH_TONGSUO
+        cis_runtime_authentication_destroy(runtime_auth);
+#endif
         cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
@@ -246,7 +268,10 @@ int main(int argc, char **argv)
         (void)pthread_join(signal_thread, NULL);
     }
     cis_http_server_destroy(server);
-    cis_directory_auth_service_destroy(directory_auth);
+#ifdef CIS_WITH_TONGSUO
+        cis_runtime_authentication_destroy(runtime_auth);
+#endif
+        cis_directory_auth_service_destroy(directory_auth);
     if (cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
         fprintf(stderr, "database shutdown failed (key=%s)\n",
                 database_error.message_key);

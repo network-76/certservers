@@ -26,7 +26,7 @@ int main(void){
  if(cis_db_stmt_execute(stmt,&error)!=CIS_OK){fail("execute",&error);goto done;}
  if(cis_db_stmt_rows_affected(stmt,&rows,&error)!=CIS_OK||cis_db_stmt_last_insert_id(stmt,&id,&error)!=CIS_OK){fail("statement metadata",&error);goto done;}
  if(cis_db_stmt_fetch(stmt,&fetched,&error)!=CIS_OK||fetched!=CIS_DB_FETCH_ROW){fail("fetch row",&error);goto done;}
- if(cis_db_stmt_column(stmt,0,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_I64||v.as.i64!=INT64_C(-9223372036854775807)){fputs("signed integer mismatch\n",stderr);goto done;}
+ { cis_status_t st=cis_db_stmt_column(stmt,0,&v,&error); if(st!=CIS_OK||v.type!=CIS_DB_VALUE_I64||v.as.i64!=INT64_C(-9223372036854775807)){fprintf(stderr,"signed integer mismatch: status=%d type=%d value=%" PRId64 " key=%s\n",st,(int)v.type,v.type==CIS_DB_VALUE_I64?v.as.i64:0,error.message_key);goto done;} }
  if(cis_db_stmt_column(stmt,1,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_U64||v.as.u64!=UINT64_MAX){fputs("unsigned integer mismatch\n",stderr);goto done;}
  if(cis_db_stmt_column(stmt,2,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_TEXT||v.as.text.len!=13U||memcmp(v.as.text.data,"CIS statement",13U)!=0){fputs("text mismatch\n",stderr);goto done;}
  if(cis_db_stmt_column(stmt,3,&v,&error)!=CIS_OK||v.type!=CIS_DB_VALUE_BYTES||v.as.bytes.len!=sizeof(blob)||memcmp(v.as.bytes.data,blob,sizeof(blob))!=0){fputs("binary mismatch\n",stderr);goto done;}
@@ -41,5 +41,6 @@ done:
  if(stmt)cis_db_stmt_destroy(stmt);
  if(txn){(void)cis_db_txn_rollback(txn,NULL);cis_db_txn_destroy(txn);}
  if(db){(void)cis_db_close(db,3000U,NULL);cis_db_destroy(db);}
- if(!rc)puts("MariaDB prepared statement integration: OK");return rc;
+ if(!rc) puts("MariaDB prepared statement integration: OK");
+ return rc;
 }

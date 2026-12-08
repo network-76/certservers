@@ -49,7 +49,7 @@ jobs:
       - name: 安装构建依赖
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake build-essential perl curl
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake build-essential perl curl pkg-config libmariadb-dev
           rm -rf /var/lib/apt/lists/*
 
       - name: 检出代码
@@ -71,8 +71,8 @@ jobs:
           cmake --build build-tongsuo --parallel
           echo "Resolved crypto libraries:"
           ldd build-tongsuo/tongsuo_smoke
-          ldd build-tongsuo/tongsuo_smoke | grep -E 'lib(ssl|crypto)\\.so' | grep -F '/opt/tongsuo-8.5.0/'
-          if ldd build-tongsuo/tongsuo_smoke | grep -E 'lib(ssl|crypto)\\.so' | grep -vF '/opt/tongsuo-8.5.0/'; then
+          ldd build-tongsuo/tongsuo_smoke | grep -E 'lib(ssl|crypto)\.so' | grep -F '/opt/tongsuo-8.5.0/'
+          if ldd build-tongsuo/tongsuo_smoke | grep -E 'lib(ssl|crypto)\.so' | grep -vF '/opt/tongsuo-8.5.0/'; then
             echo "ERROR: smoke test resolved SSL/crypto outside TONGSUO_ROOT"
             exit 1
           fi

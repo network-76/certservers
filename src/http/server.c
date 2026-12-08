@@ -48,6 +48,7 @@ struct cis_http_server {
     ino_t socket_inode;
     int socket_created;
     int running;
+    int run_called;
 };
 
 /* 比较两个 HTTP token 字符串，忽略 ASCII 大小写。 */
@@ -471,8 +472,10 @@ cis_status_t cis_http_server_run(cis_http_server_t *server)
 {
     size_t started = 0U;
     cis_status_t status;
-    if (server == NULL || server->running) return CIS_ERR_INVALID_STATE;
+    if (server == NULL || server->running || server->run_called)
+        return CIS_ERR_INVALID_STATE;
     server->running = 1;
+    server->run_called = 1;
     status = cis_http_open_listener(server);
     if (status != CIS_OK) {
         server->running = 0;

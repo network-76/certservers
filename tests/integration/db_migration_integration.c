@@ -228,6 +228,12 @@ int main(void)
     }
     (void)pthread_barrier_destroy(&barrier);
 
+    if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
+        version != 2U) {
+        fail("migration status", &error);
+        goto cleanup;
+    }
+
     version = 0U;
     if (cis_db_migrate(db, view_of(migration_directory), &version, &error) != CIS_OK ||
         version != 2U) {
@@ -241,6 +247,10 @@ int main(void)
     if (cis_db_migrate(db, view_of(migration_directory), &version, &error) !=
         CIS_ERR_INVALID_STATE) {
         fputs("RUNNING migration was not rejected\n", stderr);
+        goto cleanup;
+    }
+    if (cis_db_migration_status(db, &version, &error) != CIS_ERR_INVALID_STATE) {
+        fputs("status did not report interrupted migration\\n", stderr);
         goto cleanup;
     }
     if (set_migration_state(db, "APPLIED", &error) != 0) {

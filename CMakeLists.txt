@@ -28,6 +28,8 @@ add_executable(public_header_smoke
     tests/unit/public_header_bytes.c
     tests/unit/public_header_time.c
     tests/unit/public_header_id.c
+    tests/unit/public_header_db.c
+    tests/unit/public_header_statement.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

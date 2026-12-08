@@ -174,7 +174,10 @@ int main(int argc, char **argv)
 #ifdef CIS_WITH_TONGSUO
         cis_runtime_authentication_destroy(runtime_auth);
 #endif
-        cis_directory_auth_service_destroy(directory_auth);
+    #ifdef CIS_WITH_TONGSUO
+    cis_runtime_authentication_destroy(runtime_auth);
+#endif
+    cis_directory_auth_service_destroy(directory_auth);
         (void)cis_runtime_database_close(database, 5000U, NULL);
         cis_config_destroy(config);
         return 1;
@@ -243,9 +246,6 @@ int main(int argc, char **argv)
         (void)pthread_join(signal_thread, NULL);
     }
     cis_http_server_destroy(server);
-#ifdef CIS_WITH_TONGSUO
-    cis_runtime_authentication_destroy(runtime_auth);
-#endif
     cis_directory_auth_service_destroy(directory_auth);
     if (cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
         fprintf(stderr, "database shutdown failed (key=%s)\n",

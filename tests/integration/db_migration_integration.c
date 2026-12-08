@@ -10,6 +10,9 @@
 #include <pthread.h>
 #include <unistd.h>
 
+/*
+ * 将以 NUL 结尾的测试字符串转换为数据库接口使用的只读字符串视图。
+ */
 static cis_str_view_t view_of(const char *value)
 {
     cis_str_view_t view;
@@ -18,6 +21,9 @@ static cis_str_view_t view_of(const char *value)
     return view;
 }
 
+/*
+ * 输出集成测试失败位置和结构化数据库错误，便于定位失败阶段。
+ */
 static int fail(const char *where, const cis_error_t *error)
 {
     fprintf(stderr, "%s failed: status=%d key=%s detail=%u\n",
@@ -36,6 +42,9 @@ typedef struct {
     cis_error_t error;
 } migration_worker_context_t;
 
+/*
+ * 并发迁移测试工作线程：同步起跑并执行指定迁移目录。
+ */
 static void *migration_worker(void *argument)
 {
     migration_worker_context_t *context = (migration_worker_context_t *)argument;
@@ -49,6 +58,9 @@ static void *migration_worker(void *argument)
     return NULL;
 }
 
+/*
+ * 在测试事务中执行一条 SQL，并确保语句对象在返回前释放。
+ */
 static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
                                 cis_error_t *error)
 {
@@ -59,6 +71,9 @@ static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
     return status;
 }
 
+/*
+ * 将测试迁移记录切换到指定状态，用于模拟迁移中断及恢复检查。
+ */
 static int set_migration_state(cis_db_t *db, const char *state,
                                cis_error_t *error)
 {
@@ -83,6 +98,9 @@ cleanup:
     return result;
 }
 
+/*
+ * 修改已应用迁移文件的内容，验证校验和不一致时迁移器拒绝继续。
+ */
 static int test_checksum_mismatch(cis_db_t *db, cis_error_t *error)
 {
     char directory_template[] = "/tmp/cis-migration-modified-XXXXXX";
@@ -122,6 +140,9 @@ static int test_checksum_mismatch(cis_db_t *db, cis_error_t *error)
     return result;
 }
 
+/*
+ * 清理迁移夹具创建的表，为正式迁移集验证准备空数据库。
+ */
 static int reset_fixture_schema(cis_db_t *db, cis_error_t *error)
 {
     cis_db_txn_options_t options = {0U};
@@ -144,6 +165,9 @@ cleanup:
     return result;
 }
 
+/*
+ * 验证正式迁移集创建的网络授权、审计及权限模型业务表全部存在。
+ */
 static int verify_production_tables(cis_db_t *db, cis_error_t *error)
 {
     cis_db_txn_options_t options = {1U};
@@ -193,6 +217,9 @@ cleanup:
     return result;
 }
 
+/*
+ * 验证迁移探针表已创建且初始为空，确认迁移 SQL 实际生效。
+ */
 static int verify_probe_table(cis_db_t *db, cis_error_t *error)
 {
     cis_db_txn_options_t options = {0U};
@@ -235,6 +262,9 @@ cleanup:
     return result;
 }
 
+/*
+ * 运行数据库迁移集成测试，覆盖并发执行、重复执行、中断状态、校验和及正式结构迁移。
+ */
 int main(void)
 {
     const char *socket_path = getenv("CIS_TEST_DB_SOCKET");
@@ -346,12 +376,12 @@ int main(void)
     }
     version = 0U;
     if (cis_db_migrate(db, view_of(production_migration_directory),
-                       &version, &error) != CIS_OK || version != 5U) {
+                       &version, &error) != CIS_OK || version != 14U) {
         fail("apply production schema", &error);
         goto cleanup;
     }
     if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
-        version != 5U || verify_production_tables(db, &error) != 0) {
+        version != 14U || verify_production_tables(db, &error) != 0) {
         fail("verify production schema", &error);
         goto cleanup;
     }

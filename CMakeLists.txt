@@ -18,6 +18,23 @@ set_tests_properties(scaffold_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "certservers scaffold: implementation pending"
 )
 
+# 每个公共头文件由独立翻译单元包含，避免头文件依赖其他头文件的偶然包含顺序。
+add_executable(public_header_smoke
+    tests/unit/public_header_smoke_main.c
+    tests/unit/public_header_types.c
+    tests/unit/public_header_status.c
+    tests/unit/public_header_error.c
+    tests/unit/public_header_string.c
+    tests/unit/public_header_bytes.c
+    tests/unit/public_header_time.c
+    tests/unit/public_header_id.c
+)
+target_include_directories(public_header_smoke PRIVATE include)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(public_header_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME public_headers_compile COMMAND public_header_smoke)
+
 install(TARGETS certservers RUNTIME DESTINATION sbin)
 
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)

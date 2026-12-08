@@ -7,6 +7,6 @@
  */
 int main(void)
 {
-    puts("certservers scaffold: implementation pending");
+    puts("cis scaffold: implementation pending");
     return 0;
 }

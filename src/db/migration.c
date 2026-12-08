@@ -309,8 +309,10 @@ static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
 {
     if (mysql_real_query(mysql, sql, (unsigned long)length) != 0) {
         unsigned int n = mysql_errno(mysql);
-        migration_error(error, CIS_ERR_INTERNAL, n, key);
-        return CIS_ERR_INTERNAL;
+        cis_status_t status = (n == 2006U || n == 2013U || n == 2055U)
+            ? CIS_ERR_DEPENDENCY_UNAVAILABLE : CIS_ERR_INTERNAL;
+        migration_error(error, status, n, key);
+        return status;
     }
     if (mysql_field_count(mysql) != 0U) {
         MYSQL_RES *result = mysql_store_result(mysql);
@@ -509,6 +511,7 @@ cis_status_t cis_db_migrate(cis_db_t *db, cis_str_view_t migration_directory,
     if (out_schema_version != NULL) *out_schema_version = 0U;
     if (db == NULL || out_schema_version == NULL ||
         migration_directory.data == NULL || migration_directory.len == 0U ||
+        migration_directory.len == SIZE_MAX ||
         memchr(migration_directory.data, '\0', migration_directory.len) != NULL) {
         migration_error(out_error, CIS_ERR_INVALID_ARGUMENT, 0U,
                         "db.migration_invalid_arguments");

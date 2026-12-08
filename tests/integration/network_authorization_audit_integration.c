@@ -118,6 +118,7 @@ static cis_status_t remove_fixture(cis_db_t *db, cis_error_t *error)
 }
 
 static cis_status_t create_directory_fixture(cis_db_t *db,
+                                            uint64_t *source_id,
                                             uint64_t *group_id,
                                             cis_error_t *error)
 {
@@ -145,6 +146,7 @@ static cis_status_t create_directory_fixture(cis_db_t *db,
     value.as.text = view_of("entryUUID");
     if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 4U, &value, error);
     if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_last_insert_id(stmt, source_id, error);
     if (stmt != NULL) cis_db_stmt_destroy(stmt);
     stmt = NULL;
 
@@ -179,6 +181,7 @@ int main(void)
     cis_as_network_input_t input;
     cis_operation_context_t context;
     uint64_t network_id = 0U;
+    uint64_t source_id = 0U;
     uint64_t group_id = 0U;
     uint64_t count = 0U;
     char oversized_actor[CIS_AUDIT_ACTOR_ID_MAX + 2U];
@@ -225,7 +228,7 @@ int main(void)
         goto cleanup;
     }
 
-    if (create_directory_fixture(db, &group_id, &error) != CIS_OK ||
+    if (create_directory_fixture(db, &source_id, &group_id, &error) != CIS_OK ||
         cis_network_service_set_group_network(
             db, group_id, network_id, 1U, &context, &error) != CIS_OK ||
         cis_network_service_set_group_network(
@@ -243,6 +246,26 @@ int main(void)
         "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
         "network.group_authorization.disable", &count, &error) != CIS_OK || count != 1U) {
         fail("group authorization disable audit", &error);
+        goto cleanup;
+    }
+
+    if (cis_directory_service_set_source_enabled(
+            db, source_id, 0U, &context, &error) != CIS_OK ||
+        cis_directory_service_set_source_enabled(
+            db, source_id, 1U, &context, &error) != CIS_OK) {
+        fail("audited directory source state changes", &error);
+        goto cleanup;
+    }
+    if (scalar_count(db,
+        "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
+        "directory.source.disable", &count, &error) != CIS_OK || count != 1U) {
+        fail("directory source disable audit", &error);
+        goto cleanup;
+    }
+    if (scalar_count(db,
+        "SELECT COUNT(*) FROM cis_audit_event WHERE action_code=?",
+        "directory.source.enable", &count, &error) != CIS_OK || count != 1U) {
+        fail("directory source enable audit", &error);
         goto cleanup;
     }
 

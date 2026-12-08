@@ -22,7 +22,6 @@ typedef struct {
 } stmt_param_t;
 
 typedef struct {
-    MYSQL_BIND bind;
     MYSQL_FIELD field;
     unsigned char *buffer;
     unsigned long capacity;
@@ -151,27 +150,27 @@ static int bind_one_param(stmt_param_t *p, MYSQL_BIND *b, const cis_db_value_t *
         break;
     case CIS_DB_VALUE_BOOL:
         if (v->as.boolean > 1U) return 0;
-        p->bind.buffer_type = MYSQL_TYPE_TINY;
-        p->bind.buffer = &v->as.boolean;
-        p->bind.is_unsigned = 1;
-        p->bind.buffer_length = sizeof(v->as.boolean);
+        b->buffer_type = MYSQL_TYPE_TINY;
+        b->buffer = &v->as.boolean;
+        b->is_unsigned = 1;
+        b->buffer_length = sizeof(v->as.boolean);
         break;
     case CIS_DB_VALUE_I64:
-        p->bind.buffer_type = MYSQL_TYPE_LONGLONG;
-        p->bind.buffer = (void *)&v->as.i64;
-        p->bind.buffer_length = sizeof(v->as.i64);
+        b->buffer_type = MYSQL_TYPE_LONGLONG;
+        b->buffer = (void *)&v->as.i64;
+        b->buffer_length = sizeof(v->as.i64);
         break;
     case CIS_DB_VALUE_U64:
-        p->bind.buffer_type = MYSQL_TYPE_LONGLONG;
-        p->bind.buffer = (void *)&v->as.u64;
-        p->bind.is_unsigned = 1;
-        p->bind.buffer_length = sizeof(v->as.u64);
+        b->buffer_type = MYSQL_TYPE_LONGLONG;
+        b->buffer = (void *)&v->as.u64;
+        b->is_unsigned = 1;
+        b->buffer_length = sizeof(v->as.u64);
         break;
     case CIS_DB_VALUE_F64:
         if (!isfinite(v->as.f64)) return 0;
-        p->bind.buffer_type = MYSQL_TYPE_DOUBLE;
-        p->bind.buffer = (void *)&v->as.f64;
-        p->bind.buffer_length = sizeof(v->as.f64);
+        b->buffer_type = MYSQL_TYPE_DOUBLE;
+        b->buffer = (void *)&v->as.f64;
+        b->buffer_length = sizeof(v->as.f64);
         break;
     case CIS_DB_VALUE_TEXT:
         if (v->as.text.data == NULL && v->as.text.len != 0U) return 0;
@@ -182,10 +181,10 @@ static int bind_one_param(stmt_param_t *p, MYSQL_BIND *b, const cis_db_value_t *
             if (p->owned == NULL) return -1;
             memcpy(p->owned, v->as.text.data, p->length);
         }
-        p->bind.buffer_type = MYSQL_TYPE_STRING;
-        p->bind.buffer = p->owned;
-        p->bind.buffer_length = p->length;
-        p->bind.length = &p->length;
+        b->buffer_type = MYSQL_TYPE_STRING;
+        b->buffer = p->owned != NULL ? p->owned : &p->length;
+        b->buffer_length = p->length;
+        b->length = &p->length;
         break;
     case CIS_DB_VALUE_BYTES:
         if (v->as.bytes.data == NULL && v->as.bytes.len != 0U) return 0;
@@ -196,21 +195,21 @@ static int bind_one_param(stmt_param_t *p, MYSQL_BIND *b, const cis_db_value_t *
             if (p->owned == NULL) return -1;
             memcpy(p->owned, v->as.bytes.data, p->length);
         }
-        p->bind.buffer_type = MYSQL_TYPE_BLOB;
-        p->bind.buffer = p->owned;
-        p->bind.buffer_length = p->length;
-        p->bind.length = &p->length;
+        b->buffer_type = MYSQL_TYPE_BLOB;
+        b->buffer = p->owned;
+        b->buffer_length = p->length;
+        b->length = &p->length;
         break;
     case CIS_DB_VALUE_TIMESTAMP_UTC_MS:
         if (!valid_datetime_ms(v->as.timestamp_utc_ms, &p->time_value)) return 0;
-        p->bind.buffer_type = MYSQL_TYPE_DATETIME;
-        p->bind.buffer = &p->time_value;
-        p->bind.buffer_length = sizeof(p->time_value);
+        b->buffer_type = MYSQL_TYPE_DATETIME;
+        b->buffer = &p->time_value;
+        b->buffer_length = sizeof(p->time_value);
         break;
     default:
         return 0;
     }
-    p->bind.is_null = &p->is_null;
+    b->is_null = &p->is_null;
     return 1;
 }
 
@@ -329,7 +328,7 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
         stmt_error(e, map_stmt_error(n), n, "db.stmt_execute_failed");
         return map_stmt_error(n);
     }
-    s->rows = (uint64_t)mysql_stmt_affected_rows(s->mysql_stmt);
+    { my_ulonglong affected = mysql_stmt_affected_rows(s->mysql_stmt); s->rows = affected == (my_ulonglong)-1 ? 0U : (uint64_t)affected; }
     s->insert_id = (uint64_t)mysql_stmt_insert_id(s->mysql_stmt);
     if (mysql_stmt_store_result(s->mysql_stmt) != 0) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);

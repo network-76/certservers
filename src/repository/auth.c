@@ -26,19 +26,6 @@ static int auth_text_valid(cis_str_view_t value, size_t maximum,
     return memchr(value.data, '\0', value.len) == NULL;
 }
 
-static cis_status_t auth_bind(cis_db_stmt_t *stmt, size_t index,
-                              cis_db_value_type_t type, uint64_t number,
-                              cis_str_view_t text, cis_error_t *error)
-{
-    cis_db_value_t value;
-    memset(&value, 0, sizeof(value));
-    value.type = type;
-    if (type == CIS_DB_VALUE_U64) value.as.u64 = number;
-    else if (type == CIS_DB_VALUE_BOOL) value.as.boolean = (uint8_t)number;
-    else if (type == CIS_DB_VALUE_TEXT) value.as.text = text;
-    return cis_db_stmt_bind(stmt, index, &value, error);
-}
-
 static cis_status_t auth_exec(cis_db_txn_t *txn, const char *sql,
                               const cis_db_value_t *values, size_t count,
                               uint64_t *out_id, uint64_t *out_affected,
@@ -87,6 +74,124 @@ static cis_db_value_t auth_text(cis_str_view_t value)
     v.type = CIS_DB_VALUE_TEXT;
     v.as.text = value;
     return v;
+}
+
+
+/* 读取 Repository 自有 EXISTS/COUNT 查询的单个无符号整数结果。 */
+static cis_status_t auth_query_u64(cis_db_txn_t *txn, const char *sql,
+                                   const cis_db_value_t *values, size_t count,
+                                   uint64_t *out_value, cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched;
+    cis_db_value_t column;
+    cis_status_t status;
+    size_t i;
+    if (out_value != NULL) *out_value = 0U;
+    if (txn == NULL || out_value == NULL) return CIS_ERR_INVALID_ARGUMENT;
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, strlen(sql)}, &stmt, error);
+    for (i = 0U; status == CIS_OK && i < count; ++i)
+        status = cis_db_stmt_bind(stmt, i, &values[i], error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched != CIS_DB_FETCH_ROW) {
+        status = CIS_ERR_INTEGRITY;
+        auth_repo_error(error, status, "auth_repository.query_row_missing");
+    }
+    if (status == CIS_OK) status = cis_db_stmt_column(stmt, 0U, &column, error);
+    if (status == CIS_OK) {
+        if (column.type == CIS_DB_VALUE_U64) *out_value = column.as.u64;
+        else if (column.type == CIS_DB_VALUE_I64 && column.as.i64 >= 0)
+            *out_value = (uint64_t)column.as.i64;
+        else {
+            status = CIS_ERR_INTEGRITY;
+            auth_repo_error(error, status, "auth_repository.query_value_invalid");
+        }
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return status;
+}
+
+/*
+ * 最后一个全局管理员保护：先锁定内置管理员角色记录，再检查目标是否为
+ * 有效全局管理员，并统计其他有效全局管理员。锁在调用方事务结束前持续持有，
+ * 因此并发撤销操作会串行执行，不能同时通过“还存在其他管理员”的检查。
+ */
+static cis_status_t auth_guard_last_global_admin(
+    cis_db_txn_t *txn, uint64_t principal_id, cis_error_t *error)
+{
+    static const char lock_sql[] =
+        "SELECT id FROM cis_auth_role WHERE role_code='administrator' FOR UPDATE";
+    static const char target_sql[] =
+        "SELECT EXISTS(SELECT 1 FROM cis_auth_principal p "
+        "JOIN cis_admin_account aa ON aa.principal_id=p.id "
+        "JOIN cis_auth_principal_role pr ON pr.principal_id=p.id "
+        "JOIN cis_auth_role r ON r.id=pr.role_id "
+        "WHERE p.id=? AND p.principal_type=1 AND p.enabled=1 "
+        "AND aa.account_status=1 "
+        "AND (aa.locked_until IS NULL OR aa.locked_until<=UTC_TIMESTAMP(6)) "
+        "AND r.role_code='administrator' AND r.enabled=1 "
+        "AND pr.scope_type=1 AND pr.scope_object_id='' AND pr.enabled=1 "
+        "AND (pr.valid_from IS NULL OR pr.valid_from<=UTC_TIMESTAMP(6)) "
+        "AND (pr.valid_until IS NULL OR pr.valid_until>UTC_TIMESTAMP(6)))";
+    static const char count_sql[] =
+        "SELECT COUNT(*) FROM cis_auth_principal p "
+        "JOIN cis_admin_account aa ON aa.principal_id=p.id "
+        "JOIN cis_auth_principal_role pr ON pr.principal_id=p.id "
+        "JOIN cis_auth_role r ON r.id=pr.role_id "
+        "WHERE p.id<>? AND p.principal_type=1 AND p.enabled=1 "
+        "AND aa.account_status=1 "
+        "AND (aa.locked_until IS NULL OR aa.locked_until<=UTC_TIMESTAMP(6)) "
+        "AND r.role_code='administrator' AND r.enabled=1 "
+        "AND pr.scope_type=1 AND pr.scope_object_id='' AND pr.enabled=1 "
+        "AND (pr.valid_from IS NULL OR pr.valid_from<=UTC_TIMESTAMP(6)) "
+        "AND (pr.valid_until IS NULL OR pr.valid_until>UTC_TIMESTAMP(6))";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched;
+    uint64_t target_is_admin = 0U;
+    uint64_t remaining = 0U;
+    cis_status_t status;
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){lock_sql, sizeof(lock_sql) - 1U}, &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK) return status;
+    if (fetched != CIS_DB_FETCH_ROW) {
+        auth_repo_error(error, CIS_ERR_INTEGRITY,
+                        "auth_repository.administrator_role_missing");
+        return CIS_ERR_INTEGRITY;
+    }
+    status = auth_query_u64(txn, target_sql,
+        (cis_db_value_t[]){auth_u64(principal_id)}, 1U,
+        &target_is_admin, error);
+    if (status != CIS_OK || target_is_admin == 0U) return status;
+    status = auth_query_u64(txn, count_sql,
+        (cis_db_value_t[]){auth_u64(principal_id)}, 1U, &remaining, error);
+    if (status != CIS_OK) return status;
+    if (remaining == 0U) {
+        auth_repo_error(error, CIS_ERR_INVALID_STATE,
+                        "auth_repository.last_global_admin");
+        return CIS_ERR_INVALID_STATE;
+    }
+    return CIS_OK;
+}
+
+/* 内置管理员角色不允许停用，避免全局管理能力被一次配置操作整体关闭。 */
+static cis_status_t auth_is_builtin_admin_role(
+    cis_db_txn_t *txn, uint64_t role_id, uint8_t *out_is_admin,
+    cis_error_t *error)
+{
+    uint64_t exists = 0U;
+    cis_status_t status;
+    *out_is_admin = 0U;
+    status = auth_query_u64(txn,
+        "SELECT EXISTS(SELECT 1 FROM cis_auth_role "
+        "WHERE id=? AND role_code='administrator' AND is_builtin=1)",
+        (cis_db_value_t[]){auth_u64(role_id)}, 1U, &exists, error);
+    if (status == CIS_OK) *out_is_admin = exists != 0U ? 1U : 0U;
+    return status;
 }
 
 cis_status_t cis_auth_repository_create_principal(

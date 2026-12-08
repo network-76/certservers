@@ -67,6 +67,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_auth_password_hash.c
     tests/unit/public_header_local_authentication.c
     tests/unit/public_header_application_auth_session.c
+    tests/unit/public_header_admin_bootstrap.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

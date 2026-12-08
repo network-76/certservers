@@ -605,6 +605,7 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
     txn->owner = pthread_self();
     txn->state = TXN_ACTIVE;
     txn->isolation_level = options->isolation_level;
+    txn->read_only = options->read_only;
     *out_txn = txn;
     set_error(out_error, CIS_OK, 0U, "ok");
     return CIS_OK;
@@ -615,6 +616,12 @@ cis_db_isolation_level_t cis_db_txn_get_isolation_level(
     const cis_db_txn_t *txn)
 {
     return txn != NULL ? txn->isolation_level : CIS_DB_ISOLATION_DEFAULT;
+}
+
+/* 返回只读标记；无效句柄按只读处理，避免错误路径意外执行写操作。 */
+uint8_t cis_db_txn_is_read_only(const cis_db_txn_t *txn)
+{
+    return txn != NULL ? txn->read_only : 1U;
 }
 
 cis_status_t cis_db_txn_commit(cis_db_txn_t *txn, cis_error_t *out_error)

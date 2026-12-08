@@ -9,13 +9,11 @@
 
 #include "certservers/repository/auth.h"
 #include "certservers/repository/auth_query.h"
+#include "certservers/common/secret_file.h"
 #include "principal_internal.h"
 
 #include <ldap.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <lber.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -406,50 +404,6 @@ static int directory_auth_config_bool(const cis_config_t *config,
     return 0;
 }
 
-/* 从受保护的服务密码文件读取秘密，拒绝链接、非普通文件和可被其他用户修改的文件。 */
-static int directory_auth_read_secret(const char *path, char *buffer,
-                                      size_t capacity, size_t *out_length)
-{
-    struct stat info;
-    size_t total = 0U, expected;
-    int fd;
-    if (out_length != NULL) *out_length = 0U;
-    if (path == NULL || buffer == NULL || out_length == NULL || capacity < 2U)
-        return 0;
-    fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) return 0;
-    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        (info.st_mode & (S_IROTH | S_IWGRP | S_IWOTH)) != 0 ||
-        (info.st_uid != 0U && info.st_uid != geteuid()) ||
-        info.st_size <= 0 || (uintmax_t)info.st_size >= capacity) {
-        close(fd);
-        return 0;
-    }
-    expected = (size_t)info.st_size;
-    while (total < expected) {
-        ssize_t count = read(fd, buffer + total, expected - total);
-        if (count <= 0) {
-            close(fd);
-            directory_auth_wipe(buffer, capacity);
-            return 0;
-        }
-        total += (size_t)count;
-    }
-    close(fd);
-    if (memchr(buffer, '\0', total) != NULL) {
-        directory_auth_wipe(buffer, capacity);
-        return 0;
-    }
-    while (total > 0U && (buffer[total - 1U] == '\n' ||
-                          buffer[total - 1U] == '\r')) --total;
-    if (total == 0U) {
-        directory_auth_wipe(buffer, capacity);
-        return 0;
-    }
-    *out_length = total;
-    return 1;
-}
-
 /* 从 cis.conf 读取目录服务参数，并安全读取服务账号密码文件。 */
 cis_status_t cis_directory_auth_service_create_from_config(
     cis_db_t *db, const cis_config_t *config,
@@ -485,8 +439,8 @@ cis_status_t cis_directory_auth_service_create_from_config(
                              "auth.directory_config_missing_or_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    if (!directory_auth_read_secret(
-            password_file.data, secret, sizeof(secret), &secret_length)) {
+    if (cis_secret_file_read(password_file.data, secret, sizeof(secret),
+                             &secret_length, NULL) != CIS_OK) {
         directory_auth_error(out_error, CIS_ERR_PERMISSION_DENIED,
                              "auth.directory_secret_file_unavailable");
         return CIS_ERR_PERMISSION_DENIED;

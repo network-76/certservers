@@ -46,6 +46,7 @@ find_package(Threads REQUIRED)
 # 数据库访问实现是独立静态库；MariaDB 与 pthread 依赖不泄漏到公共头文件。
 add_library(cis_db STATIC
     src/db/db.c
+    src/db/statement.c
 )
 target_include_directories(cis_db PUBLIC include)
 target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)

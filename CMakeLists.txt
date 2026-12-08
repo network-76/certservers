@@ -81,6 +81,7 @@ add_library(cis_repository STATIC
     src/repository/network_authorization.c
     src/repository/directory.c
     src/repository/audit.c
+    src/repository/audit_query.c
 )
 target_include_directories(cis_repository PUBLIC include)
 target_link_libraries(cis_repository PUBLIC cis_db)

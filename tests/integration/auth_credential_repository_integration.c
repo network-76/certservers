@@ -71,6 +71,26 @@ static cis_status_t verify_credential(
     return CIS_OK;
 }
 
+
+/* 验证渐进式哈希升级后，Repository 返回新记录且没有改写登录身份。 */
+static cis_status_t verify_upgraded_hash(
+    const cis_auth_credential_record_t *record, void *user_data,
+    cis_error_t *error)
+{
+    static const char expected[] = "$test$upgraded-hash";
+    (void)user_data;
+    if (record->password_hash.len != sizeof(expected) - 1U ||
+        memcmp(record->password_hash.data, expected, sizeof(expected) - 1U) != 0) {
+        if (error != NULL) {
+            error->code = CIS_ERR_INTEGRITY;
+            (void)snprintf(error->message_key, sizeof(error->message_key),
+                           "%s", "test.upgraded_hash_mismatch");
+        }
+        return CIS_ERR_INTEGRITY;
+    }
+    return CIS_OK;
+}
+
 int main(void)
 {
     const char *socket_path = getenv("CIS_TEST_DB_SOCKET");
@@ -211,6 +231,29 @@ int main(void)
     }
     cis_db_txn_destroy(txn);
     txn = NULL;
+
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK ||
+        cis_auth_credential_repository_update_password_hash(
+            txn, principal_id, text_view("$test$placeholder-hash"),
+            text_view("$test$upgraded-hash"), &error) != CIS_OK ||
+        cis_db_txn_commit(txn, &error) != CIS_OK) {
+        report_failure("upgrade password hash", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK ||
+        cis_auth_credential_repository_find_for_update(
+            txn, text_view("auth-credential-integration"),
+            verify_upgraded_hash, NULL, &error) != CIS_OK ||
+        cis_db_txn_commit(txn, &error) != CIS_OK) {
+        report_failure("verify upgraded password hash", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
     result = 0;
 
 cleanup:

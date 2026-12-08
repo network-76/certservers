@@ -15,11 +15,16 @@ run_user = certservers
 run_group = certservers
 
 [database]
-host = 127.0.0.1
-port = 3306
+# 首版仅支持本机 MariaDB Unix Socket；不允许未配置 TLS 的远程 TCP 连接。
+socket_path = /run/mysqld/mysqld.sock
 name = certservers
 user = certservers
 password_file = /etc/cis/db-password
+pool_min = 1
+pool_max = 16
+connect_timeout_ms = 3000
+read_timeout_ms = 5000
+write_timeout_ms = 5000
 
 [storage]
 certificate_dir = /var/lib/certservers/certificates

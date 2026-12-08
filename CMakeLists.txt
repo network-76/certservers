@@ -229,6 +229,22 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_db PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# 运行时数据库配置与连接池生命周期适配；不将密码或 Connector/C 类型暴露给 HTTP 层。
+add_library(cis_runtime_database STATIC src/runtime/database.c)
+target_include_directories(cis_runtime_database PUBLIC include)
+target_link_libraries(cis_runtime_database PUBLIC cis_db cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_runtime_database PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+target_link_libraries(cis PRIVATE cis_runtime_database)
+
+add_executable(runtime_database_config_smoke tests/unit/runtime_database_config_smoke.c)
+target_link_libraries(runtime_database_config_smoke PRIVATE cis_runtime_database)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(runtime_database_config_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME runtime_database_config_smoke COMMAND runtime_database_config_smoke)
+
 add_executable(mariadb_connector_smoke
     tests/integration/mariadb_connector_smoke.c
 )

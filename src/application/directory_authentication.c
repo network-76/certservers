@@ -36,6 +36,7 @@ struct cis_directory_auth_service {
     char ca_bundle_file[DIR_AUTH_MAX_DN + 1U];
     char user_base_dn[DIR_AUTH_MAX_DN + 1U];
     char login_attribute[DIR_AUTH_MAX_ATTRIBUTE + 1U];
+    char display_name_attribute[DIR_AUTH_MAX_ATTRIBUTE + 1U];
     char unique_id_attribute[DIR_AUTH_MAX_ATTRIBUTE + 1U];
     uint32_t connect_timeout_seconds;
     uint32_t search_timeout_seconds;
@@ -232,7 +233,7 @@ static int directory_auth_find_user(cis_directory_auth_service_t *service,
     (void)snprintf(filter, sizeof(filter), "(&(objectClass=person)(%s=%s))",
                    service->login_attribute, escaped);
     attributes[0] = service->unique_id_attribute;
-    attributes[1] = "cn";
+    attributes[1] = service->display_name_attribute;
     attributes[2] = "employeeType";
     attributes[3] = "shadowExpire";
     attributes[4] = "pwdAccountLockedTime";
@@ -247,7 +248,7 @@ static int directory_auth_find_user(cis_directory_auth_service_t *service,
     if (entry == NULL || !directory_auth_user_is_active(ld, entry) ||
         !directory_auth_read_single(ld, entry, service->unique_id_attribute,
                                     out_id, id_capacity, 1)) goto cleanup;
-    (void)directory_auth_read_single(ld, entry, "cn", out_display,
+    (void)directory_auth_read_single(ld, entry, service->display_name_attribute, out_display,
                                      display_capacity, 0);
     *out_dn = ldap_get_dn(ld, entry);
     if (*out_dn == NULL) goto cleanup;
@@ -292,6 +293,7 @@ cis_status_t cis_directory_auth_service_create(
         config->search_timeout_seconds == 0U || config->search_timeout_seconds > 60U ||
         config->use_starttls > 1U ||
         !directory_auth_attribute_valid(config->login_attribute) ||
+        !directory_auth_attribute_valid(config->display_name_attribute) ||
         !directory_auth_attribute_valid(config->unique_id_attribute) ||
         config->unique_id_attribute.len != 11U ||
         memcmp(config->unique_id_attribute.data, "eidmpUserID", 11U) != 0) {
@@ -315,6 +317,8 @@ cis_status_t cis_directory_auth_service_create(
                              config->user_base_dn, 1U) ||
         !directory_auth_copy(service->login_attribute, sizeof(service->login_attribute),
                              config->login_attribute, 1U) ||
+        !directory_auth_copy(service->display_name_attribute, sizeof(service->display_name_attribute),
+                             config->display_name_attribute, 1U) ||
         !directory_auth_copy(service->unique_id_attribute, sizeof(service->unique_id_attribute),
                              config->unique_id_attribute, 1U) ||
         !directory_auth_url_valid(service->url, config->use_starttls)) {

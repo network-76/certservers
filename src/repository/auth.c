@@ -316,6 +316,8 @@ cis_status_t cis_auth_repository_create_admin_account(
                         "auth_repository.local_principal_required");
         return CIS_ERR_INVALID_STATE;
     }
+    if (status == CIS_OK)
+        status = auth_bump_principal_version(txn, principal_id, out_error);
     return status;
 }
 

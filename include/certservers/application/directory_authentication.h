@@ -24,7 +24,7 @@ typedef struct {
     cis_str_view_t source_code;         /* 目录来源唯一编码，构成主体身份命名空间 */
     cis_str_view_t bind_dn;             /* 只读服务账号 DN */
     cis_bytes_view_t bind_password;     /* 仅在创建服务时复制到受保护内存 */
-    cis_str_view_t ca_bundle_file;      /* 严格验证目录服务器证书的信任链文件 */
+    cis_str_view_t tls_trust_bundle_file;      /* 严格验证目录服务器证书的信任链文件 */
     cis_str_view_t user_base_dn;
     cis_str_view_t login_attribute;     /* 例如 uid */
     cis_str_view_t display_name_attribute; /* 例如 cn */

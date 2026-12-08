@@ -1,6 +1,7 @@
 #include "certservers/auth/password_hash.h"
 
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <openssl/crypto.h>

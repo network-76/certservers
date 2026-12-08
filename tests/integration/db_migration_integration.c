@@ -122,6 +122,74 @@ static int test_checksum_mismatch(cis_db_t *db, cis_error_t *error)
     return result;
 }
 
+static int reset_fixture_schema(cis_db_t *db, cis_error_t *error)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *txn = NULL;
+    int result = 1;
+
+    if (cis_db_txn_begin(db, &options, &txn, error) != CIS_OK ||
+        execute_sql(txn, "DROP TABLE IF EXISTS cis_migration_probe", error) != CIS_OK ||
+        execute_sql(txn, "DROP TABLE IF EXISTS cis_migration_lock_probe", error) != CIS_OK ||
+        execute_sql(txn, "DROP TABLE IF EXISTS cis_schema_migrations", error) != CIS_OK ||
+        cis_db_txn_commit(txn, error) != CIS_OK) {
+        goto cleanup;
+    }
+    result = 0;
+cleanup:
+    if (txn != NULL) {
+        if (result != 0) (void)cis_db_txn_rollback(txn, NULL);
+        cis_db_txn_destroy(txn);
+    }
+    return result;
+}
+
+static int verify_production_tables(cis_db_t *db, cis_error_t *error)
+{
+    cis_db_txn_options_t options = {1U};
+    cis_db_txn_t *txn = NULL;
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched;
+    cis_db_value_t value;
+    uint64_t count = 0U;
+    int result = 1;
+
+    if (cis_db_txn_begin(db, &options, &txn, error) != CIS_OK ||
+        cis_db_stmt_prepare(txn,
+            view_of("SELECT COUNT(*) FROM information_schema.tables "
+                    "WHERE table_schema=DATABASE() AND table_name IN "
+                    "('cis_directory_source','cis_directory_group_ref',"
+                    "'cis_as_network','cis_network_group_authorization')"),
+            &stmt, error) != CIS_OK ||
+        cis_db_stmt_execute(stmt, error) != CIS_OK ||
+        cis_db_stmt_fetch(stmt, &fetched, error) != CIS_OK ||
+        fetched != CIS_DB_FETCH_ROW ||
+        cis_db_stmt_column(stmt, 0U, &value, error) != CIS_OK) {
+        goto cleanup;
+    }
+    if (value.type == CIS_DB_VALUE_U64) count = value.as.u64;
+    else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
+        count = (uint64_t)value.as.i64;
+    if (count != 4U) {
+        fprintf(stderr, "production schema table count mismatch: %llu\\n",
+                (unsigned long long)count);
+        goto cleanup;
+    }
+    result = 0;
+
+cleanup:
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (txn != NULL) {
+        if (result == 0) {
+            if (cis_db_txn_commit(txn, error) != CIS_OK) result = 1;
+        } else {
+            (void)cis_db_txn_rollback(txn, NULL);
+        }
+        cis_db_txn_destroy(txn);
+    }
+    return result;
+}
+
 static int verify_probe_table(cis_db_t *db, cis_error_t *error)
 {
     cis_db_txn_options_t options = {0U};
@@ -171,6 +239,7 @@ int main(void)
     const char *username = getenv("CIS_TEST_DB_USER");
     const char *password = getenv("CIS_TEST_DB_PASSWORD");
     const char *migration_directory = getenv("CIS_TEST_MIGRATIONS_DIR");
+    const char *production_migration_directory = getenv("CIS_TEST_PRODUCTION_MIGRATIONS_DIR");
     cis_db_config_t config;
     cis_db_t *db = NULL;
     cis_error_t error;
@@ -182,7 +251,8 @@ int main(void)
     int result = 1;
 
     if (socket_path == NULL || database == NULL || username == NULL ||
-        password == NULL || migration_directory == NULL) {
+        password == NULL || migration_directory == NULL ||
+        production_migration_directory == NULL) {
         fputs("database migration integration environment is incomplete\n", stderr);
         return 2;
     }
@@ -263,6 +333,21 @@ int main(void)
     }
     if (verify_probe_table(db, &error) != 0) {
         fail("verify migrated table", &error);
+        goto cleanup;
+    }
+    if (reset_fixture_schema(db, &error) != 0) {
+        fail("reset fixture schema", &error);
+        goto cleanup;
+    }
+    version = 0U;
+    if (cis_db_migrate(db, view_of(production_migration_directory),
+                       &version, &error) != CIS_OK || version != 4U) {
+        fail("apply production schema", &error);
+        goto cleanup;
+    }
+    if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
+        version != 4U || verify_production_tables(db, &error) != 0) {
+        fail("verify production schema", &error);
         goto cleanup;
     }
     result = 0;

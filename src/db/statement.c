@@ -5,10 +5,12 @@
 
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <mariadb/errmsg.h>
 
@@ -129,8 +131,14 @@ static int datetime_to_ms(const char *s, unsigned long n, int64_t *out)
         h = mi = sec = 0;
     } else if (n < 19UL || sscanf(s, "%4d-%2d-%2d %2d:%2d:%2d%n",
         &y, &mo, &d, &h, &mi, &sec, &used) != 6 || used != 19) return 0;
-    if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > 31 ||
-        h > 23 || mi > 59 || sec > 59) return 0;
+    if (y < 1 || mo < 1 || mo > 12 || d < 1 || h < 0 || h > 23 ||
+        mi < 0 || mi > 59 || sec < 0 || sec > 59) return 0;
+    {
+        static const int mdays[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+        int max_day = mdays[mo - 1];
+        if (mo == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) max_day = 29;
+        if (d > max_day) return 0;
+    }
     if (n >= 23UL && s[19] == '.') {
         if (s[20] < '0' || s[20] > '9' || s[21] < '0' || s[21] > '9' ||
             s[22] < '0' || s[22] > '9') return 0;

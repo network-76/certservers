@@ -123,6 +123,7 @@ add_library(cis_repository STATIC
     src/repository/auth_query.c
     src/repository/auth_session.c
     src/repository/auth_credential.c
+    src/repository/admin_bootstrap.c
     src/repository/directory.c
     src/repository/audit.c
     src/repository/audit_query.c
@@ -455,6 +456,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
     add_library(cis_authentication STATIC
         src/application/local_authentication.c
+        src/application/admin_bootstrap.c
         src/application/auth_session.c
     )
     target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth)

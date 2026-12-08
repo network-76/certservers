@@ -83,6 +83,7 @@ add_library(cis_repository STATIC
     src/repository/network_authorization.c
     src/repository/authorization.c
     src/repository/auth.c
+    src/repository/auth_query.c
     src/repository/directory.c
     src/repository/audit.c
     src/repository/audit_query.c

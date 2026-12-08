@@ -80,8 +80,7 @@ static int password_record_take_field(
     if (separator == NULL || separator == *cursor) {
         return 0;
     }
-    out_field->data = separator - *cursor > 0
-        ? *cursor : NULL;
+    out_field->data = *cursor;
     out_field->len = (size_t)(separator - *cursor);
     *remaining -= out_field->len + 1U;
     *cursor = separator + 1;
@@ -210,7 +209,7 @@ static cis_status_t password_record_parse(
         memcmp(algorithm.data, "argon2id", 8U) == 0) {
         policy->algorithm = CIS_PASSWORD_HASH_ARGON2ID;
         valid = password_record_parse_argon_parameters(parameters, policy);
-    } else if (algorithm.len == 16U &&
+    } else if (algorithm.len == 15U &&
                memcmp(algorithm.data, "pbkdf2-hmac-sm3", 16U) == 0) {
         policy->algorithm = CIS_PASSWORD_HASH_PBKDF2_HMAC_SM3;
         valid = password_record_parse_pbkdf_parameters(parameters, policy);

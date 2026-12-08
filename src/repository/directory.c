@@ -1,3 +1,8 @@
+/*
+ * 中文模块说明：本文件负责目录来源状态和目录组完整快照的数据库持久化。
+ * 目录访问必须在数据库事务外完成，快照替换必须在单个事务内原子提交。
+ */
+
 #include "certservers/repository/directory.h"
 
 #include "certservers/db/statement.h"

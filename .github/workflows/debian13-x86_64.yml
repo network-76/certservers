@@ -1,9 +1,9 @@
 name: Debian 13 x86_64 构建验证
 
 on:
-  # 仅在完整功能里程碑 PR 首次创建时执行一次；后续小提交不重复触发。
+  # 仅在功能里程碑 PR 创建或最终同步时执行；后续开发提交不自动触发。
   pull_request:
-    types: [ opened ]
+    types: [ opened, synchronize ]
     branches: [ main ]
   workflow_dispatch:
 

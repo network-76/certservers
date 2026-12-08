@@ -62,6 +62,15 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME mariadb_connector_smoke COMMAND mariadb_connector_smoke)
 
+add_executable(db_api_smoke
+    tests/unit/db_api_smoke.c
+)
+target_link_libraries(db_api_smoke PRIVATE cis_db)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(db_api_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME db_api_validation COMMAND db_api_smoke)
+
 install(TARGETS certservers RUNTIME DESTINATION sbin)
 
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)

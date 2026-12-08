@@ -118,7 +118,7 @@ cis_status_t cis_auth_session_repository_create(
     cis_status_t status;
     if (out_session_id != NULL) *out_session_id = 0U;
     if (txn == NULL || out_session_id == NULL || !session_hash_valid(token_hash) ||
-        principal_id == 0U || authz_method < 1U || authn_method > 2U ||
+        principal_id == 0U || authn_method < 1U || authn_method > 2U ||
         idle_timeout_seconds == 0U || absolute_timeout_seconds == 0U ||
         idle_timeout_seconds > absolute_timeout_seconds ||
         (client_metadata.data == NULL && client_metadata.len != 0U) ||

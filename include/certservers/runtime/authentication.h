@@ -4,6 +4,9 @@
  */
 #ifndef CERTSERVERS_RUNTIME_AUTHENTICATION_H
 #define CERTSERVERS_RUNTIME_AUTHENTICATION_H
+#include "certservers/common/error.h"
+#include "certservers/common/status.h"
+#include "certservers/db/db.h"
 #include "certservers/application/authentication.h"
 #include "certservers/application/audit_query.h"
 #include "certservers/config/password_hash.h"

@@ -1,5 +1,6 @@
 /* 中文模块说明：集中创建和销毁 CIS 运行时认证相关应用服务。 */
 #include "certservers/runtime/authentication.h"
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,7 +31,14 @@ static int runtime_auth_number(const cis_config_t *config, const char *key,
     char *end = NULL;
     unsigned long value;
     if (text == NULL) { *out = fallback; return 1; }
-    if (*text == '\0' || *text == '-') return 0;
+    {
+        const unsigned char *cursor = (const unsigned char *)text;
+        if (*cursor == '\0') return 0;
+        while (*cursor != '\0') {
+            if (!isdigit(*cursor)) return 0;
+            ++cursor;
+        }
+    }
     errno = 0;
     value = strtoul(text, &end, 10);
     if (errno != 0 || end == text || *end != '\0' ||

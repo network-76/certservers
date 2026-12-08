@@ -26,6 +26,15 @@ typedef struct {
     cis_str_view_t display_name; /* data=NULL means SQL NULL */
 } cis_auth_principal_input_t;
 
+/*
+ * 首次管理员安全初始化：仅当数据库不存在任何本地管理账号或全局管理员分配时成功。
+ * 本函数不提交事务；调用方必须在 READ COMMITTED 写事务中调用并负责提交。
+ */
+cis_status_t cis_auth_repository_bootstrap_first_admin(
+    cis_db_txn_t *txn, const cis_auth_principal_input_t *principal,
+    cis_str_view_t login_name, cis_str_view_t password_hash,
+    uint64_t *out_principal_id, cis_error_t *out_error);
+
 /* 创建主体；内部服务主体仅允许受控服务端调用路径使用。 */
 cis_status_t cis_auth_repository_create_principal(
     cis_db_txn_t *txn, const cis_auth_principal_input_t *input,

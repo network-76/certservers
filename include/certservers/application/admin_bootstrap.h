@@ -6,6 +6,7 @@
 #define CERTSERVERS_APPLICATION_ADMIN_BOOTSTRAP_H
 
 #include <stdint.h>
+#include "certservers/common/bytes.h"
 #include "certservers/config/password_hash.h"
 #include "certservers/db/db.h"
 

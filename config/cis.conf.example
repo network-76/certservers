@@ -79,3 +79,12 @@ argon2id_hash_length = 32
 pbkdf2_sm3_iterations = 600000
 pbkdf2_sm3_salt_length = 16
 pbkdf2_sm3_hash_length = 32
+
+
+[authentication]
+# 连续密码错误达到阈值后锁定本地管理账号。
+failure_threshold = 5
+lock_seconds = 900
+# 会话空闲超时必须小于等于绝对有效期。
+session_idle_seconds = 1800
+session_absolute_seconds = 28800

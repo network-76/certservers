@@ -6,6 +6,9 @@
 #include "certservers/runtime/database.h"
 #include "certservers/db/db.h"
 #include "certservers/application/directory_authentication.h"
+#ifdef CIS_WITH_TONGSUO
+#include "certservers/runtime/authentication.h"
+#endif
 
 #include <errno.h>
 #include <pthread.h>
@@ -80,6 +83,9 @@ int main(int argc, char **argv)
     cis_config_t *config = NULL;
     cis_db_t *database = NULL;
     cis_directory_auth_service_t *directory_auth = NULL;
+#ifdef CIS_WITH_TONGSUO
+    cis_runtime_authentication_t *runtime_auth = NULL;
+#endif
     cis_error_t database_error = {0};
     cis_error_t directory_error = {0};
     cis_http_server_t *server = NULL;
@@ -158,6 +164,23 @@ int main(int argc, char **argv)
         }
     }
 
+#ifdef CIS_WITH_TONGSUO
+    status = cis_runtime_authentication_create(
+        database, config, &password_policy, directory_auth,
+        &runtime_auth, &directory_error);
+    if (status != CIS_OK) {
+        fprintf(stderr, "unable to initialize authentication services (status=%d, key=%s)\\n",
+                (int)status, directory_error.message_key);
+#ifdef CIS_WITH_TONGSUO
+        cis_runtime_authentication_destroy(runtime_auth);
+#endif
+        cis_directory_auth_service_destroy(directory_auth);
+        (void)cis_runtime_database_close(database, 5000U, NULL);
+        cis_config_destroy(config);
+        return 1;
+    }
+#endif
+
     socket_path = cis_config_get(config, "server", "socket_path");
     if (socket_path == NULL || socket_path[0] != '/' ||
         !cis_config_unsigned(config, "socket_mode", 0660U, 0770U, &socket_mode) ||
@@ -220,6 +243,9 @@ int main(int argc, char **argv)
         (void)pthread_join(signal_thread, NULL);
     }
     cis_http_server_destroy(server);
+#ifdef CIS_WITH_TONGSUO
+    cis_runtime_authentication_destroy(runtime_auth);
+#endif
     cis_directory_auth_service_destroy(directory_auth);
     if (cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
         fprintf(stderr, "database shutdown failed (key=%s)\n",

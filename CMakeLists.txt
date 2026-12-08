@@ -587,6 +587,16 @@ if(CERTSERVERS_WITH_TONGSUO)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+
+    # 运行时统一装配本地认证、目录登录、会话和审计查询服务。
+    add_library(cis_runtime_authentication STATIC src/runtime/authentication.c)
+    target_include_directories(cis_runtime_authentication PUBLIC include)
+    target_link_libraries(cis_runtime_authentication PUBLIC cis_authentication cis_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_runtime_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis PRIVATE cis_runtime_authentication)
+    target_compile_definitions(cis PRIVATE CIS_WITH_TONGSUO=1)
 endif()
 
 

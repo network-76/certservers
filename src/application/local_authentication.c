@@ -181,7 +181,6 @@ cis_status_t cis_local_authenticate(
     char upgraded_hash[CIS_LOCAL_AUTH_HASH_MAX + 1U];
     size_t upgraded_length = 0U;
     cis_status_t status;
-    int found = 0;
 
     memset(&credential, 0, sizeof(credential));
     memset(upgraded_hash, 0, sizeof(upgraded_hash));
@@ -210,7 +209,6 @@ cis_status_t cis_local_authenticate(
         goto cleanup;
     }
     if (status != CIS_OK) goto rollback;
-    found = 1;
 
     status = cis_password_hash_record_verify(
         (cis_str_view_t){credential.password_hash, credential.password_hash_length},
@@ -284,6 +282,5 @@ cleanup:
     if (txn != NULL) cis_db_txn_destroy(txn);
     OPENSSL_cleanse(&credential, sizeof(credential));
     OPENSSL_cleanse(upgraded_hash, sizeof(upgraded_hash));
-    (void)found;
     return status;
 }

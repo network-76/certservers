@@ -11,6 +11,7 @@ struct cis_runtime_authentication {
     cis_auth_session_service_t *session;
     cis_authentication_service_t *login;
     cis_audit_query_service_t *audit;
+    uint32_t absolute_timeout_seconds;
 };
 
 /* 设置稳定错误键，不把配置秘密写入日志或错误文本。 */
@@ -72,6 +73,7 @@ cis_status_t cis_runtime_authentication_create(
         runtime_auth_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, "authentication.allocation_failed");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
+    runtime->absolute_timeout_seconds = absolute_seconds;
     status = cis_local_auth_service_create(db, password_policy, failures, lock_seconds,
                                            &runtime->local, out_error);
     if (status != CIS_OK) goto failure;
@@ -122,4 +124,11 @@ cis_auth_session_service_t *cis_runtime_authentication_session_service(
     cis_runtime_authentication_t *runtime)
 {
     return runtime == NULL ? NULL : runtime->session;
+}
+
+/* 返回会话绝对有效期，供 HTTP Cookie Max-Age 与服务端策略保持一致。 */
+uint32_t cis_runtime_authentication_session_absolute_seconds(
+    const cis_runtime_authentication_t *runtime)
+{
+    return runtime == NULL ? 0U : runtime->absolute_timeout_seconds;
 }

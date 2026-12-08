@@ -204,3 +204,12 @@ LDAP、密码服务等依赖故障应返回稳定错误码和可重试提示，�
 ### 6.1 HTTP 传输层当前限制
 
 首版仅支持 HTTP/1.0、HTTP/1.1 单请求单连接，强制关闭连接；仅接受 Content-Length 请求体，不支持 Keep-Alive 和 Transfer-Encoding 分块请求体。请求头最大 16 KiB、字段最多 32 个、请求体由配置限制且最高 1 MiB，工作线程与连接队列均有界。HTTP 传输层不因 Unix Socket 来源自动赋予身份，业务路由必须自行执行认证和授权。详见《HTTP 服务运行入口与健康检查实现说明》。
+
+
+### 10.1 管理端认证 API 首版实现契约
+
+- `POST /api/v1/auth/login` 请求 JSON 字段为 `provider`（`local` 或 `directory`）、`login_name`、`password`；未知字段、重复字段、缺失字段、非法转义和尾随逗号均拒绝。登录必须提供与 Host 同源的 HTTPS `Origin`。
+- 登录成功只返回 `data.authenticated=true`，会话令牌不进入 JSON；通过 `cis_session` Cookie 返回，属性为 `Secure; HttpOnly; SameSite=Strict; Path=/api/v1`，Max-Age 与服务端会话绝对有效期一致。另设置非 HttpOnly 的 `cis_csrf` Cookie，供前端读取。
+- `GET /api/v1/auth/session` 从会话 Cookie 认证当前请求，返回认证状态；每次请求重新加载主体句柄并在响应前释放。当前接口不暴露数据库主体主键或内部授权数据。
+- `POST /api/v1/auth/logout` 必须同时校验 HTTPS 同源 Origin、`cis_csrf` Cookie 与 `X-CIS-CSRF` 请求头；CSRF 值采用常量时间比较。成功后撤销服务端会话并清除两个 Cookie。
+- Cookie 均为 host-only，不设置 Domain。会话令牌不写日志，不进入 URL 或 JSON；登录失败统一映射为认证失败，不区分本地账号、目录账号和密码错误细节。

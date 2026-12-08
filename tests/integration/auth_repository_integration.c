@@ -214,9 +214,42 @@ int main(void)
             fputs("last global administrator account disable was not blocked\n", stderr);
             goto cleanup;
         }
+        {
+            cis_auth_principal_input_t directory_admin = {
+                CIS_AUTH_PRINCIPAL_DIRECTORY_USER,
+                {"directory:test", 14U},
+                {"eidmp-user-001", 14U},
+                {"Directory Admin", 15U}
+            };
+            uint64_t directory_admin_id = 0U;
+            if (cis_auth_repository_create_principal(txn, &directory_admin,
+                    &directory_admin_id, &error) != CIS_OK ||
+                cis_auth_repository_assign_role(txn, directory_admin_id,
+                    admin_role_id, 1U, global_scope, &error) != CIS_OK) {
+                auth_test_fail("create directory administrator", &error);
+                goto cleanup;
+            }
+            if (cis_auth_repository_create_admin_account(txn, directory_admin_id,
+                    auth_test_view("must-not-be-created"),
+                    auth_test_view("$test-only-placeholder"), &error) !=
+                    CIS_ERR_INVALID_STATE) {
+                fputs("directory principal incorrectly received a local password account\\n", stderr);
+                goto cleanup;
+            }
+            if (cis_auth_repository_revoke_role(txn, guard_principal_id,
+                    admin_role_id, 1U, global_scope, &error) != CIS_OK) {
+                auth_test_fail("revoke local admin while directory admin remains", &error);
+                goto cleanup;
+            }
+            if (cis_auth_repository_set_principal_enabled(txn,
+                    directory_admin_id, 0U, &error) != CIS_ERR_INVALID_STATE) {
+                fputs("last directory administrator disable was not blocked\\n", stderr);
+                goto cleanup;
+            }
+        }
         if (cis_auth_repository_set_role_enabled(txn, admin_role_id, 0U,
                 &error) != CIS_ERR_INVALID_STATE) {
-            fputs("built-in administrator role disable was not blocked\n", stderr);
+            fputs("built-in administrator role disable was not blocked\\n", stderr);
             goto cleanup;
         }
     }

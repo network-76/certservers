@@ -347,11 +347,6 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
     }
     { my_ulonglong affected = mysql_stmt_affected_rows(s->mysql_stmt); s->rows = affected == (my_ulonglong)-1 ? 0U : (uint64_t)affected; }
     s->insert_id = (uint64_t)mysql_stmt_insert_id(s->mysql_stmt);
-    if (mysql_stmt_store_result(s->mysql_stmt) != 0) {
-        unsigned int n = mysql_stmt_errno(s->mysql_stmt);
-        stmt_error(e, map_stmt_error(n), n, "db.stmt_store_result_failed");
-        return map_stmt_error(n);
-    }
     meta = mysql_stmt_result_metadata(s->mysql_stmt);
     if (meta != NULL) {
         s->column_count = mysql_num_fields(meta);
@@ -364,12 +359,7 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
             return CIS_ERR_RESOURCE_EXHAUSTED;
         }
         for (i = 0; i < s->column_count; ++i) {
-            unsigned long cap = fields[i].max_length;
-            if (cap == ULONG_MAX) { mysql_free_result(meta); free_columns(s); stmt_error(e,CIS_ERR_RESOURCE_EXHAUSTED,0,"db.stmt_column_too_large"); return CIS_ERR_RESOURCE_EXHAUSTED; }
-            s->columns[i].capacity = cap + 1UL;
-            if (s->columns[i].capacity == 0UL) s->columns[i].capacity = 1UL;
-            if (s->columns[i].capacity > CIS_DB_COLUMN_INITIAL_CAPACITY)
-                s->columns[i].capacity = CIS_DB_COLUMN_INITIAL_CAPACITY;
+            s->columns[i].capacity = CIS_DB_COLUMN_INITIAL_CAPACITY;
             s->columns[i].buffer = malloc(s->columns[i].capacity);
             if (s->columns[i].buffer == NULL) { mysql_free_result(meta); free_columns(s); stmt_error(e,CIS_ERR_RESOURCE_EXHAUSTED,0,"db.stmt_no_memory"); return CIS_ERR_RESOURCE_EXHAUSTED; }
             s->columns[i].field = fields[i];

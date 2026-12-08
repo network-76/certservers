@@ -55,7 +55,13 @@ struct cis_db_txn {
     pthread_t owner;
     txn_state_t state;
     uint32_t active_stmt_count;
+    int release_pending;
+    int release_reusable;
 };
+
+cis_status_t cis_db_txn_handle_stmt_error(cis_db_txn_t *txn,
+                                          unsigned int mysql_error);
+void cis_db_txn_statement_closed(cis_db_txn_t *txn);
 
 static inline MYSQL *cis_db_txn_mysql(cis_db_txn_t *txn)
 {

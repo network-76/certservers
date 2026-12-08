@@ -262,13 +262,35 @@ static int cis_http_read_request(int descriptor, size_t max_body,
     return 1;
 }
 
-/* 将响应序列化为 HTTP/1.1 并强制关闭连接。 */
+/* 校验响应头字段，拒绝 CR/LF、控制字符和非法字段名。 */
+static int cis_http_response_headers_valid(const cis_http_response_t *response)
+{
+    size_t i, j;
+    if (response->header_count > CIS_HTTP_RESPONSE_HEADER_COUNT_MAX) return 0;
+    for (i = 0U; i < response->header_count; ++i) {
+        const char *name = response->headers[i].name;
+        const unsigned char *value = (const unsigned char *)response->headers[i].value;
+        if (name[0] == '\0' || strlen(name) >= CIS_HTTP_RESPONSE_HEADER_NAME_MAX ||
+            strlen((const char *)value) >= CIS_HTTP_RESPONSE_HEADER_VALUE_MAX) return 0;
+        for (j = 0U; name[j] != '\0'; ++j) {
+            unsigned char ch = (unsigned char)name[j];
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                  (ch >= '0' && ch <= '9') || ch == '-')) return 0;
+        }
+        for (j = 0U; value[j] != '\0'; ++j)
+            if (value[j] < 0x20U || value[j] == 0x7fU) return 0;
+    }
+    return 1;
+}
+
+/* 将响应序列化为 HTTP/1.1；业务响应头经过严格校验后才会发送。 */
 static void cis_http_write_response(int descriptor,
                                     const cis_http_response_t *response)
 {
-    char header[512];
+    char header[16384];
     const char *reason = "Internal Server Error";
     int length;
+    size_t used, i;
     switch (response->status_code) {
     case 200U: reason = "OK"; break;
     case 201U: reason = "Created"; break;
@@ -289,12 +311,22 @@ static void cis_http_write_response(int descriptor,
     }
     length = snprintf(header, sizeof(header),
         "HTTP/1.1 %u %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
-        "Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n",
+        "Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n",
         response->status_code, reason,
         response->content_type[0] != '\0' ? response->content_type : "application/json",
         response->body_length);
     if (length <= 0 || (size_t)length >= sizeof(header)) return;
-    if (!cis_http_send_all(descriptor, header, (size_t)length)) return;
+    used = (size_t)length;
+    for (i = 0U; i < response->header_count; ++i) {
+        length = snprintf(header + used, sizeof(header) - used, "%s: %s\r\n",
+                          response->headers[i].name, response->headers[i].value);
+        if (length <= 0 || (size_t)length >= sizeof(header) - used) return;
+        used += (size_t)length;
+    }
+    if (used + 2U >= sizeof(header)) return;
+    header[used++] = '\r';
+    header[used++] = '\n';
+    if (!cis_http_send_all(descriptor, header, used)) return;
     if (response->body_length > 0U)
         (void)cis_http_send_all(descriptor, response->body, response->body_length);
 }
@@ -316,7 +348,7 @@ static void cis_http_process_connection(cis_http_server_t *server, int descripto
                        "application/json; charset=utf-8");
         if (server->handler(&request, &response, server->user_data) != CIS_OK ||
             response.status_code < 100U || response.status_code > 599U ||
-            response.body_length > sizeof(response.body))
+            response.body_length > sizeof(response.body) ||\n            !cis_http_response_headers_valid(&response) ||\n            (response.content_type[0] != '\\0' &&\n             (strchr(response.content_type, '\\r') != NULL ||\n              strchr(response.content_type, '\\n') != NULL)))
             cis_http_set_error(&response, 500U, "INTERNAL_ERROR");
     }
     cis_http_write_response(descriptor, &response);

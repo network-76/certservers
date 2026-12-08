@@ -210,7 +210,7 @@ static cis_status_t password_record_parse(
         policy->algorithm = CIS_PASSWORD_HASH_ARGON2ID;
         valid = password_record_parse_argon_parameters(parameters, policy);
     } else if (algorithm.len == 15U &&
-               memcmp(algorithm.data, "pbkdf2-hmac-sm3", 16U) == 0) {
+               memcmp(algorithm.data, "pbkdf2-hmac-sm3", 15U) == 0) {
         policy->algorithm = CIS_PASSWORD_HASH_PBKDF2_HMAC_SM3;
         valid = password_record_parse_pbkdf_parameters(parameters, policy);
     }

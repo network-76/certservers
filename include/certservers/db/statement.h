@@ -1,3 +1,7 @@
+/*
+ * 中文接口说明：语句对象属于创建它的事务和线程；TEXT/BYTES 结果视图仅在当前行有效，
+ * 调用方需要长期保存结果时必须自行复制数据。
+ */
 #ifndef CERTSERVERS_DB_STATEMENT_H
 #define CERTSERVERS_DB_STATEMENT_H
 

@@ -196,7 +196,6 @@ static int directory_auth_connect(cis_directory_auth_service_t *service,
     struct timeval timeout;
     int version = LDAP_VERSION3;
     int require_cert = LDAP_OPT_X_TLS_DEMAND;
-    int referrals = LDAP_OPT_OFF;
     int rc;
     timeout.tv_sec = (time_t)service->connect_timeout_seconds;
     timeout.tv_usec = 0;
@@ -205,7 +204,7 @@ static int directory_auth_connect(cis_directory_auth_service_t *service,
     if (ldap_set_option(ld, LDAP_OPT_PROTOCOL_VERSION, &version) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_NETWORK_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(ld, LDAP_OPT_REFERRALS, &referrals) != LDAP_OPT_SUCCESS ||
+        ldap_set_option(ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_X_TLS_CACERTFILE,
                         service->ca_bundle_file) != LDAP_OPT_SUCCESS ||
         ldap_set_option(ld, LDAP_OPT_X_TLS_REQUIRE_CERT,

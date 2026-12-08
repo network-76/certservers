@@ -1,5 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/api/health.h"
+#ifdef CIS_WITH_TONGSUO
+#include "certservers/api/authentication.h"
+#endif
 #include "certservers/config/config.h"
 #include "certservers/config/password_hash.h"
 #include "certservers/http/server.h"
@@ -21,6 +24,28 @@ typedef struct {
     cis_http_server_t *server;
     sigset_t signals;
 } cis_signal_context_t;
+
+typedef struct {
+    cis_api_health_state_t health;
+#ifdef CIS_WITH_TONGSUO
+    cis_runtime_authentication_t *authentication;
+#endif
+} cis_api_context_t;
+
+/* 先分派认证路由，再分派健康检查；认证服务不可用时不伪装为就绪。 */
+static cis_status_t cis_api_handle(
+    const cis_http_request_t *request, cis_http_response_t *response,
+    void *user_data)
+{
+    cis_api_context_t *context = (cis_api_context_t *)user_data;
+#ifdef CIS_WITH_TONGSUO
+    cis_status_t status = cis_api_authentication_handle(
+        request, response, context->authentication);
+    if (status != CIS_ERR_NOT_FOUND) return status;
+#endif
+    return cis_api_health_handle(request, response, &context->health);
+}
+
 
 /* 输出命令行帮助，说明配置文件参数。 */
 static void cis_print_help(const char *program)
@@ -85,7 +110,7 @@ int main(int argc, char **argv)
     cis_error_t service_error = {0};
     cis_http_server_t *server = NULL;
     cis_http_server_config_t server_config;
-    cis_api_health_state_t health_state = {0};
+    cis_api_context_t api_context = {0};
     cis_password_hash_config_t password_policy = {0};
     cis_signal_context_t signal_context;
     pthread_t signal_thread;
@@ -125,7 +150,7 @@ int main(int argc, char **argv)
     }
 
     /* 数据库连接成功不代表认证和业务路由已经就绪。 */
-    health_state.dependencies_ready = 0;
+    api_context.health.dependencies_ready = 0;
     if (cis_config_get(config, "ldap", "url") != NULL) {
         status = cis_directory_auth_service_create_from_config(database, config, &directory_auth, &service_error);
         if (status != CIS_OK) {
@@ -140,6 +165,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "unable to initialize authentication services (status=%d, key=%s)\n", (int)status, service_error.message_key);
         goto cleanup;
     }
+api_context.authentication = runtime_auth;
 #endif
 
     socket_path = cis_config_get(config, "server", "socket_path");
@@ -159,7 +185,7 @@ int main(int argc, char **argv)
     server_config.worker_count = (size_t)workers;
     server_config.queue_capacity = (size_t)queue_capacity;
     server_config.max_body_size = (size_t)max_body;
-    status = cis_http_server_create(&server_config, cis_api_health_handle, &health_state, &server);
+    status = cis_http_server_create(&server_config, cis_api_handle, &api_context, &server);
     if (status != CIS_OK) { fprintf(stderr, "unable to create HTTP server (status=%d)\n", (int)status); goto cleanup; }
 
     sigemptyset(&signal_set);

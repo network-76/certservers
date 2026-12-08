@@ -65,6 +65,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME mariadb_connector_smoke COMMAND mariadb_connector_smoke)
 
+add_executable(cis-migrate
+    tools/cis_migrate.c
+)
+target_link_libraries(cis-migrate PRIVATE cis_db)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis-migrate PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_executable(db_api_smoke
     tests/unit/db_api_smoke.c
 )
@@ -129,7 +137,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     )
 endif()
 
-install(TARGETS certservers RUNTIME DESTINATION sbin)
+install(TARGETS certservers cis-migrate RUNTIME DESTINATION sbin)
 
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)
 set(TONGSUO_ROOT "" CACHE PATH "Absolute Tongsuo installation prefix")

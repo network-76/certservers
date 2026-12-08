@@ -30,6 +30,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_id.c
     tests/unit/public_header_db.c
     tests/unit/public_header_statement.c
+    tests/unit/public_header_migration.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -47,6 +48,7 @@ find_package(Threads REQUIRED)
 add_library(cis_db STATIC
     src/db/db.c
     src/db/statement.c
+    src/db/migration.c
 )
 target_include_directories(cis_db PUBLIC include)
 target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)

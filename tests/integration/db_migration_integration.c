@@ -159,7 +159,10 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
             view_of("SELECT COUNT(*) FROM information_schema.tables "
                     "WHERE table_schema=DATABASE() AND table_name IN "
                     "('cis_directory_source','cis_directory_group_ref',"
-                    "'cis_as_network','cis_network_group_authorization','cis_audit_event')"),
+                    "'cis_as_network','cis_network_group_authorization','cis_audit_event',"
+                    "'cis_auth_principal','cis_admin_account','cis_auth_role',"
+                    "'cis_auth_permission','cis_auth_role_permission',"
+                    "'cis_auth_principal_role')"),
             &stmt, error) != CIS_OK ||
         cis_db_stmt_execute(stmt, error) != CIS_OK ||
         cis_db_stmt_fetch(stmt, &fetched, error) != CIS_OK ||
@@ -170,7 +173,7 @@ static int verify_production_tables(cis_db_t *db, cis_error_t *error)
     if (value.type == CIS_DB_VALUE_U64) count = value.as.u64;
     else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
         count = (uint64_t)value.as.i64;
-    if (count != 5U) {
+    if (count != 11U) {
         fprintf(stderr, "production schema table count mismatch: %llu\n",
                 (unsigned long long)count);
         goto cleanup;

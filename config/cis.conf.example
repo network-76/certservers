@@ -32,7 +32,7 @@ source_code = eidmp-primary
 url = ldaps://ldap.example.internal:636
 use_starttls = false
 verify_server_certificate = true
-ca_bundle_file = /etc/cis/ldap-ca.pem
+tls_trust_bundle_file = /etc/cis/ldap-ca.pem
 # 服务绑定账号仅用于搜索用户和读取授权范围内的目录属性。
 bind_dn = cn=certservers-reader,ou=service-accounts,dc=example,dc=internal
 bind_password_file = /etc/cis/ldap-bind-password

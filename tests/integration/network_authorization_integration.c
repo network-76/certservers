@@ -26,31 +26,6 @@ static int fail(const char *where, const cis_error_t *error)
     return 1;
 }
 
-static cis_status_t set_source_enabled(cis_db_txn_t *txn, uint64_t source_id,
-                                           uint8_t enabled, cis_error_t *error)
-{
-    cis_db_stmt_t *stmt = NULL;
-    cis_db_value_t value;
-    cis_status_t status = cis_db_stmt_prepare(txn,
-        view_of("UPDATE cis_directory_source SET enabled=? WHERE id=?"),
-        &stmt, error);
-    if (status == CIS_OK) {
-        memset(&value, 0, sizeof(value));
-        value.type = CIS_DB_VALUE_BOOL;
-        value.as.boolean = enabled;
-        status = cis_db_stmt_bind(stmt, 0U, &value, error);
-    }
-    if (status == CIS_OK) {
-        memset(&value, 0, sizeof(value));
-        value.type = CIS_DB_VALUE_U64;
-        value.as.u64 = source_id;
-        status = cis_db_stmt_bind(stmt, 1U, &value, error);
-    }
-    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
-    if (stmt != NULL) cis_db_stmt_destroy(stmt);
-    return status;
-}
-
 static cis_status_t insert_source(cis_db_txn_t *txn, uint64_t *out_id,
                                   cis_error_t *error)
 {

@@ -208,6 +208,20 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     )
 
 
+    add_executable(auth_repository_concurrency_integration
+        tests/integration/auth_repository_concurrency_integration.c
+    )
+    target_link_libraries(auth_repository_concurrency_integration PRIVATE cis_repository Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(auth_repository_concurrency_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME auth_repository_concurrency_integration COMMAND auth_repository_concurrency_integration)
+    set_tests_properties(auth_repository_concurrency_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
     add_executable(auth_repository_integration
         tests/integration/auth_repository_integration.c
     )

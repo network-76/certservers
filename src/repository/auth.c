@@ -261,6 +261,38 @@ cis_status_t cis_auth_repository_create_principal(
     return status;
 }
 
+/* 目录身份已由外部 LDAP 凭据验证后，按来源与稳定 ID 原子取得主体。 */
+cis_status_t cis_auth_repository_get_or_create_directory_principal(
+    cis_db_txn_t *txn, const cis_auth_principal_input_t *input,
+    uint64_t *out_principal_id, cis_error_t *out_error)
+{
+    cis_db_value_t values[4];
+    cis_status_t status;
+    if (out_principal_id != NULL) *out_principal_id = 0U;
+    if (txn == NULL || input == NULL || out_principal_id == NULL ||
+        input->type != CIS_AUTH_PRINCIPAL_DIRECTORY_USER ||
+        !auth_text_valid(input->identity_namespace, 128U, 0) ||
+        !auth_text_valid(input->external_subject_id, 255U, 0) ||
+        !auth_text_valid(input->display_name, 128U, 1)) {
+        auth_repo_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                        "auth_repository.invalid_directory_principal");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    values[0] = auth_u64((uint64_t)input->type);
+    values[1] = auth_text(input->identity_namespace);
+    values[2] = auth_text(input->external_subject_id);
+    memset(&values[3], 0, sizeof(values[3]));
+    if (input->display_name.data == NULL) values[3].type = CIS_DB_VALUE_NULL;
+    else values[3] = auth_text(input->display_name);
+    status = auth_exec(txn,
+        "INSERT INTO cis_auth_principal "
+        "(principal_type,identity_namespace,external_subject_id,display_name,enabled) "
+        "VALUES (?,?,?,?,1) ON DUPLICATE KEY UPDATE "
+        "id=LAST_INSERT_ID(id),display_name=VALUES(display_name)",
+        values, 4U, out_principal_id, NULL, out_error);
+    return status;
+}
+
 cis_status_t cis_auth_repository_set_principal_enabled(
     cis_db_txn_t *txn, uint64_t principal_id, uint8_t enabled,
     cis_error_t *out_error)

@@ -19,8 +19,8 @@ password_file = /etc/cis/db-password
 
 [storage]
 certificate_dir = /var/lib/certservers/certificates
-crl_dir = /var/lib/cis/crl
-private_key_dir = /var/lib/cis/private
+crl_dir = /var/lib/certservers/crl
+private_key_dir = /var/lib/certservers/private
 
 [crypto]
 provider = tongsuo

@@ -56,6 +56,7 @@ struct cis_db_txn {
     pthread_t owner;
     txn_state_t state;
     cis_db_isolation_level_t isolation_level;
+    uint8_t read_only;
     uint32_t active_stmt_count;
     int release_pending;
     int release_reusable;

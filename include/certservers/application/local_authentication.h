@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include "certservers/auth/principal.h"
+#include "certservers/common/bytes.h"
 #include "certservers/config/password_hash.h"
 #include "certservers/db/db.h"
 

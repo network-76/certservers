@@ -34,14 +34,25 @@ static int password_hash_lengths(
     if (policy->algorithm == CIS_PASSWORD_HASH_ARGON2ID) {
         *salt_length = policy->argon2id_salt_length;
         *hash_length = policy->argon2id_hash_length;
-    } else if (policy->algorithm == CIS_PASSWORD_HASH_PBKDF2_HMAC_SM3) {
+        return policy->argon2id_memory_kib >= 8192U &&
+            policy->argon2id_memory_kib <= 1048576U &&
+            policy->argon2id_iterations >= 1U &&
+            policy->argon2id_iterations <= 10U &&
+            policy->argon2id_parallelism >= 1U &&
+            policy->argon2id_parallelism <= 16U &&
+            policy->argon2id_memory_kib >= 8U * policy->argon2id_parallelism &&
+            *salt_length >= 16U && *salt_length <= 64U &&
+            *hash_length >= 32U && *hash_length <= 64U;
+    }
+    if (policy->algorithm == CIS_PASSWORD_HASH_PBKDF2_HMAC_SM3) {
         *salt_length = policy->pbkdf2_sm3_salt_length;
         *hash_length = policy->pbkdf2_sm3_hash_length;
-    } else {
-        return 0;
+        return policy->pbkdf2_sm3_iterations >= 100000U &&
+            policy->pbkdf2_sm3_iterations <= 10000000U &&
+            *salt_length >= 16U && *salt_length <= 64U &&
+            *hash_length >= 32U && *hash_length <= 64U;
     }
-    return *salt_length >= 16U && *salt_length <= 64U &&
-           *hash_length >= 32U && *hash_length <= 64U;
+    return 0;
 }
 
 /* 使用 Tongsuo EVP_KDF 派生 Argon2id 摘要。 */

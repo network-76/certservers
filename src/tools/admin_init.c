@@ -163,6 +163,7 @@ int main(int argc, char **argv)
     uint64_t principal_id = 0U;
     cis_status_t status;
     int index;
+    memset(&error, 0, sizeof(error));
     if (geteuid() != 0 || !isatty(STDIN_FILENO)) {
         fputs("cis-admin-init must run as root from an interactive terminal\n", stderr);
         return 2;

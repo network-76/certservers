@@ -250,7 +250,7 @@ int main(void)
         goto cleanup;
     }
     if (cis_db_migration_status(db, &version, &error) != CIS_ERR_INVALID_STATE) {
-        fputs("status did not report interrupted migration\\n", stderr);
+        fputs("status did not report interrupted migration\n", stderr);
         goto cleanup;
     }
     if (set_migration_state(db, "APPLIED", &error) != 0) {

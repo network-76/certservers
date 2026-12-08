@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(certservers VERSION 0.1.0 LANGUAGES C)
 
+# 工程代码规范：单个 C 源文件/头文件/测试源文件不得超过 700 行；
+# 新增和修改代码必须提供必要的中文注释。模块应按职责拆分，避免超大文件。
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)

@@ -25,7 +25,7 @@ static cis_str_view_t view_of(const char *value)
 static void *transaction_worker(void *argument)
 {
     worker_context_t *context = (worker_context_t *)argument;
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_error_t error;
     cis_status_t status;
@@ -70,7 +70,7 @@ typedef struct {
 static void *deadlock_worker(void *argument)
 {
     deadlock_worker_context_t *context = (deadlock_worker_context_t *)argument;
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *txn = NULL;
     cis_error_t error;
     char sql[128];
@@ -120,7 +120,7 @@ static void *deadlock_worker(void *argument)
 
 static int test_deadlock(cis_db_t *db)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *setup = NULL;
     cis_error_t error;
     pthread_barrier_t barrier;
@@ -233,7 +233,7 @@ cleanup:
 
 static int kill_connection(cis_db_t *db, uint64_t connection_id)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *killer = NULL;
     cis_error_t error;
     char sql[96];
@@ -258,7 +258,7 @@ cleanup:
 
 static int test_connection_loss(cis_db_t *db)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *victim = NULL;
     cis_db_stmt_t *stmt = NULL;
     cis_error_t error;
@@ -334,7 +334,7 @@ cleanup:
 
 static int test_lock_wait_timeout(cis_db_t *db)
 {
-    cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
     cis_db_txn_t *holder = NULL;
     cis_db_txn_t *waiter = NULL;
     cis_db_stmt_t *stmt = NULL;
@@ -432,8 +432,8 @@ int main(void)
     cis_db_config_t config;
     cis_db_t *db = NULL;
     cis_db_txn_t *txn = NULL;
-    cis_db_txn_options_t options = {0U};
-    cis_db_txn_options_t read_only = {1U};
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_DEFAULT};
+    cis_db_txn_options_t read_only = {1U, CIS_DB_ISOLATION_DEFAULT};
     cis_error_t error;
     pthread_t threads[8];
     worker_context_t workers[8];

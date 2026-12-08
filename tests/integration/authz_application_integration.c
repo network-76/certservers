@@ -11,6 +11,8 @@
 #include "principal_internal.h"
 
 #include <pthread.h>
+#include <errno.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +24,7 @@ typedef struct {
     pthread_mutex_t mutex;
     pthread_cond_t condition;
     int started;
+    int principal_lock_acquired;
     cis_status_t operation_status;
     cis_status_t finish_status;
     cis_error_t error;
@@ -110,6 +113,32 @@ static cis_status_t read_operator_role_id(cis_db_txn_t *txn,
     return status;
 }
 
+/* 在撤销前直接尝试锁定主体行，用于证明授权事务确实持有该行锁。 */
+static cis_status_t lock_principal_row(cis_db_txn_t *txn,
+                                       uint64_t principal_id,
+                                       cis_error_t *error)
+{
+    const char sql[] =
+        "SELECT id FROM cis_auth_principal WHERE id=? FOR UPDATE";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status = cis_db_stmt_prepare(
+        txn, (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, error);
+    if (status == CIS_OK) status = test_bind_u64(stmt, 0U, principal_id, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched != CIS_DB_FETCH_ROW)
+        status = CIS_ERR_NOT_FOUND;
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return status;
+}
+
+/* 通知等待线程状态变化；调用方必须先持有 context->mutex。 */
+static void signal_revoke_state(revoke_context_t *context)
+{
+    (void)pthread_cond_broadcast(&context->condition);
+}
+
 /* 并发撤销线程：先通知主线程已准备就绪，再执行会等待主体锁的撤销操作。 */
 static void *revoke_role_thread(void *argument)
 {
@@ -125,6 +154,18 @@ static void *revoke_role_thread(void *argument)
     (void)pthread_mutex_unlock(&context->mutex);
     if (context->operation_status != CIS_OK) {
         context->finish_status = context->operation_status;
+        return NULL;
+    }
+    context->operation_status = lock_principal_row(
+        txn, context->principal_id, &context->error);
+    if (context->operation_status == CIS_OK) {
+        (void)pthread_mutex_lock(&context->mutex);
+        context->principal_lock_acquired = 1;
+        signal_revoke_state(context);
+        (void)pthread_mutex_unlock(&context->mutex);
+    } else {
+        context->finish_status = cis_db_txn_rollback(txn, &context->error);
+        cis_db_txn_destroy(txn);
         return NULL;
     }
 
@@ -333,6 +374,39 @@ int main(void)
         (void)pthread_cond_wait(&revoke_context.condition,
                                 &revoke_context.mutex);
     (void)pthread_mutex_unlock(&revoke_context.mutex);
+
+    /* 若授权检查未持有主体锁，撤销线程会在此超时前成功取得锁，测试应失败。 */
+    {
+        struct timespec deadline;
+        int wait_status = 0;
+        if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
+            fputs("read clock for lock wait failed\\n", stderr);
+            goto cleanup;
+        }
+        deadline.tv_nsec += 300000000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec++;
+            deadline.tv_nsec -= 1000000000L;
+        }
+        (void)pthread_mutex_lock(&revoke_context.mutex);
+        while (revoke_context.principal_lock_acquired == 0 &&
+               wait_status == 0)
+            wait_status = pthread_cond_timedwait(
+                &revoke_context.condition, &revoke_context.mutex, &deadline);
+        if (revoke_context.principal_lock_acquired != 0) {
+            (void)pthread_mutex_unlock(&revoke_context.mutex);
+            fputs("authorization check did not retain the principal row lock\\n",
+                  stderr);
+            goto cleanup;
+        }
+        if (wait_status != ETIMEDOUT) {
+            (void)pthread_mutex_unlock(&revoke_context.mutex);
+            fputs("unexpected condition wait result during lock test\\n",
+                  stderr);
+            goto cleanup;
+        }
+        (void)pthread_mutex_unlock(&revoke_context.mutex);
+    }
 
     if (cis_db_txn_commit(txn, &error) != CIS_OK) {
         test_fail("commit protected operation", &error);

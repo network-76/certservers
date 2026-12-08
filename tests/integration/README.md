@@ -5,6 +5,7 @@
 ## 当前测试
 
 - `mariadb_connector_smoke.c`：验证 MariaDB Connector/C 头文件、链接库及基础客户端初始化；不连接数据库服务端。
+- `../unit/db_api_smoke.c`：验证数据库 API 的基础参数校验，以及 TLS 配置尚未实现时 TCP endpoint 被明确拒绝；不连接数据库服务端。
  
 ## 后续集成测试范围
 

@@ -257,7 +257,8 @@ static cis_status_t calculate_checksum(MYSQL *mysql, migration_file_t *file,
                         "db.migration_checksum_init_failed");
         return CIS_ERR_DEPENDENCY_UNAVAILABLE;
     }
-    if (mysql_stmt_prepare(stmt, "SELECT SHA2(?, 256)",\n                           (unsigned long)(sizeof("SELECT SHA2(?, 256)") - 1U)) != 0) {
+    if (mysql_stmt_prepare(stmt, "SELECT SHA2(?, 256)",
+                           (unsigned long)(sizeof("SELECT SHA2(?, 256)") - 1U)) {
         mysql_error = mysql_stmt_errno(stmt);
         mysql_stmt_close(stmt);
         migration_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE, mysql_error,

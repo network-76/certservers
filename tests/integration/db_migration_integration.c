@@ -445,12 +445,12 @@ int main(void)
     }
     version = 0U;
     if (cis_db_migrate(db, view_of(production_migration_directory),
-                       &version, &error) != CIS_OK || version != 14U) {
+                       &version, &error) != CIS_OK || version != 15U) {
         fail("apply production schema", &error);
         goto cleanup;
     }
     if (cis_db_migration_status(db, &version, &error) != CIS_OK ||
-        version != 14U || verify_production_tables(db, &error) != 0 ||
+        version != 15U || verify_production_tables(db, &error) != 0 ||
         verify_authz_seed_data(db, &error) != 0) {
         fail("verify production schema", &error);
         goto cleanup;

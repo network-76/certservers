@@ -20,6 +20,7 @@ typedef struct {
     void *owned;
     unsigned long length;
     my_bool is_null;
+    int bound;
     MYSQL_TIME time_value;
 } stmt_param_t;
 
@@ -296,6 +297,7 @@ cis_status_t cis_db_stmt_bind(cis_db_stmt_t *s, size_t i,
                    0, "db.stmt_bind_value_invalid");
         return rc == 0 ? CIS_ERR_INVALID_ARGUMENT : CIS_ERR_RESOURCE_EXHAUSTED;
     }
+    s->params[i].bound = 1;
     stmt_error(e, CIS_OK, 0, "ok");
     return CIS_OK;
 }
@@ -323,7 +325,7 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
     if (s->param_count != 0U) {
         for (i = 0; i < s->param_count; ++i) {
             /* An unbound slot has no valid buffer type. */
-            if (s->param_binds[i].is_null == NULL) {
+            if (s->params[i].bound == 0) {
                 stmt_error(e, CIS_ERR_INVALID_STATE, i, "db.stmt_parameter_unbound");
                 return CIS_ERR_INVALID_STATE;
             }
@@ -393,10 +395,12 @@ cis_status_t cis_db_stmt_fetch(cis_db_stmt_t *s, cis_db_fetch_result_t *out,
 {
     int rc;
     size_t i;
-    if (!stmt_owner(s) || out == NULL || !s->executed || s->done) {
+    if (!stmt_owner(s) || out == NULL || !s->executed) {
         stmt_error(e, CIS_ERR_INVALID_STATE, 0, "db.stmt_invalid_fetch");
         return CIS_ERR_INVALID_STATE;
     }
+    if (s->done) { *out = CIS_DB_FETCH_DONE; stmt_error(e, CIS_OK, 0, "ok"); return CIS_OK; }
+    s->fetched = 0;
     if (s->column_count == 0U) {
         s->done = 1; *out = CIS_DB_FETCH_DONE; stmt_error(e,CIS_OK,0,"ok"); return CIS_OK;
     }

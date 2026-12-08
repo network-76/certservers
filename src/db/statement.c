@@ -97,7 +97,8 @@ static int valid_datetime_ms(int64_t ms, MYSQL_TIME *out)
     struct tm tmv;
     if (rem < 0) { rem += 1000; sec--; }
     t = (time_t)sec;
-    if ((int64_t)t != sec || gmtime_r(&t, &tmv) == NULL) return 0;
+    if ((int64_t)t != sec || gmtime_r(&t, &tmv) == NULL ||
+        tmv.tm_year + 1900 < 1000 || tmv.tm_year + 1900 > 9999) return 0;
     memset(out, 0, sizeof(*out));
     out->year = (unsigned int)(tmv.tm_year + 1900);
     out->month = (unsigned int)(tmv.tm_mon + 1);

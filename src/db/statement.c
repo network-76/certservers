@@ -1,3 +1,8 @@
+/*
+ * 中文模块说明：本文件实现预处理语句、参数绑定和结果集读取。
+ * 绑定输入由数据库层复制；结果列视图的有效期受 fetch/reset/destroy 约束。
+ */
+
 #define _POSIX_C_SOURCE 200809L
 
 #include "db_internal.h"

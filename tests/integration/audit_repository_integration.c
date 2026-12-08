@@ -1,0 +1,186 @@
+/*
+ * 集成测试目的：验证审计事件只能追加、由调用方事务控制提交/回滚，
+ * 并拒绝格式错误的 metadata JSON。测试使用迁移集成测试创建的审计表。
+ */
+#define _POSIX_C_SOURCE 200809L
+
+#include "certservers/db/db.h"
+#include "certservers/db/statement.h"
+#include "certservers/repository/audit.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static cis_str_view_t view_of(const char *value)
+{
+    cis_str_view_t view = {value, strlen(value)};
+    return view;
+}
+
+static int fail(const char *where, const cis_error_t *error)
+{
+    fprintf(stderr, "%s failed: status=%d key=%s detail=%u\n",
+            where, error != NULL ? (int)error->code : -1,
+            error != NULL ? error->message_key : "none",
+            error != NULL ? error->detail_code : 0U);
+    return 1;
+}
+
+static cis_status_t count_event(cis_db_txn_t *txn, uint64_t id,
+                                uint64_t *out_count, cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_value_t parameter;
+    cis_db_fetch_result_t fetched;
+    cis_db_value_t value;
+    cis_status_t status = cis_db_stmt_prepare(txn,
+        view_of("SELECT COUNT(*) FROM cis_audit_event WHERE id=?"),
+        &stmt, error);
+    memset(&parameter, 0, sizeof(parameter));
+    parameter.type = CIS_DB_VALUE_U64;
+    parameter.as.u64 = id;
+    if (status == CIS_OK) status = cis_db_stmt_bind(stmt, 0U, &parameter, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched != CIS_DB_FETCH_ROW) status = CIS_ERR_INTEGRITY;
+    if (status == CIS_OK) status = cis_db_stmt_column(stmt, 0U, &value, error);
+    if (status == CIS_OK) {
+        if (value.type == CIS_DB_VALUE_U64) *out_count = value.as.u64;
+        else if (value.type == CIS_DB_VALUE_I64 && value.as.i64 >= 0)
+            *out_count = (uint64_t)value.as.i64;
+        else status = CIS_ERR_INTEGRITY;
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return status;
+}
+
+int main(void)
+{
+    const char *socket_path = getenv("CIS_TEST_DB_SOCKET");
+    const char *database = getenv("CIS_TEST_DB_NAME");
+    const char *username = getenv("CIS_TEST_DB_USER");
+    const char *password = getenv("CIS_TEST_DB_PASSWORD");
+    cis_db_config_t config;
+    cis_db_txn_options_t options = {0U};
+    cis_db_t *db = NULL;
+    cis_db_txn_t *txn = NULL;
+    cis_error_t error;
+    cis_audit_event_t event;
+    uint64_t committed_id = 0U;
+    uint64_t rolled_back_id = 0U;
+    uint64_t count = 0U;
+    int result = 1;
+
+    if (socket_path == NULL || database == NULL ||
+        username == NULL || password == NULL) {
+        fputs("audit integration environment is incomplete\n", stderr);
+        return 2;
+    }
+    memset(&config, 0, sizeof(config));
+    config.endpoint_type = CIS_DB_ENDPOINT_UNIX_SOCKET;
+    config.endpoint = view_of(socket_path);
+    config.database = view_of(database);
+    config.username = view_of(username);
+    config.password = view_of(password);
+    config.pool_min = 1U;
+    config.pool_max = 2U;
+    config.connect_timeout_ms = 3000U;
+    config.read_timeout_ms = 3000U;
+    config.write_timeout_ms = 3000U;
+
+    if (cis_db_open(&config, &db, &error) != CIS_OK) return fail("open", &error);
+    memset(&event, 0, sizeof(event));
+    event.occurred_at_utc_ms = 1796745600000LL;
+    event.actor_type = CIS_AUDIT_ACTOR_USER;
+    event.actor_id = view_of("integration-test-user");
+    event.action_code = view_of("directory.source.update");
+    event.object_type = view_of("directory_source");
+    event.object_id = view_of("source-42");
+    event.result_code = CIS_AUDIT_RESULT_SUCCESS;
+    event.source_address = view_of("192.0.2.10");
+    event.request_id = view_of("request-audit-001");
+    event.correlation_id = view_of("correlation-audit-001");
+    event.metadata_json = view_of("{\"enabled\":true,\"changed_fields\":[\"display_name\"]}");
+
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK) {
+        fail("begin committed event", &error);
+        goto cleanup;
+    }
+    if (cis_audit_append_event(txn, &event, &committed_id, &error) != CIS_OK ||
+        committed_id == 0U) {
+        fail("append committed event", &error);
+        goto cleanup;
+    }
+    if (cis_db_txn_commit(txn, &error) != CIS_OK) {
+        fail("commit event", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK) {
+        fail("begin rollback event", &error);
+        goto cleanup;
+    }
+    event.action_code = view_of("directory.source.delete");
+    if (cis_audit_append_event(txn, &event, &rolled_back_id, &error) != CIS_OK ||
+        rolled_back_id == 0U) {
+        fail("append rollback event", &error);
+        goto cleanup;
+    }
+    if (cis_db_txn_rollback(txn, &error) != CIS_OK) {
+        fail("rollback event", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK) {
+        fail("begin verification", &error);
+        goto cleanup;
+    }
+    if (count_event(txn, committed_id, &count, &error) != CIS_OK || count != 1U) {
+        fail("committed event visibility", &error);
+        goto cleanup;
+    }
+    if (count_event(txn, rolled_back_id, &count, &error) != CIS_OK || count != 0U) {
+        fail("rolled back event absence", &error);
+        goto cleanup;
+    }
+    cis_db_stmt_destroy(NULL);
+    if (cis_db_txn_commit(txn, &error) != CIS_OK) {
+        fail("commit verification", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    event.metadata_json = view_of("{\"bad\":]");
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK) {
+        fail("begin invalid event", &error);
+        goto cleanup;
+    }
+    if (cis_audit_append_event(txn, &event, &rolled_back_id, &error) !=
+        CIS_ERR_INVALID_ARGUMENT) {
+        fputs("invalid metadata JSON was accepted\n", stderr);
+        goto cleanup;
+    }
+    (void)cis_db_txn_rollback(txn, NULL);
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+    result = 0;
+
+cleanup:
+    if (txn != NULL) {
+        (void)cis_db_txn_rollback(txn, NULL);
+        cis_db_txn_destroy(txn);
+    }
+    if (cis_db_close(db, 3000U, &error) != CIS_OK) {
+        if (result == 0) fail("close", &error);
+        result = 1;
+    }
+    cis_db_destroy(db);
+    if (result == 0) puts("Audit repository integration: OK");
+    return result;
+}

@@ -522,7 +522,7 @@ cis_status_t cis_db_txn_rollback(cis_db_txn_t *txn, cis_error_t *out_error)
         return CIS_ERR_INVALID_ARGUMENT;
     }
     if (txn->state != TXN_ACTIVE || txn->active_stmt_count != 0U) {
-        set_error(out_error, CIS_ERR_INVALID_STATE, 0U, "db.txn_not_active");
+        set_error(out_error, CIS_ERR_INVALID_STATE, txn->active_stmt_count, "db.txn_not_active_or_has_statements");
         return CIS_ERR_INVALID_STATE;
     }
     mysql = txn->db->slots[txn->slot_index].mysql;
@@ -545,7 +545,7 @@ void cis_db_txn_destroy(cis_db_txn_t *txn)
     if (txn == NULL) {
         return;
     }
-    if ((txn->state == TXN_ACTIVE && !txn_is_owner(txn)) || txn->active_stmt_count != 0U) {
+    if (!txn_is_owner(txn) || txn->active_stmt_count != 0U) {
         return;
     }
     if (txn->state == TXN_ACTIVE && txn_is_owner(txn)) {

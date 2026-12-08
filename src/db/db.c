@@ -34,6 +34,7 @@ struct cis_db {
     uint32_t pool_max;
     uint32_t leased_count;
     int closing;
+    int closed;
     char *endpoint;
     char *database;
     char *username;
@@ -129,9 +130,6 @@ static unsigned int timeout_seconds(uint32_t milliseconds)
     if (seconds == 0U) {
         seconds = 1U;
     }
-    if (seconds > UINT32_MAX) {
-        seconds = UINT32_MAX;
-    }
     return (unsigned int)seconds;
 }
 
@@ -147,11 +145,23 @@ static MYSQL *connect_one(cis_db_t *db, unsigned int *mysql_error)
     }
 
     timeout = timeout_seconds(db->connect_timeout_ms);
-    (void)mysql_options(mysql, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
+    if (mysql_options(mysql, MYSQL_OPT_CONNECT_TIMEOUT, &timeout) != 0) {
+        *mysql_error = mysql_errno(mysql);
+        mysql_close(mysql);
+        return NULL;
+    }
     timeout = timeout_seconds(db->read_timeout_ms);
-    (void)mysql_options(mysql, MYSQL_OPT_READ_TIMEOUT, &timeout);
+    if (mysql_options(mysql, MYSQL_OPT_READ_TIMEOUT, &timeout) != 0) {
+        *mysql_error = mysql_errno(mysql);
+        mysql_close(mysql);
+        return NULL;
+    }
     timeout = timeout_seconds(db->write_timeout_ms);
-    (void)mysql_options(mysql, MYSQL_OPT_WRITE_TIMEOUT, &timeout);
+    if (mysql_options(mysql, MYSQL_OPT_WRITE_TIMEOUT, &timeout) != 0) {
+        *mysql_error = mysql_errno(mysql);
+        mysql_close(mysql);
+        return NULL;
+    }
 
     if (mysql_real_connect(
             mysql,
@@ -392,6 +402,7 @@ cis_status_t cis_db_close(cis_db_t *db, uint32_t timeout_ms,
             mysql_close(mysql);
         }
     }
+    db->closed = 1;
     (void)pthread_mutex_unlock(&db->mutex);
     set_error(out_error, CIS_OK, 0U, "ok");
     return CIS_OK;
@@ -399,7 +410,7 @@ cis_status_t cis_db_close(cis_db_t *db, uint32_t timeout_ms,
 
 void cis_db_destroy(cis_db_t *db)
 {
-    if (db == NULL) {
+    if (db == NULL || db->closed == 0) {
         return;
     }
     free(db->slots);

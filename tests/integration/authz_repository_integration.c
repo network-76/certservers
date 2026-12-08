@@ -100,10 +100,10 @@ int main(void)
     cis_db_txn_t *txn = NULL;
     cis_error_t error;
     cis_authz_scope_t network_scope = {
-        CIS_AUTH_SCOPE_AS_NETWORK, {"as-network-1", 13U}
+        CIS_AUTH_SCOPE_AS_NETWORK, {"as-network-1", 12U}
     };
     cis_authz_scope_t other_network_scope = {
-        CIS_AUTH_SCOPE_AS_NETWORK, {"as-network-2", 13U}
+        CIS_AUTH_SCOPE_AS_NETWORK, {"as-network-2", 12U}
     };
     cis_authz_scope_t global_scope = {CIS_AUTH_SCOPE_GLOBAL, {NULL, 0U}};
     uint64_t principal_id = 0U;

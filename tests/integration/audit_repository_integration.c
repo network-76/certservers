@@ -27,6 +27,32 @@ static int fail(const char *where, const cis_error_t *error)
     return 1;
 }
 
+typedef struct {
+    size_t count;
+    uint64_t last_id;
+} query_capture_t;
+
+static cis_status_t capture_query_event(uint64_t event_id,
+                                        const cis_audit_event_t *event,
+                                        void *user_data,
+                                        cis_error_t *error)
+{
+    query_capture_t *capture = (query_capture_t *)user_data;
+    (void)error;
+    if (event == NULL || event->actor_id.data == NULL ||
+        event->actor_id.len != strlen("integration-test-user") ||
+        memcmp(event->actor_id.data, "integration-test-user",
+               event->actor_id.len) != 0 ||
+        event->action_code.data == NULL ||
+        event->action_code.len != strlen("audit.query.integration") ||
+        memcmp(event->action_code.data, "audit.query.integration",
+               event->action_code.len) != 0)
+        return CIS_ERR_INTEGRITY;
+    capture->count++;
+    capture->last_id = event_id;
+    return CIS_OK;
+}
+
 static cis_status_t count_event(cis_db_txn_t *txn, uint64_t id,
                                 uint64_t *out_count, cis_error_t *error)
 {

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static cis_str_view_t view_of(const char *value)
 {
@@ -23,6 +24,74 @@ static int fail(const char *where, const cis_error_t *error)
             error != NULL ? error->message_key : "none",
             error != NULL ? error->detail_code : 0U);
     return 1;
+}
+
+static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
+                                cis_error_t *error)
+{
+    cis_db_stmt_t *stmt = NULL;
+    cis_status_t status = cis_db_stmt_prepare(txn, view_of(sql), &stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    return status;
+}
+
+static int set_migration_state(cis_db_t *db, const char *state,
+                               cis_error_t *error)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *txn = NULL;
+    char sql[160];
+    int result = 1;
+
+    (void)snprintf(sql, sizeof(sql),
+        "UPDATE cis_schema_migrations SET state='%s' WHERE version=1", state);
+    if (cis_db_txn_begin(db, &options, &txn, error) != CIS_OK ||
+        execute_sql(txn, sql, error) != CIS_OK ||
+        cis_db_txn_commit(txn, error) != CIS_OK) {
+        goto cleanup;
+    }
+    result = 0;
+cleanup:
+    if (txn != NULL) {
+        if (result != 0) (void)cis_db_txn_rollback(txn, NULL);
+        cis_db_txn_destroy(txn);
+    }
+    return result;
+}
+
+static int test_checksum_mismatch(cis_db_t *db, cis_error_t *error)
+{
+    char directory_template[] = "/tmp/cis-migration-modified-XXXXXX";
+    char file_path[512];
+    char *directory = mkdtemp(directory_template);
+    FILE *file;
+    cis_status_t status;
+    int result = 1;
+
+    if (directory == NULL) return 1;
+    if (snprintf(file_path, sizeof(file_path),
+                 "%s/000001_create_migration_probe.sql", directory) < 0) {
+        (void)rmdir(directory);
+        return 1;
+    }
+    file = fopen(file_path, "wb");
+    if (file == NULL) {
+        (void)rmdir(directory);
+        return 1;
+    }
+    if (fputs("CREATE TABLE cis_migration_probe (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB;\\n-- changed checksum\\n", file) < 0 ||
+        fclose(file) != 0) {
+        (void)unlink(file_path);
+        (void)rmdir(directory);
+        return 1;
+    }
+
+    status = cis_db_migrate(db, view_of(directory), &(uint64_t){0U}, error);
+    if (status == CIS_ERR_CONFLICT) result = 0;
+    (void)unlink(file_path);
+    (void)rmdir(directory);
+    return result;
 }
 
 static int verify_probe_table(cis_db_t *db, cis_error_t *error)
@@ -110,6 +179,23 @@ int main(void)
     if (cis_db_migrate(db, view_of(migration_directory), &version, &error) != CIS_OK ||
         version != 1U) {
         fail("repeat migration", &error);
+        goto cleanup;
+    }
+    if (set_migration_state(db, "RUNNING", &error) != 0) {
+        fail("set interrupted migration state", &error);
+        goto cleanup;
+    }
+    if (cis_db_migrate(db, view_of(migration_directory), &version, &error) !=
+        CIS_ERR_INVALID_STATE) {
+        fputs("RUNNING migration was not rejected\\n", stderr);
+        goto cleanup;
+    }
+    if (set_migration_state(db, "APPLIED", &error) != 0) {
+        fail("restore applied migration state", &error);
+        goto cleanup;
+    }
+    if (test_checksum_mismatch(db, &error) != 0) {
+        fail("checksum mismatch detection", &error);
         goto cleanup;
     }
     if (verify_probe_table(db, &error) != 0) {

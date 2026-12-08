@@ -78,6 +78,11 @@ static cis_status_t map_stmt_error(unsigned int n)
     }
 }
 
+static int is_transport_error(unsigned int n)
+{
+    return n == 2006U || n == 2013U || n == 2055U;
+}
+
 static void clear_param(stmt_param_t *p)
 {
     if (p->owned != NULL) {
@@ -254,16 +259,24 @@ cis_status_t cis_db_stmt_prepare(cis_db_txn_t *txn, cis_str_view_t sql,
     }
     s->mysql_stmt = mysql_stmt_init(mysql);
     if (s->mysql_stmt == NULL) {
+        unsigned int n = mysql_errno(mysql);
+        cis_status_t status = is_transport_error(n)
+            ? cis_db_txn_handle_stmt_connection_error(txn)
+            : CIS_ERR_RESOURCE_EXHAUSTED;
         free(s);
-        stmt_error(e, CIS_ERR_RESOURCE_EXHAUSTED, mysql_errno(mysql), "db.stmt_init_failed");
-        return CIS_ERR_RESOURCE_EXHAUSTED;
+        stmt_error(e, status, n, "db.stmt_init_failed");
+        return status;
     }
     if (mysql_stmt_prepare(s->mysql_stmt, sql.data, (unsigned long)sql.len) != 0) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);
+        cis_status_t status;
         mysql_stmt_close(s->mysql_stmt);
+        status = is_transport_error(n)
+            ? cis_db_txn_handle_stmt_connection_error(txn)
+            : map_stmt_error(n);
         free(s);
-        stmt_error(e, map_stmt_error(n), n, "db.stmt_prepare_failed");
-        return map_stmt_error(n);
+        stmt_error(e, status, n, "db.stmt_prepare_failed");
+        return status;
     }
     count = mysql_stmt_param_count(s->mysql_stmt);
     if (count != 0U) {
@@ -341,9 +354,11 @@ cis_status_t cis_db_stmt_execute(cis_db_stmt_t *s, cis_error_t *e)
     }
     if (mysql_stmt_execute(s->mysql_stmt) != 0) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);
-        cis_status_t status = (n == 1205U || n == 1213U)
-            ? cis_db_txn_handle_stmt_error(s->txn, n)
-            : map_stmt_error(n);
+        cis_status_t status = is_transport_error(n)
+            ? cis_db_txn_handle_stmt_connection_error(s->txn)
+            : ((n == 1205U || n == 1213U)
+                ? cis_db_txn_handle_stmt_error(s->txn, n)
+                : map_stmt_error(n));
         stmt_error(e, status, n, "db.stmt_execute_failed");
         return status;
     }

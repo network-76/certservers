@@ -121,6 +121,7 @@ int main(void)
     uint64_t source_id = 0U;
     uint64_t group_id = 0U;
     uint64_t network_id = 0U;
+    uint64_t duplicate_id = 0U;
     size_t record_count = 0U;
     uint8_t allowed = 0U;
     cis_status_t status;
@@ -165,7 +166,7 @@ int main(void)
         goto cleanup;
     }
     status = cis_network_authorization_create_as_network(
-        txn, &input, &network_id, &error);
+        txn, &input, &duplicate_id, &error);
     if (status != CIS_ERR_CONFLICT) {
         fputs("duplicate AS network code was not mapped to conflict\n", stderr);
         goto cleanup;

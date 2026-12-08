@@ -73,6 +73,11 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis-migrate PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+add_test(NAME cis_migrate_help COMMAND cis-migrate --help)
+set_tests_properties(cis_migrate_help PROPERTIES
+    PASS_REGULAR_EXPRESSION "CIS_DB_SOCKET"
+)
+
 add_executable(db_api_smoke
     tests/unit/db_api_smoke.c
 )

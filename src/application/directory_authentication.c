@@ -156,12 +156,14 @@ static int directory_auth_user_is_active(LDAP *ld, LDAPMessage *entry)
                                     employee_type, sizeof(employee_type), 1))
         return 0;
     if (strcmp(employee_type, "NORMAL") != 0) return 0;
-    if (directory_auth_read_single(ld, entry, "shadowExpire",
-                                   shadow_expire, sizeof(shadow_expire), 0) &&
-        strcmp(shadow_expire, "1") == 0) return 0;
-    if (directory_auth_read_single(ld, entry, "pwdAccountLockedTime",
-                                   locked_time, sizeof(locked_time), 0) &&
-        locked_time[0] != '\0') return 0;
+    if (!directory_auth_read_single(ld, entry, "shadowExpire",
+                                    shadow_expire, sizeof(shadow_expire), 0))
+        return 0;
+    if (strcmp(shadow_expire, "1") == 0) return 0;
+    if (!directory_auth_read_single(ld, entry, "pwdAccountLockedTime",
+                                    locked_time, sizeof(locked_time), 0))
+        return 0;
+    if (locked_time[0] != '\0') return 0;
     return 1;
 }
 
@@ -389,11 +391,15 @@ cis_status_t cis_directory_authenticate(
     }
     if (!directory_auth_bind(ld, service->bind_dn,
             (const unsigned char *)service->bind_password,
-            service->bind_password_length) ||
-        !directory_auth_find_user(service, ld, login_name, external_id,
+            service->bind_password_length)) {
+        status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
+        directory_auth_error(out_error, status, "auth.directory.service_bind_failed");
+        goto cleanup;
+    }
+    if (!directory_auth_find_user(service, ld, login_name, external_id,
             sizeof(external_id), display_name, sizeof(display_name), &user_dn)) {
-        directory_auth_error(out_error, CIS_ERR_PERMISSION_DENIED,
-                             "auth.directory.invalid_credentials");
+        status = CIS_ERR_PERMISSION_DENIED;
+        directory_auth_error(out_error, status, "auth.directory.invalid_credentials");
         goto cleanup;
     }
     /* 先完成服务账号搜索，再使用用户 DN 执行真实用户密码 Bind。 */

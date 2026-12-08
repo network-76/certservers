@@ -260,3 +260,38 @@ cis_status_t cis_auth_credential_repository_record_success(
     }
     return status;
 }
+
+
+/* 成功认证后升级密码哈希编码；条件更新可防止覆盖并发发生的密码变更。 */
+cis_status_t cis_auth_credential_repository_update_password_hash(
+    cis_db_txn_t *txn, uint64_t principal_id,
+    cis_str_view_t old_hash, cis_str_view_t new_hash,
+    cis_error_t *out_error)
+{
+    static const char sql[] =
+        "UPDATE cis_admin_account SET password_hash=?,"
+        "password_changed_at=UTC_TIMESTAMP(6) "
+        "WHERE principal_id=? AND password_hash=?";
+    cis_db_value_t values[3];
+    uint64_t affected = 0U;
+    cis_status_t status;
+    if (txn == NULL || principal_id == 0U ||
+        old_hash.data == NULL || old_hash.len == 0U || old_hash.len > 512U ||
+        new_hash.data == NULL || new_hash.len == 0U || new_hash.len > 512U) {
+        credential_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                         "auth_credential.invalid_hash_upgrade_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    values[0].type = CIS_DB_VALUE_TEXT;
+    values[0].as.text = new_hash;
+    values[1] = credential_u64(principal_id);
+    values[2].type = CIS_DB_VALUE_TEXT;
+    values[2].as.text = old_hash;
+    status = credential_execute(txn, sql, values, 3U, &affected, out_error);
+    if (status == CIS_OK && affected == 0U) {
+        credential_error(out_error, CIS_ERR_CONFLICT,
+                         "auth_credential.hash_upgrade_conflict");
+        return CIS_ERR_CONFLICT;
+    }
+    return status;
+}

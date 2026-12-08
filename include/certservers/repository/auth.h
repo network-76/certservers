@@ -35,6 +35,14 @@ cis_status_t cis_auth_repository_bootstrap_first_admin(
     cis_str_view_t login_name, cis_str_view_t password_hash,
     uint64_t *out_principal_id, cis_error_t *out_error);
 
+/*
+ * 目录人员首次成功认证时幂等取得主体 ID；唯一键冲突时返回既有主体，不修改启用状态。
+ * 调用方仍须读取主体状态并检查 principal_type，禁止因此自动授予管理角色。
+ */
+cis_status_t cis_auth_repository_get_or_create_directory_principal(
+    cis_db_txn_t *txn, const cis_auth_principal_input_t *input,
+    uint64_t *out_principal_id, cis_error_t *out_error);
+
 /* 创建主体；内部服务主体仅允许受控服务端调用路径使用。 */
 cis_status_t cis_auth_repository_create_principal(
     cis_db_txn_t *txn, const cis_auth_principal_input_t *input,

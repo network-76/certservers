@@ -192,7 +192,7 @@ int main(void)
     }
     if (cis_db_migrate(db, view_of(migration_directory), &version, &error) !=
         CIS_ERR_INVALID_STATE) {
-        fputs("RUNNING migration was not rejected\\n", stderr);
+        fputs("RUNNING migration was not rejected\n", stderr);
         goto cleanup;
     }
     if (set_migration_state(db, "APPLIED", &error) != 0) {

@@ -63,12 +63,19 @@ int main(void)
     const char *password = getenv("CIS_TEST_DB_PASSWORD");
     cis_db_config_t config;
     cis_db_txn_options_t options = {0U};
+    cis_db_txn_options_t read_options = {1U};
     cis_db_t *db = NULL;
     cis_db_txn_t *txn = NULL;
     cis_error_t error;
     cis_audit_event_t event;
     uint64_t committed_id = 0U;
     uint64_t rolled_back_id = 0U;
+    uint64_t second_query_id = 0U;
+    uint64_t cursor_id = 0U;
+    cis_timestamp_t cursor_time = 0;
+    uint8_t has_more = 0U;
+    cis_audit_query_filter_t query;
+    query_capture_t capture;
     uint64_t count = 0U;
     int result = 1;
 
@@ -114,6 +121,52 @@ int main(void)
     }
     if (cis_db_txn_commit(txn, &error) != CIS_OK) {
         fail("commit event", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    /* 插入两条同时间、同筛选条件记录，验证复合游标稳定翻页。 */
+    event.action_code = view_of("audit.query.integration");
+    event.object_id = view_of("source-query-1");
+    if (cis_db_txn_begin(db, &options, &txn, &error) != CIS_OK ||
+        cis_audit_append_event(txn, &event, &committed_id, &error) != CIS_OK) {
+        fail("append first query fixture", &error);
+        goto cleanup;
+    }
+    event.object_id = view_of("source-query-2");
+    if (cis_audit_append_event(txn, &event, &second_query_id, &error) != CIS_OK ||
+        cis_db_txn_commit(txn, &error) != CIS_OK) {
+        fail("append second query fixture", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    memset(&query, 0, sizeof(query));
+    query.actor_id = view_of("integration-test-user");
+    query.action_code = view_of("audit.query.integration");
+    query.page_size = 1U;
+    memset(&capture, 0, sizeof(capture));
+    if (cis_db_txn_begin(db, &read_options, &txn, &error) != CIS_OK ||
+        cis_audit_query_page(txn, &query, capture_query_event, &capture,
+            &has_more, &cursor_time, &cursor_id, &error) != CIS_OK ||
+        capture.count != 1U || has_more != 1U || cursor_id == 0U ||
+        cursor_time == 0) {
+        fail("first audit query page", &error);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(txn);
+    txn = NULL;
+
+    query.before_utc_ms = cursor_time;
+    query.before_event_id = cursor_id;
+    memset(&capture, 0, sizeof(capture));
+    if (cis_db_txn_begin(db, &read_options, &txn, &error) != CIS_OK ||
+        cis_audit_query_page(txn, &query, capture_query_event, &capture,
+            &has_more, &cursor_time, &cursor_id, &error) != CIS_OK ||
+        capture.count != 1U || has_more != 0U) {
+        fail("second audit query page", &error);
         goto cleanup;
     }
     cis_db_txn_destroy(txn);

@@ -586,6 +586,10 @@ typedef cis_uuid_t cis_request_id_t;
 typedef cis_uuid_t cis_correlation_id_t;
 
 typedef struct {
+    uint8_t bytes[16];
+} cis_key_id_t;
+
+typedef struct {
     const char *data;
     size_t len;
 } cis_str_view_t;

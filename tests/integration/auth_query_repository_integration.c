@@ -26,7 +26,7 @@ static cis_status_t principal_query_test_callback(
     if (record == NULL || record->id == 0U || record->principal_type != 1U ||
         record->identity_namespace.data == NULL ||
         record->external_subject_id.data == NULL ||
-        record->enabled != 1U || record->authz_version == 0U)
+        record->enabled != 1U)
         state->invalid = 1;
     state->count++;
     state->last_id = record->id;

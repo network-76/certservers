@@ -105,7 +105,12 @@ cis_status_t cis_network_authorization_create_as_network(
         input->network_code.data == NULL || input->network_code.len == 0U ||
         input->network_code.len > 64U || input->network_name.data == NULL ||
         input->network_name.len == 0U || input->network_name.len > 128U ||
-        (input->description.data != NULL && input->description.len > 512U)) {
+        (input->description.data == NULL && input->description.len != 0U) ||
+        (input->description.data != NULL && input->description.len > 512U) ||
+        memchr(input->network_code.data, '\0', input->network_code.len) != NULL ||
+        memchr(input->network_name.data, '\0', input->network_name.len) != NULL ||
+        (input->description.data != NULL &&
+         memchr(input->description.data, '\0', input->description.len) != NULL)) {
         repo_error(out_error, CIS_ERR_INVALID_ARGUMENT,
                    "network_authorization.invalid_network");
         return CIS_ERR_INVALID_ARGUMENT;

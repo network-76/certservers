@@ -164,7 +164,7 @@ int main(int argc, char **argv)
     cis_status_t status;
     int index;
     if (geteuid() != 0 || !isatty(STDIN_FILENO)) {
-        fputs("cis-admin-init must run as root from an interactive terminal\\n", stderr);
+        fputs("cis-admin-init must run as root from an interactive terminal\n", stderr);
         return 2;
     }
     for (index = 1; index < argc; ++index) {
@@ -173,12 +173,12 @@ int main(int argc, char **argv)
         else if (strcmp(argv[index], "--login") == 0 && index + 1 < argc)
             login_name = argv[++index];
         else {
-            fputs("Usage: cis-admin-init [--config PATH] --login LOGIN_NAME\\n", stderr);
+            fputs("Usage: cis-admin-init [--config PATH] --login LOGIN_NAME\n", stderr);
             return 2;
         }
     }
     if (login_name == NULL || login_name[0] == '\0' || strlen(login_name) > 128U) {
-        fputs("a valid --login value is required\\n", stderr);
+        fputs("a valid --login value is required\n", stderr);
         return 2;
     }
     status = cis_config_create(&config);
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     if (status == CIS_OK) status = cis_password_hash_config_load(
         config, &password_policy, error_key, sizeof(error_key));
     if (status != CIS_OK) {
-        fprintf(stderr, "configuration validation failed: %s\\n",
+        fprintf(stderr, "configuration validation failed: %s\n",
                 error_key[0] != '\0' ? error_key : "configuration file");
         cis_config_destroy(config);
         return 1;
@@ -195,7 +195,7 @@ int main(int argc, char **argv)
         !admin_init_read_password("Confirm administrator password: ", confirmation,
                                   sizeof(confirmation)) ||
         strlen(password) < 12U || strcmp(password, confirmation) != 0) {
-        fputs("password input failed, is too short, or does not match\\n", stderr);
+        fputs("password input failed, is too short, or does not match\n", stderr);
         OPENSSL_cleanse(password, sizeof(password));
         OPENSSL_cleanse(confirmation, sizeof(confirmation));
         cis_config_destroy(config);
@@ -211,11 +211,11 @@ int main(int argc, char **argv)
             &principal_id, &error);
     }
     if (status == CIS_OK) {
-        printf("Initial administrator created successfully (principal_id=%llu).\\n",
+        printf("Initial administrator created successfully (principal_id=%llu).\n",
                (unsigned long long)principal_id);
         puts("You can now sign in through the CIS management interface.");
     } else {
-        fprintf(stderr, "administrator initialization failed: %s\\n",
+        fprintf(stderr, "administrator initialization failed: %s\n",
                 error.message_key[0] != '\0' ? error.message_key : "internal error");
     }
     if (db != NULL) {

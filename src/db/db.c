@@ -148,6 +148,50 @@ static cis_status_t map_connect_error(unsigned int error_code)
     return CIS_ERR_DEPENDENCY_UNAVAILABLE;
 }
 
+cis_status_t cis_db_open_dedicated_session(cis_db_t *db, MYSQL **out_mysql,
+                                           unsigned int *mysql_error)
+{
+    MYSQL *mysql;
+    unsigned int error_code = 0U;
+
+    if (out_mysql != NULL) *out_mysql = NULL;
+    if (db == NULL || out_mysql == NULL || mysql_error == NULL) {
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+
+    (void)pthread_mutex_lock(&db->mutex);
+    if (db->closing != 0 || db->closed != 0) {
+        (void)pthread_mutex_unlock(&db->mutex);
+        return CIS_ERR_INVALID_STATE;
+    }
+    db->external_count++;
+    (void)pthread_mutex_unlock(&db->mutex);
+
+    mysql = connect_one(db, &error_code);
+    if (mysql == NULL) {
+        (void)pthread_mutex_lock(&db->mutex);
+        if (db->external_count > 0U) db->external_count--;
+        (void)pthread_cond_broadcast(&db->condition);
+        (void)pthread_mutex_unlock(&db->mutex);
+        *mysql_error = error_code;
+        return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+    }
+
+    *out_mysql = mysql;
+    *mysql_error = 0U;
+    return CIS_OK;
+}
+
+void cis_db_close_dedicated_session(cis_db_t *db, MYSQL *mysql)
+{
+    if (db == NULL || mysql == NULL) return;
+    mysql_close(mysql);
+    (void)pthread_mutex_lock(&db->mutex);
+    if (db->external_count > 0U) db->external_count--;
+    (void)pthread_cond_broadcast(&db->condition);
+    (void)pthread_mutex_unlock(&db->mutex);
+}
+
 static int make_deadline(uint32_t timeout_ms, struct timespec *deadline)
 {
     if (clock_gettime(CLOCK_REALTIME, deadline) != 0) {
@@ -390,7 +434,7 @@ cis_status_t cis_db_close(cis_db_t *db, uint32_t timeout_ms,
                 break;
             }
         }
-        if (db->leased_count == 0U && connecting == 0) {
+        if (db->leased_count == 0U && db->external_count == 0U && connecting == 0) {
             break;
         }
         wait_result = pthread_cond_timedwait(&db->condition, &db->mutex, &deadline);

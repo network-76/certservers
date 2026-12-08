@@ -71,6 +71,22 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME db_api_validation COMMAND db_api_smoke)
 
+option(CERTSERVERS_WITH_MARIADB_TESTS "Enable tests requiring a live MariaDB server" OFF)
+if(CERTSERVERS_WITH_MARIADB_TESTS)
+    add_executable(db_transaction_integration
+        tests/integration/db_transaction_integration.c
+    )
+    target_link_libraries(db_transaction_integration PRIVATE cis_db Threads::Threads)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(db_transaction_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME db_transaction_integration COMMAND db_transaction_integration)
+    set_tests_properties(db_transaction_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+    )
+endif()
+
 install(TARGETS certservers RUNTIME DESTINATION sbin)
 
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)

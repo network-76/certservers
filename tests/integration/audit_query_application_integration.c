@@ -167,6 +167,7 @@ int main(void)
     struct timespec now;
     cis_status_t status;
     int result_code = 1;
+    memset(&result, 0, sizeof(result));
     if (socket_path == NULL || database == NULL || username == NULL || password == NULL) {
         fputs("audit query application integration environment incomplete\n", stderr);
         return 2;
@@ -279,7 +280,7 @@ cleanup:
     if (service != NULL) cis_audit_query_service_destroy(service);
     if (auditor != NULL) cis_auth_principal_release(auditor);
     if (operator_principal != NULL) cis_auth_principal_release(operator_principal);
-    if (db != NULL && auditor_id != 0U && operator_id != 0U) {
+    if (db != NULL && (auditor_id != 0U || operator_id != 0U)) {
         if (audit_app_test_cleanup(db, auditor_id, operator_id, &error) != CIS_OK)
             result_code = 1;
     }

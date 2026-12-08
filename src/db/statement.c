@@ -430,9 +430,11 @@ cis_status_t cis_db_stmt_fetch(cis_db_stmt_t *s, cis_db_fetch_result_t *out,
     }
     if (rc != 0 && rc != MYSQL_DATA_TRUNCATED) {
         unsigned int n = mysql_stmt_errno(s->mysql_stmt);
-        cis_status_t status = (n == 1205U || n == 1213U)
-            ? cis_db_txn_handle_stmt_error(s->txn, n)
-            : map_stmt_error(n);
+        cis_status_t status = is_transport_error(n)
+            ? cis_db_txn_handle_stmt_connection_error(s->txn)
+            : ((n == 1205U || n == 1213U)
+                ? cis_db_txn_handle_stmt_error(s->txn, n)
+                : map_stmt_error(n));
         stmt_error(e, status, n, "db.stmt_fetch_failed");
         return status;
     }

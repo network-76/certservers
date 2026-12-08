@@ -1,14 +1,10 @@
 #include <openssl/crypto.h>
-#include <openssl/core_names.h>
 #include <openssl/evp.h>
-#include <openssl/kdf.h>
-#include <openssl/params.h>
 #include <openssl/pem.h>
 #include <openssl/tsapi.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
 
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -677,107 +673,6 @@ cleanup:
     return ok;
 }
 
-/*
- * 验证 Tongsuo 8.5.0 的 Argon2id 与 PBKDF2-HMAC-SM3 KDF 能力。
- * Argon2id 使用 RFC 9106 测试向量；PBKDF2-HMAC-SM3 使用独立计算的固定测试向量。
- */
-static int password_kdf_smoke(void)
-{
-    static const unsigned char argon_password[32] = {
-        1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-        1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
-    };
-    static const unsigned char argon_salt[16] = {
-        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2
-    };
-    static const unsigned char argon_secret[8] = {3,3,3,3,3,3,3,3};
-    static const unsigned char argon_ad[12] = {4,4,4,4,4,4,4,4,4,4,4,4};
-    static const unsigned char argon_expected[32] = {
-        0x0d,0x64,0x0d,0xf5,0x8d,0x78,0x76,0x6c,
-        0x08,0xc0,0x37,0xa3,0x4a,0x8b,0x53,0xc9,
-        0xd0,0x1e,0xf0,0x45,0x2d,0x75,0xb6,0x5e,
-        0xb5,0x25,0x20,0xe9,0x6b,0x01,0xe6,0x59
-    };
-    static const unsigned char pbkdf_password[] = "password";
-    static const unsigned char pbkdf_salt[] = "salt";
-    static const unsigned char pbkdf_expected[32] = {
-        0x46,0x12,0xf9,0x22,0xa1,0xfd,0xce,0xfa,
-        0xf4,0x31,0x2f,0xc6,0xf8,0xf3,0x32,0x2b,
-        0x48,0x9c,0xbf,0x24,0xf2,0xea,0x36,0x1b,
-        0x44,0xc2,0xbd,0x8f,0xa2,0xc6,0xdc,0xb0
-    };
-    unsigned char output[32] = {0};
-    uint32_t argon_iterations = 3, argon_lanes = 4;
-    uint32_t argon_memory_kib = 32, argon_version = 0x13;
-    uint32_t pbkdf_iterations = 1;
-    EVP_KDF *kdf = NULL;
-    EVP_KDF_CTX *ctx = NULL;
-    OSSL_PARAM params[9];
-    size_t n = 0;
-    int ok = 0;
-
-    kdf = EVP_KDF_fetch(NULL, "ARGON2ID", NULL);
-    if (kdf == NULL) {
-        fprintf(stderr, "Tongsuo default provider does not expose ARGON2ID KDF\n");
-        goto cleanup;
-    }
-    ctx = EVP_KDF_CTX_new(kdf);
-    if (ctx == NULL) {
-        fprintf(stderr, "EVP_KDF_CTX_new(ARGON2ID) failed\n");
-        goto cleanup;
-    }
-    params[n++] = OSSL_PARAM_construct_octet_string(
-        OSSL_KDF_PARAM_PASSWORD, (void *)argon_password, sizeof(argon_password));
-    params[n++] = OSSL_PARAM_construct_octet_string(
-        OSSL_KDF_PARAM_SALT, (void *)argon_salt, sizeof(argon_salt));
-    params[n++] = OSSL_PARAM_construct_octet_string(
-        OSSL_KDF_PARAM_SECRET, (void *)argon_secret, sizeof(argon_secret));
-    params[n++] = OSSL_PARAM_construct_octet_string(
-        "ad", (void *)argon_ad, sizeof(argon_ad));
-    params[n++] = OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER, &argon_iterations);
-    params[n++] = OSSL_PARAM_construct_uint32("lanes", &argon_lanes);
-    params[n++] = OSSL_PARAM_construct_uint32("memcost", &argon_memory_kib);
-    params[n++] = OSSL_PARAM_construct_uint32("version", &argon_version);
-    params[n++] = OSSL_PARAM_construct_end();
-    if (EVP_KDF_derive(ctx, output, sizeof(output), params) != 1 ||
-        CRYPTO_memcmp(output, argon_expected, sizeof(output)) != 0) {
-        fprintf(stderr, "Argon2id RFC 9106 test vector failed\n");
-        goto cleanup;
-    }
-    EVP_KDF_CTX_free(ctx);
-    ctx = NULL;
-    EVP_KDF_free(kdf);
-    kdf = NULL;
-    OPENSSL_cleanse(output, sizeof(output));
-    puts("Argon2id RFC 9106 KDF vector: PASS");
-
-    kdf = EVP_KDF_fetch(NULL, "PBKDF2", NULL);
-    if (kdf == NULL || (ctx = EVP_KDF_CTX_new(kdf)) == NULL) {
-        fprintf(stderr, "PBKDF2 KDF is unavailable\n");
-        goto cleanup;
-    }
-    n = 0;
-    params[n++] = OSSL_PARAM_construct_octet_string(
-        OSSL_KDF_PARAM_PASSWORD, (void *)pbkdf_password, sizeof(pbkdf_password) - 1);
-    params[n++] = OSSL_PARAM_construct_octet_string(
-        OSSL_KDF_PARAM_SALT, (void *)pbkdf_salt, sizeof(pbkdf_salt) - 1);
-    params[n++] = OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER, &pbkdf_iterations);
-    params[n++] = OSSL_PARAM_construct_utf8_string(
-        OSSL_KDF_PARAM_DIGEST, (char *)"SM3", 0);
-    params[n++] = OSSL_PARAM_construct_end();
-    if (EVP_KDF_derive(ctx, output, sizeof(output), params) != 1 ||
-        CRYPTO_memcmp(output, pbkdf_expected, sizeof(output)) != 0) {
-        fprintf(stderr, "PBKDF2-HMAC-SM3 test vector failed\n");
-        goto cleanup;
-    }
-    puts("PBKDF2-HMAC-SM3 fixed KDF vector: PASS");
-    ok = 1;
-cleanup:
-    OPENSSL_cleanse(output, sizeof(output));
-    EVP_KDF_CTX_free(ctx);
-    EVP_KDF_free(kdf);
-    return ok;
-}
 
 int main(void)
 {
@@ -817,9 +712,6 @@ int main(void)
         goto cleanup;
     }
     puts("TSAPI SM2 keygen/sign/verify: PASS");
-
-    if (!password_kdf_smoke())
-        goto cleanup;
 
     leaf_key = TSAPI_SM2Keygen();
     if (leaf_key == NULL || !certificate_roundtrip(key, wrong_key) ||

@@ -149,6 +149,15 @@ int main(void)
         goto cleanup;
     }
     initial_version = state.authz_version;
+    memset(&state, 0, sizeof(state));
+    status = cis_auth_repository_get_principal_for_update(
+        txn, first_id, principal_query_test_callback, &state, &error);
+    if (status != CIS_OK || state.count != 1U || state.invalid ||
+        state.last_id != first_id || state.authz_version != initial_version) {
+        fprintf(stderr, "get principal for update failed: status=%d key=%s\\n",
+                (int)status, error.message_key);
+        goto cleanup;
+    }
     if (query_operator_role_id(txn, &role_id, &error) != CIS_OK ||
         cis_auth_repository_assign_role(txn, first_id, role_id, 2U,
             (cis_str_view_t){"query-test-network", 18U}, &error) != CIS_OK) {

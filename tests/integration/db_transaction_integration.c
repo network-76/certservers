@@ -56,6 +56,154 @@ static cis_status_t execute_sql(cis_db_txn_t *txn, const char *sql,
     return status;
 }
 
+typedef struct {
+    cis_db_t *db;
+    pthread_barrier_t *barrier;
+    int first_id;
+    cis_status_t second_status;
+    cis_status_t commit_status;
+    unsigned int detail_code;
+    int failed;
+} deadlock_worker_context_t;
+
+static void *deadlock_worker(void *argument)
+{
+    deadlock_worker_context_t *context = (deadlock_worker_context_t *)argument;
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *txn = NULL;
+    cis_error_t error;
+    char sql[128];
+    int barrier_status;
+
+    if (cis_db_txn_begin(context->db, &options, &txn, &error) != CIS_OK) {
+        context->failed = 1;
+        return NULL;
+    }
+
+    (void)snprintf(sql, sizeof(sql),
+        "UPDATE cis_db_deadlock_test SET value = value + 1 WHERE id = %d",
+        context->first_id);
+    if (execute_sql(txn, sql, &error) != CIS_OK) {
+        context->failed = 1;
+        cis_db_txn_destroy(txn);
+        return NULL;
+    }
+
+    barrier_status = pthread_barrier_wait(context->barrier);
+    if (barrier_status != 0 && barrier_status != PTHREAD_BARRIER_SERIAL_THREAD) {
+        context->failed = 1;
+        (void)cis_db_txn_rollback(txn, NULL);
+        cis_db_txn_destroy(txn);
+        return NULL;
+    }
+
+    (void)snprintf(sql, sizeof(sql),
+        "UPDATE cis_db_deadlock_test SET value = value + 1 WHERE id = %d",
+        context->first_id == 1 ? 2 : 1);
+    context->second_status = execute_sql(txn, sql, &error);
+    context->detail_code = error.detail_code;
+
+    if (context->second_status == CIS_OK) {
+        context->commit_status = cis_db_txn_commit(txn, &error);
+        if (context->commit_status != CIS_OK) {
+            context->failed = 1;
+        }
+    } else if (context->second_status != CIS_ERR_RETRYABLE ||
+               context->detail_code != 1213U) {
+        context->failed = 1;
+    }
+
+    cis_db_txn_destroy(txn);
+    return NULL;
+}
+
+static int test_deadlock(cis_db_t *db)
+{
+    cis_db_txn_options_t options = {0U};
+    cis_db_txn_t *setup = NULL;
+    cis_error_t error;
+    pthread_barrier_t barrier;
+    pthread_t threads[2];
+    deadlock_worker_context_t workers[2];
+    int retryable_count = 0;
+    int committed_count = 0;
+    size_t i;
+    int result = 1;
+
+    if (cis_db_txn_begin(db, &options, &setup, &error) != CIS_OK ||
+        execute_sql(setup,
+            "CREATE TABLE IF NOT EXISTS cis_db_deadlock_test ("
+            "id INT NOT NULL PRIMARY KEY, value INT NOT NULL"
+            ") ENGINE=InnoDB", &error) != CIS_OK ||
+        execute_sql(setup, "DELETE FROM cis_db_deadlock_test", &error) != CIS_OK ||
+        execute_sql(setup,
+            "INSERT INTO cis_db_deadlock_test (id, value) VALUES (1, 0), (2, 0)",
+            &error) != CIS_OK ||
+        cis_db_txn_commit(setup, &error) != CIS_OK) {
+        fprintf(stderr, "deadlock test setup failed: %s (%u)\n",
+                error.message_key, error.detail_code);
+        goto cleanup;
+    }
+    cis_db_txn_destroy(setup);
+    setup = NULL;
+
+    if (pthread_barrier_init(&barrier, NULL, 2U) != 0) {
+        fputs("deadlock barrier initialization failed\n", stderr);
+        goto cleanup;
+    }
+    memset(workers, 0, sizeof(workers));
+    for (i = 0U; i < 2U; ++i) {
+        workers[i].db = db;
+        workers[i].barrier = &barrier;
+        workers[i].first_id = (int)i + 1;
+        if (pthread_create(&threads[i], NULL, deadlock_worker, &workers[i]) != 0) {
+            fputs("deadlock worker creation failed\n", stderr);
+            /* Barrier participants are fixed; abort rather than strand a worker. */
+            (void)pthread_cancel(threads[0]);
+            (void)pthread_join(threads[0], NULL);
+            (void)pthread_barrier_destroy(&barrier);
+            goto cleanup;
+        }
+    }
+    for (i = 0U; i < 2U; ++i) {
+        (void)pthread_join(threads[i], NULL);
+        if (workers[i].failed != 0) {
+            fputs("deadlock worker failed\n", stderr);
+            goto barrier_cleanup;
+        }
+        if (workers[i].second_status == CIS_ERR_RETRYABLE) {
+            retryable_count++;
+        } else if (workers[i].second_status == CIS_OK &&
+                   workers[i].commit_status == CIS_OK) {
+            committed_count++;
+        }
+    }
+    if (retryable_count != 1 || committed_count != 1) {
+        fprintf(stderr, "deadlock result mismatch: retryable=%d committed=%d\n",
+                retryable_count, committed_count);
+        goto barrier_cleanup;
+    }
+    result = 0;
+
+barrier_cleanup:
+    (void)pthread_barrier_destroy(&barrier);
+cleanup:
+    if (setup != NULL) {
+        (void)cis_db_txn_rollback(setup, NULL);
+        cis_db_txn_destroy(setup);
+    }
+    if (cis_db_txn_begin(db, &options, &setup, &error) == CIS_OK) {
+        if (execute_sql(setup, "DROP TABLE IF EXISTS cis_db_deadlock_test",
+                        &error) == CIS_OK) {
+            (void)cis_db_txn_commit(setup, NULL);
+        } else {
+            (void)cis_db_txn_rollback(setup, NULL);
+        }
+        cis_db_txn_destroy(setup);
+    }
+    return result;
+}
+
 static int test_lock_wait_timeout(cis_db_t *db)
 {
     cis_db_txn_options_t options = {0U};
@@ -218,6 +366,11 @@ int main(void)
 
     if (test_lock_wait_timeout(db) != 0) {
         fputs("lock wait timeout integration failed\n", stderr);
+        return 1;
+    }
+
+    if (test_deadlock(db) != 0) {
+        fputs("deadlock integration failed\n", stderr);
         return 1;
     }
 

@@ -68,6 +68,7 @@ cis_status_t cis_issuance_service_issue_sm2(
     cis_issuance_csr_policy_fn validate_csr,
     cis_issuance_after_insert_fn after_insert,
     cis_issuance_audit_fn record_audit, void *callback_context,
+    void *certificate_storage_context,
     const cis_issuance_request_t *request,
     cis_mut_bytes_t *out_certificate_der, cis_error_t *error);
 

@@ -72,6 +72,10 @@ typedef struct {
 cis_status_t cis_key_repository_find_summary(
     cis_db_txn_t *txn, cis_str_view_t key_id,
     cis_key_list_record_t *out_record, cis_error_t *error);
+/* 在写事务中锁定密钥对象摘要，串行化备份创建与密钥销毁冻结。 */
+cis_status_t cis_key_repository_find_summary_for_update(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_list_record_t *out_record, cis_error_t *error);
 /* 分页列出密钥管理摘要；不读取或返回私钥密文、保护密钥 ID 和硬件句柄。 */
 cis_status_t cis_key_repository_list(
     cis_db_txn_t *txn, cis_str_view_t key_usage, cis_str_view_t lifecycle_state,

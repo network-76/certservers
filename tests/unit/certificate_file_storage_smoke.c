@@ -24,10 +24,8 @@ int main(void)
         (cis_bytes_view_t){different, sizeof(different)}, &error) != CIS_ERR_CONFLICT) return 4;
     if (cis_certificate_file_load(directory, id, &output, &error) != CIS_OK) return 5;
     if (output.len != sizeof(der) || memcmp(output.data, der, sizeof(der)) != 0) return 6;
-    {
-        char file_path[256];
-        (void)snprintf(file_path, sizeof(file_path), "%s/%s.der", directory, id);
-        if (unlink(file_path) != 0 || rmdir(directory) != 0) return 8;
-    }
+    if (cis_certificate_file_remove(directory, id, &error) != CIS_OK) return 7;
+    if (cis_certificate_file_remove(directory, id, &error) != CIS_OK) return 8;
+    if (rmdir(directory) != 0) return 9;
     return 0;
 }

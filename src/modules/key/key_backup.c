@@ -92,13 +92,11 @@ static cis_status_t key_backup_digest_material(
     return CIS_OK;
 }
 
-/* 创建软件密钥备份：每份副本独立 DEK，SM4-GCM 加密，SM2 公钥封装 DEK。 */
-cis_status_t cis_key_backup_create(
-    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
-    cis_db_txn_t *txn, cis_key_backup_insert_fn insert_record,
-    cis_str_view_t backup_id, cis_str_view_t key_id,
-    cis_str_view_t storage_locator, cis_bytes_view_t backup_public_der,
-    cis_bytes_view_t private_der, cis_error_t *error)
+/* 准备软件密钥备份；只执行密码学操作，不在数据库事务内访问外部存储。 */
+cis_status_t cis_key_backup_prepare(
+    cis_crypto_engine_t *engine, cis_str_view_t key_id,
+    cis_bytes_view_t backup_public_der, cis_bytes_view_t private_der,
+    cis_key_backup_prepared_t *out_prepared, cis_error_t *error)
 {
     uint8_t dek_data[16] = {0};
     uint8_t nonce_data[CIS_CRYPTO_GCM_NONCE_SIZE] = {0};
@@ -116,22 +114,22 @@ cis_status_t cis_key_backup_create(
     cis_mut_bytes_t tag = {tag_data, sizeof(tag_data), 0U};
     cis_mut_bytes_t wrapped = {wrapped_data, sizeof(wrapped_data), 0U};
     cis_mut_bytes_t digest = {digest_data, sizeof(digest_data), 0U};
-    cis_key_backup_record_t record;
     cis_status_t status;
-    int object_written = 0;
-
-    if (engine == NULL || storage == NULL || storage->write == NULL ||
-        storage->remove == NULL || txn == NULL || insert_record == NULL ||
-        !key_backup_text_valid(backup_id, 36U) ||
-        !key_backup_text_valid(key_id, 36U) ||
-        !key_backup_text_valid(storage_locator, 512U) ||
+    if (out_prepared != NULL) memset(out_prepared, 0, sizeof(*out_prepared));
+    if (engine == NULL || out_prepared == NULL ||
+        !key_backup_text_valid(key_id, 36U) || key_id.len != 36U ||
         backup_public_der.data == NULL || backup_public_der.len == 0U ||
         private_der.data == NULL || private_der.len == 0U ||
         private_der.len > CIS_KEY_BACKUP_CIPHERTEXT_MAX) {
-        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT, "key.backup.create.invalid");
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.prepare.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    status = key_backup_build_aad(backup_id, key_id, aad_data, sizeof(aad_data), &aad_length);
+    status = cis_key_id_generate(engine, &out_prepared->backup_id, error);
+    if (status == CIS_OK)
+        status = key_backup_build_aad(
+            (cis_str_view_t){out_prepared->backup_id.value, 36U},
+            key_id, aad_data, sizeof(aad_data), &aad_length);
     if (status == CIS_OK) status = cis_crypto_engine_random_bytes(engine, &dek, error);
     if (status == CIS_OK && dek.len != sizeof(dek_data)) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) status = cis_crypto_engine_random_bytes(engine, &nonce, error);
@@ -150,7 +148,8 @@ cis_status_t cis_key_backup_create(
     if (status == CIS_OK &&
         (wrapped.len == 0U || wrapped.len > sizeof(wrapped_data))) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) status = key_backup_digest_material(
-        backup_id, key_id, (cis_bytes_view_t){nonce.data, nonce.len},
+        (cis_str_view_t){out_prepared->backup_id.value, 36U}, key_id,
+        (cis_bytes_view_t){nonce.data, nonce.len},
         (cis_bytes_view_t){tag.data, tag.len},
         (cis_bytes_view_t){wrapped.data, wrapped.len},
         (cis_bytes_view_t){ciphertext.data, ciphertext.len},
@@ -158,30 +157,28 @@ cis_status_t cis_key_backup_create(
     if (status == CIS_OK) status = cis_crypto_engine_sm3_digest(
         engine, (cis_bytes_view_t){digest_material, digest_length}, &digest, error);
     if (status == CIS_OK && digest.len != sizeof(digest_data)) status = CIS_ERR_INTEGRITY;
-    if (status != CIS_OK) goto cleanup;
-
-    status = storage->write(storage->context, storage_locator,
-                            (cis_bytes_view_t){ciphertext.data, ciphertext.len}, error);
-    if (status != CIS_OK) goto cleanup;
-    object_written = 1;
-    memset(&record, 0, sizeof(record));
-    record.backup_id = backup_id;
-    record.key_id = key_id;
-    record.storage_locator = storage_locator;
-    record.wrapped_data_key = (cis_str_view_t){(const char *)wrapped.data, wrapped.len};
-    record.content_nonce = (cis_str_view_t){(const char *)nonce.data, nonce.len};
-    record.content_tag = (cis_str_view_t){(const char *)tag.data, tag.len};
-    record.integrity_digest = (cis_str_view_t){(const char *)digest.data, digest.len};
-    record.lifecycle_state = (cis_str_view_t){"ACTIVE", 6U};
-    status = insert_record(txn, &record, error);
-    if (status != CIS_OK && object_written != 0) {
-        cis_status_t cleanup_status = storage->remove(storage->context, storage_locator, NULL);
-        if (cleanup_status != CIS_OK) {
-            status = CIS_ERR_OUTCOME_UNKNOWN;
-            key_backup_error(error, status, "key.backup.orphan_object_cleanup_failed");
-        }
+    if (status == CIS_OK) {
+        memcpy(out_prepared->ciphertext, ciphertext.data, ciphertext.len);
+        out_prepared->ciphertext_length = ciphertext.len;
+        memcpy(out_prepared->wrapped_data_key, wrapped.data, wrapped.len);
+        memcpy(out_prepared->content_nonce, nonce.data, nonce.len);
+        memcpy(out_prepared->content_tag, tag.data, tag.len);
+        memcpy(out_prepared->integrity_digest, digest.data, digest.len);
+        out_prepared->record.backup_id =
+            (cis_str_view_t){out_prepared->backup_id.value, 36U};
+        out_prepared->record.key_id = key_id;
+        out_prepared->record.storage_locator =
+            (cis_str_view_t){out_prepared->backup_id.value, 36U};
+        out_prepared->record.wrapped_data_key = (cis_str_view_t){
+            (const char *)out_prepared->wrapped_data_key, wrapped.len};
+        out_prepared->record.content_nonce = (cis_str_view_t){
+            (const char *)out_prepared->content_nonce, sizeof(out_prepared->content_nonce)};
+        out_prepared->record.content_tag = (cis_str_view_t){
+            (const char *)out_prepared->content_tag, sizeof(out_prepared->content_tag)};
+        out_prepared->record.integrity_digest = (cis_str_view_t){
+            (const char *)out_prepared->integrity_digest, sizeof(out_prepared->integrity_digest)};
+        out_prepared->record.lifecycle_state = (cis_str_view_t){"CREATING", 8U};
     }
-cleanup:
     key_backup_wipe(dek_data, sizeof(dek_data));
     key_backup_wipe(nonce_data, sizeof(nonce_data));
     key_backup_wipe(ciphertext_data, sizeof(ciphertext_data));
@@ -190,9 +187,125 @@ cleanup:
     key_backup_wipe(digest_data, sizeof(digest_data));
     key_backup_wipe(aad_data, sizeof(aad_data));
     key_backup_wipe(digest_material, sizeof(digest_material));
-    if (status != CIS_OK && error != NULL && error->code == CIS_OK)
-        key_backup_error(error, status, "key.backup.create.failed");
+    if (status != CIS_OK) {
+        key_backup_wipe(out_prepared, sizeof(*out_prepared));
+        if (error != NULL && error->code == CIS_OK)
+            key_backup_error(error, status, "key.backup.prepare.failed");
+    }
     return status;
+}
+
+/* 在调用方事务中登记 CREATING 元数据；不执行文件写入或事务提交。 */
+cis_status_t cis_key_backup_insert_prepared(
+    cis_db_txn_t *txn, cis_key_backup_insert_fn insert_record,
+    const cis_key_backup_prepared_t *prepared, cis_error_t *error)
+{
+    if (txn == NULL || insert_record == NULL || prepared == NULL ||
+        prepared->ciphertext_length == 0U ||
+        prepared->record.lifecycle_state.data == NULL ||
+        prepared->record.lifecycle_state.len != 8U ||
+        memcmp(prepared->record.lifecycle_state.data, "CREATING", 8U) != 0) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.insert_prepared.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return insert_record(txn, &prepared->record, error);
+}
+
+/* 在数据库事务提交后写入密文对象；失败时元数据保持 CREATING 供恢复流程处理。 */
+cis_status_t cis_key_backup_store_prepared(
+    cis_key_backup_storage_t *storage,
+    const cis_key_backup_prepared_t *prepared, cis_error_t *error)
+{
+    if (storage == NULL || storage->write == NULL || prepared == NULL ||
+        prepared->ciphertext_length == 0U ||
+        prepared->ciphertext_length > sizeof(prepared->ciphertext)) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.store_prepared.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return storage->write(storage->context, prepared->record.storage_locator,
+        (cis_bytes_view_t){prepared->ciphertext, prepared->ciphertext_length}, error);
+}
+
+/* 校验 CREATING 副本的存储密文与摘要；调用方随后再开启事务执行 ACTIVE 状态更新。 */
+cis_status_t cis_key_backup_verify_storage(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    const cis_key_backup_record_t *record, cis_error_t *error)
+{
+    uint8_t ciphertext_data[CIS_KEY_BACKUP_CIPHERTEXT_MAX] = {0};
+    uint8_t digest_data[32] = {0};
+    uint8_t digest_material[CIS_KEY_BACKUP_DIGEST_INPUT_MAX] = {0};
+    cis_mut_bytes_t ciphertext = {ciphertext_data, sizeof(ciphertext_data), 0U};
+    cis_mut_bytes_t digest = {digest_data, sizeof(digest_data), 0U};
+    size_t digest_length = 0U;
+    size_t i;
+    uint8_t difference = 0U;
+    cis_status_t status;
+    if (engine == NULL || storage == NULL || storage->read == NULL ||
+        record == NULL || !key_backup_text_valid(record->backup_id, 36U) ||
+        !key_backup_text_valid(record->key_id, 36U) ||
+        !key_backup_text_valid(record->storage_locator, 512U) ||
+        record->content_nonce.data == NULL ||
+        record->content_nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
+        record->content_tag.data == NULL ||
+        record->content_tag.len != CIS_CRYPTO_GCM_TAG_SIZE ||
+        record->wrapped_data_key.data == NULL ||
+        record->wrapped_data_key.len == 0U ||
+        record->wrapped_data_key.len > CIS_KEY_BACKUP_WRAPPED_KEY_MAX ||
+        record->integrity_digest.data == NULL ||
+        record->integrity_digest.len != sizeof(digest_data)) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.verify_storage.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = storage->read(storage->context, record->storage_locator, &ciphertext, error);
+    if (status == CIS_OK &&
+        (ciphertext.len == 0U || ciphertext.len > sizeof(ciphertext_data)))
+        status = CIS_ERR_INTEGRITY;
+    if (status == CIS_OK) status = key_backup_digest_material(
+        record->backup_id, record->key_id,
+        (cis_bytes_view_t){(const uint8_t *)record->content_nonce.data, record->content_nonce.len},
+        (cis_bytes_view_t){(const uint8_t *)record->content_tag.data, record->content_tag.len},
+        (cis_bytes_view_t){(const uint8_t *)record->wrapped_data_key.data, record->wrapped_data_key.len},
+        (cis_bytes_view_t){ciphertext.data, ciphertext.len},
+        digest_material, sizeof(digest_material), &digest_length);
+    if (status == CIS_OK) status = cis_crypto_engine_sm3_digest(
+        engine, (cis_bytes_view_t){digest_material, digest_length}, &digest, error);
+    if (status == CIS_OK && digest.len != sizeof(digest_data)) status = CIS_ERR_INTEGRITY;
+    if (status == CIS_OK) {
+        for (i = 0U; i < sizeof(digest_data); ++i)
+            difference |= (uint8_t)(digest_data[i] ^
+                (uint8_t)record->integrity_digest.data[i]);
+        if (difference != 0U) status = CIS_ERR_INTEGRITY;
+    }
+    key_backup_wipe(ciphertext_data, sizeof(ciphertext_data));
+    key_backup_wipe(digest_data, sizeof(digest_data));
+    key_backup_wipe(digest_material, sizeof(digest_material));
+    if (status != CIS_OK && error != NULL && error->code == CIS_OK)
+        key_backup_error(error, status, "key.backup.verify_storage.failed");
+    return status;
+}
+
+/* 在密文写入并验证成功后，于独立新事务中将副本激活。 */
+cis_status_t cis_key_backup_activate(
+    cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error)
+{
+    if (txn == NULL || update_state == NULL ||
+        !key_backup_text_valid(backup_id, 36U)) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.activate.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return update_state(txn, backup_id, (cis_str_view_t){"CREATING", 8U},
+                        (cis_str_view_t){"ACTIVE", 6U}, error);
+}
+
+/* 清除备份准备阶段的密文、封装密钥和完整性元数据暂存区。 */
+void cis_key_backup_prepared_clear(cis_key_backup_prepared_t *prepared)
+{
+    if (prepared != NULL) key_backup_wipe(prepared, sizeof(*prepared));
 }
 
 /* 验证元数据摘要和认证标签后恢复私钥 DER；输出只在当前调用中有效。 */
@@ -344,36 +457,6 @@ cis_status_t cis_key_backup_finish_destroy(
     return CIS_OK;
 }
 
-
-/* 自动生成备份副本 UUID，并使用相同标识作为本地存储定位符。 */
-cis_status_t cis_key_backup_create_auto(
-    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
-    cis_db_txn_t *txn, cis_key_backup_insert_fn insert_record,
-    cis_str_view_t key_id, cis_bytes_view_t backup_public_der,
-    cis_bytes_view_t private_der, cis_key_id_text_t *out_backup_id,
-    cis_error_t *error)
-{
-    cis_key_id_text_t generated;
-    cis_status_t status;
-    if (out_backup_id != NULL) memset(out_backup_id, 0, sizeof(*out_backup_id));
-    if (engine == NULL || out_backup_id == NULL) {
-        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
-                         "key.backup.create_auto.invalid_arguments");
-        return CIS_ERR_INVALID_ARGUMENT;
-    }
-    memset(&generated, 0, sizeof(generated));
-    status = cis_key_id_generate(engine, &generated, error);
-    if (status == CIS_OK) {
-        status = cis_key_backup_create(
-            engine, storage, txn, insert_record,
-            (cis_str_view_t){generated.value, 36U}, key_id,
-            (cis_str_view_t){generated.value, 36U},
-            backup_public_der, private_der, error);
-    }
-    if (status == CIS_OK) *out_backup_id = generated;
-    else memset(&generated, 0, sizeof(generated));
-    return status;
-}
 
 /* 按 ID 读取已登记元数据并恢复备份私钥；元数据暂存区在返回前清理。 */
 cis_status_t cis_key_backup_restore_by_id(

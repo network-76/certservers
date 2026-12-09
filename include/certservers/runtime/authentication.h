@@ -9,6 +9,7 @@
 #include "certservers/db/db.h"
 #include "certservers/application/authentication.h"
 #include "certservers/application/audit_query.h"
+#include "certservers/application/admin_access.h"
 #include "certservers/config/password_hash.h"
 #include "certservers/config/config.h"
 #ifdef __cplusplus
@@ -36,6 +37,9 @@ cis_db_t *cis_runtime_authentication_database(
 cis_auth_session_service_t *cis_runtime_authentication_session_service(
     cis_runtime_authentication_t *runtime);
 /* 获取审计查询服务；返回的指针由运行时集合拥有。 */
+cis_admin_access_service_t *cis_runtime_authentication_admin_access_service(
+    cis_runtime_authentication_t *runtime);
+/* 获取管理员权限管理服务；返回的指针由运行时集合拥有。 */
 cis_audit_query_service_t *cis_runtime_authentication_audit_service(
     cis_runtime_authentication_t *runtime);
 #ifdef __cplusplus

@@ -123,8 +123,17 @@ target_link_libraries(cis_key_backup PUBLIC cis_crypto_engine)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_backup PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+add_library(cis_key_backup_application STATIC
+    src/modules/key/key_backup_service.c
+)
+target_include_directories(cis_key_backup_application PUBLIC include)
+target_link_libraries(cis_key_backup_application PUBLIC cis_key_backup)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_backup_application PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 add_executable(key_backup_smoke tests/unit/key_backup_smoke.c)
-target_link_libraries(key_backup_smoke PRIVATE cis_key_backup)
+target_link_libraries(key_backup_smoke PRIVATE cis_key_backup_application)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(key_backup_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -224,6 +233,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_key_identifier.c
     tests/unit/public_header_systemd_credential.c
     tests/unit/public_header_key_backup.c
+    tests/unit/public_header_key_backup_service.c
     tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
@@ -318,6 +328,8 @@ add_library(cis_platform_database STATIC
     src/platform/database/migration.c
 )
 target_include_directories(cis_platform_database PUBLIC include)
+target_link_libraries(cis_key_service PUBLIC cis_platform_database)
+target_link_libraries(cis_key_backup_application PUBLIC cis_platform_database)
 
 # MariaDB 持久化适配器按业务数据所有权拆分；Repository 接口由各模块 ports 定义。
 function(cis_add_mariadb_adapter target)
@@ -569,6 +581,20 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     endif()
     add_test(NAME auth_query_repository_integration COMMAND auth_query_repository_integration)
     set_tests_properties(auth_query_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
+    add_executable(key_repository_integration
+        tests/integration/key_repository_integration.c
+    )
+    target_link_libraries(key_repository_integration PRIVATE cis_key_repository_mariadb cis_key_backup_repository_mariadb)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(key_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME key_repository_integration COMMAND key_repository_integration)
+    set_tests_properties(key_repository_integration PROPERTIES
         ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
         TIMEOUT 30
         DEPENDS db_migration_integration
@@ -904,9 +930,26 @@ if(CERTSERVERS_WITH_TONGSUO)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_admin_access PRIVATE -Wall -Wextra -Wpedantic)
     endif()
-    target_link_libraries(cis_http_inbound PUBLIC
-        cis_api_authentication cis_api_audit cis_api_session cis_api_admin_access
+    add_library(cis_api_key_management STATIC src/api/key_management.c)
+    target_include_directories(cis_api_key_management PUBLIC include)
+    target_link_libraries(cis_api_key_management PUBLIC
+        cis_api_authorization cis_key_repository_mariadb
+        cis_key_backup_repository_mariadb
     )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_key_management PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis_http_inbound PUBLIC
+        cis_api_authentication cis_api_audit cis_api_session
+        cis_api_admin_access cis_api_key_management
+    )
+    add_executable(key_management_api_smoke tests/unit/key_management_api_smoke.c)
+    target_link_libraries(key_management_api_smoke PRIVATE cis_api_key_management)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(key_management_api_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME key_management_api_smoke COMMAND key_management_api_smoke)
+
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
     target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
     target_link_libraries(http_router_smoke PRIVATE cis_password_hash_tongsuo)

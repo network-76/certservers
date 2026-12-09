@@ -1,5 +1,6 @@
 /* 中文测试说明：验证软件备份创建、完整性验证、恢复和单副本销毁流程。 */
 #include "certservers/modules/key/ports/key_backup.h"
+#include "certservers/modules/key/application/key_backup_service.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -205,6 +206,20 @@ int main(void)
     if (cis_key_backup_finish_destroy((cis_db_txn_t *)1, repository_update,
         stored_record.backup_id, &error) != CIS_OK) return 11;
     if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 12;
+    if (cis_key_backup_service_create_software(NULL, NULL, NULL,
+        (cis_bytes_view_t){NULL, 0U}, (cis_str_view_t){NULL, 0U},
+        (cis_bytes_view_t){NULL, 0U}, NULL, NULL, NULL,
+        &generated_backup_id, &error) != CIS_ERR_INVALID_ARGUMENT) return 13;
+    if (cis_key_backup_service_restore_software(NULL, NULL, NULL, NULL,
+        (cis_str_view_t){NULL, 0U}, (cis_bytes_view_t){NULL, 0U},
+        NULL, &error) != CIS_ERR_INVALID_ARGUMENT) return 14;
+    if (cis_key_backup_service_destroy_copy(NULL, NULL, NULL, NULL,
+        (cis_str_view_t){NULL, 0U}, &error) != CIS_ERR_INVALID_ARGUMENT) return 15;
+    if (cis_key_backup_service_destroy_all_for_key(NULL, NULL, NULL, NULL,
+        NULL, NULL, (cis_str_view_t){NULL, 0U}, &error) != CIS_ERR_INVALID_ARGUMENT) return 16;
+    if (cis_key_backup_service_destroy_key_software(NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+        (cis_str_view_t){NULL, 0U}, &error) != CIS_ERR_INVALID_ARGUMENT) return 17;
     (void)printf("key backup lifecycle ready\n");
     return 0;
 }

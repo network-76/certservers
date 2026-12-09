@@ -270,6 +270,69 @@ static cis_status_t key_backup_repository_bind_u64(
     return cis_db_stmt_bind(stmt, index, &value, error);
 }
 
+/* 分页读取备份副本非敏感摘要；查询不选择文件定位符和封装恢复材料。 */
+cis_status_t cis_key_backup_repository_list_summary_by_key(
+    cis_db_txn_t *txn, cis_str_view_t key_id, uint64_t offset,
+    cis_key_backup_list_record_t *records, size_t capacity,
+    size_t *out_count, cis_error_t *error)
+{
+    static const char sql[] =
+        "SELECT backup_id,key_id,lifecycle_state "
+        "FROM cis_key_backup_copy WHERE key_id=? "
+        "ORDER BY created_at DESC,backup_id ASC LIMIT ? OFFSET ?";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    size_t count = 0U, i;
+    if (out_count != NULL) *out_count = 0U;
+    if (records != NULL && capacity <= 100U)
+        for (i = 0U; i < capacity; ++i) memset(&records[i], 0, sizeof(records[i]));
+    if (txn == NULL || records == NULL || capacity == 0U ||
+        capacity > 100U || out_count == NULL ||
+        !key_backup_repository_text(key_id, 36U) || key_id.len != 36U) {
+        key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
+                                    "key.backup.repository.summary_list_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U},
+                                 &stmt, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_text(stmt, 0U, key_id, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_u64(stmt, 1U, (uint64_t)capacity, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_u64(stmt, 2U, offset, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    while (status == CIS_OK && count < capacity) {
+        status = cis_db_stmt_fetch(stmt, &fetched, error);
+        if (status != CIS_OK || fetched == CIS_DB_FETCH_DONE) break;
+        status = key_backup_repository_read_text(stmt, 0U,
+            records[count].backup_id_buffer, sizeof(records[count].backup_id_buffer),
+            &records[count].backup_id, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_text(stmt, 1U,
+                records[count].key_id_buffer, sizeof(records[count].key_id_buffer),
+                &records[count].key_id, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_text(stmt, 2U,
+                records[count].lifecycle_state_buffer,
+                sizeof(records[count].lifecycle_state_buffer),
+                &records[count].lifecycle_state, error);
+        if (status == CIS_OK) ++count;
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status == CIS_OK) {
+        *out_count = count;
+        key_backup_repository_error(error, CIS_OK, "ok");
+    } else {
+        for (i = 0U; i < capacity; ++i) memset(&records[i], 0, sizeof(records[i]));
+        if (error != NULL && error->code == CIS_OK)
+            key_backup_repository_error(error, status,
+                                         "key.backup.repository.summary_list_failed");
+    }
+    return status;
+}
+
 /* 分页列出同一密钥的备份副本，最多读取调用方缓冲区容量条记录。 */
 cis_status_t cis_key_backup_repository_list_by_key(
     cis_db_txn_t *txn, cis_str_view_t key_id, uint64_t offset,

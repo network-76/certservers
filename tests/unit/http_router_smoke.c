@@ -11,7 +11,7 @@ int main(void)
     cis_http_request_t request;
     cis_http_response_t response;
     cis_status_t status;
-    status = cis_http_router_create(NULL, &health, &router);
+    status = cis_http_router_create(NULL, NULL, &health, &router);
     if (status != CIS_OK || router == NULL) return 1;
     memset(&request, 0, sizeof(request));
     memset(&response, 0, sizeof(response));

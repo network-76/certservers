@@ -68,6 +68,7 @@ int main(void)
     cis_online_protector_t protector;
     cis_key_service_t service;
     cis_key_prepared_t prepared;
+    cis_key_id_text_t out_key_id;
     cis_error_t error;
     memset(&crypto, 0, sizeof(crypto));
     crypto.generate_sm2 = fake_generate;
@@ -88,6 +89,11 @@ int main(void)
         (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) return 2;
     cis_key_service_prepared_clear(&prepared);
     if (inserted != 1 || locked != 1) return 3;
+    if (cis_key_service_create_software_sm2(NULL, &service,
+        CIS_CRYPTO_KEY_USAGE_SIGN,
+        (cis_str_view_t){"CERTIFICATE_REQUEST", 19U},
+        (cis_str_view_t){"request-1", 9U},
+        fake_insert, &out_key_id, &error) != CIS_ERR_INVALID_ARGUMENT) return 4;
     (void)printf("key service workflow ready\n");
     return 0;
 }

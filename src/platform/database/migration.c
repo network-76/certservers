@@ -299,6 +299,7 @@ static cis_status_t calculate_checksum(MYSQL *mysql, migration_file_t *file,
 
 /* 执行迁移 SQL 文件中的全部语句，并消费每条语句的结果集。 */
 static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
+                                my_ulonglong *affected_rows,
                                 cis_error_t *error, const char *key)
 {
     int next_result;
@@ -309,6 +310,7 @@ static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
         migration_error(error, status, n, key);
         return status;
     }
+    if (affected_rows != NULL) *affected_rows = mysql_affected_rows(mysql);
     do {
         if (mysql_field_count(mysql) != 0U) {
             MYSQL_RES *result = mysql_store_result(mysql);
@@ -379,7 +381,7 @@ static cis_status_t create_migration_table(MYSQL *mysql, cis_error_t *error)
         "started_at DATETIME(6) NOT NULL,"
         "applied_at DATETIME(6) NULL"
         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
-    return execute_sql(mysql, sql, sizeof(sql) - 1U, error,
+    return execute_sql(mysql, sql, sizeof(sql) - 1U, NULL, error,
                        "db.migration_table_create_failed");
 }
 
@@ -458,6 +460,7 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
     char insert_sql[512];
     char update_sql[256];
     int length;
+    my_ulonglong affected_rows = 0U;
     cis_status_t status;
 
     length = snprintf(insert_sql, sizeof(insert_sql),
@@ -470,11 +473,11 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
                         "db.migration_query_too_long");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
-    status = execute_sql(mysql, insert_sql, (size_t)length, error,
+    status = execute_sql(mysql, insert_sql, (size_t)length, NULL, error,
                          "db.migration_record_start_failed");
     if (status != CIS_OK) return status;
 
-    status = execute_sql(mysql, file->sql, file->sql_len, error,
+    status = execute_sql(mysql, file->sql, file->sql_len, NULL, error,
                          "db.migration_sql_failed");
     if (status != CIS_OK) return status;
 
@@ -488,10 +491,10 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
                         "db.migration_query_too_long");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
-    status = execute_sql(mysql, update_sql, (size_t)length, error,
+    status = execute_sql(mysql, update_sql, (size_t)length, &affected_rows, error,
                          "db.migration_record_complete_failed");
     if (status != CIS_OK) return status;
-    if (mysql_affected_rows(mysql) != 1U) {
+    if (affected_rows != 1U) {
         migration_error(error, CIS_ERR_INTEGRITY, 0U,
                         "db.migration_record_not_updated");
         return CIS_ERR_INTEGRITY;

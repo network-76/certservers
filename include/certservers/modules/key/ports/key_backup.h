@@ -99,6 +99,10 @@ cis_status_t cis_key_backup_verify_storage(
 cis_status_t cis_key_backup_activate(
     cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
     cis_str_view_t backup_id, cis_error_t *error);
+/* 确认存储对象不存在后，将无法完成的 CREATING 副本标记 FAILED 并清除恢复材料。 */
+cis_status_t cis_key_backup_mark_creation_failed(
+    cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error);
 /* 清除准备阶段的密文和封装密钥暂存区。 */
 void cis_key_backup_prepared_clear(cis_key_backup_prepared_t *prepared);
 

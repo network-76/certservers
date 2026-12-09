@@ -456,7 +456,8 @@ static int tongsuo_validate_san_extension(X509_EXTENSION *extension)
             return 0;
         }
         length = ASN1_STRING_length(value);
-        if (length <= 0 || length > 253 ||
+        if (length <= 0 || length > 2048 ||
+            (name->type == GEN_DNS && length > 253) ||
             (name->type != GEN_IPADD &&
              memchr(ASN1_STRING_get0_data(value), 0, (size_t)length) != NULL) ||
             (name->type == GEN_IPADD && length != 4 && length != 16)) {
@@ -753,10 +754,12 @@ static cis_status_t tongsuo_add_certificate_extensions(
             !tongsuo_validate_san_extension(san) || X509_add_ext(certificate, san, -1) != 1) {
             X509_EXTENSION_free(san);
             status = CIS_ERR_INTEGRITY;
+            tongsuo_engine_error(error, status, "crypto.tongsuo.x509.san_invalid");
             goto cleanup;
         }
         X509_EXTENSION_free(san);
     }
+    X509V3_set_ctx_nodb(&extension_context);
     X509V3_set_ctx(&extension_context,
         issuer_certificate != NULL ? issuer_certificate : certificate,
         certificate, NULL, NULL, 0);

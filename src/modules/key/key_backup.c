@@ -158,6 +158,8 @@ cis_status_t cis_key_backup_prepare(
         engine, (cis_bytes_view_t){digest_material, digest_length}, &digest, error);
     if (status == CIS_OK && digest.len != sizeof(digest_data)) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) {
+        memcpy(out_prepared->key_id, key_id.data, key_id.len);
+        out_prepared->key_id[key_id.len] = '\0';
         memcpy(out_prepared->ciphertext, ciphertext.data, ciphertext.len);
         out_prepared->ciphertext_length = ciphertext.len;
         memcpy(out_prepared->wrapped_data_key, wrapped.data, wrapped.len);
@@ -166,7 +168,8 @@ cis_status_t cis_key_backup_prepare(
         memcpy(out_prepared->integrity_digest, digest.data, digest.len);
         out_prepared->record.backup_id =
             (cis_str_view_t){out_prepared->backup_id.value, 36U};
-        out_prepared->record.key_id = key_id;
+        out_prepared->record.key_id =
+            (cis_str_view_t){out_prepared->key_id, key_id.len};
         out_prepared->record.storage_locator =
             (cis_str_view_t){out_prepared->backup_id.value, 36U};
         out_prepared->record.wrapped_data_key = (cis_str_view_t){

@@ -159,6 +159,8 @@ add_library(cis_platform_database STATIC
     src/platform/database/statement.c
     src/platform/database/migration.c
 )
+target_include_directories(cis_platform_database PUBLIC include)
+add_library(cis_db ALIAS cis_platform_database)
 
 add_library(cis_repository STATIC
     src/repository/network_authorization.c
@@ -233,8 +235,6 @@ target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-target_include_directories(cis_platform_database PUBLIC include)
-add_library(cis_db ALIAS cis_platform_database)
 target_link_libraries(cis_platform_database PUBLIC PkgConfig::MARIADB Threads::Threads)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_database PRIVATE -Wall -Wextra -Wpedantic)

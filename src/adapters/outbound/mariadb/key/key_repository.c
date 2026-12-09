@@ -156,7 +156,11 @@ cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
     uint64_t affected = 0U;
     if (txn == NULL || !key_repository_text_valid(key_id, 36U) ||
         !key_repository_text_valid(expected_state, 24U) ||
-        !key_repository_text_valid(new_state, 24U)) {
+        !key_repository_text_valid(new_state, 24U) ||
+        (expected_state.len == 9U &&
+         memcmp(expected_state.data, "DESTROYED", 9U) == 0) ||
+        (new_state.len == 9U &&
+         memcmp(new_state.data, "DESTROYED", 9U) == 0)) {
         key_repository_error(error, CIS_ERR_INVALID_ARGUMENT, "key.repository.state.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }

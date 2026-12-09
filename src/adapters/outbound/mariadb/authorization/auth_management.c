@@ -30,6 +30,7 @@ static cis_status_t am_page(cis_db_txn_t *t,const char *sql,am_kind_t k,uint64_t
  if(z==CIS_OK&&filter_on)z=am_bind(s,1U,after,e);
  if(z==CIS_OK&&!filter_on)z=am_bind(s,0U,after,e);
  if(z==CIS_OK)z=am_bind(s,filter_on?2U:1U,(uint64_t)page+1U,e);
+ if(z==CIS_OK)z=cis_db_stmt_execute(s,e);
  while(z==CIS_OK){uint64_t id=0U;z=cis_db_stmt_fetch(s,&f,e);if(z!=CIS_OK||f==CIS_DB_FETCH_DONE)break;if(n==page){*more=1U;break;}z=am_emit(s,k,cb,ctx,&id,e);if(z==CIS_OK){last=id;n++;}}
  if(s)cis_db_stmt_destroy(s);if(z==CIS_OK&&n>0U)*next=last;return z;
 }

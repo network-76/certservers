@@ -146,6 +146,52 @@ cis_status_t cis_key_service_prepare_software_sm2(
     return status;
 }
 
+/* 创建软件 SM2 密钥；密钥生成和私钥保护在数据库事务外完成。 */
+cis_status_t cis_key_service_create_software_sm2(
+    cis_db_t *database, cis_key_service_t *service,
+    cis_crypto_key_usage_t usage,
+    cis_str_view_t owner_object_type, cis_str_view_t owner_object_id,
+    cis_key_repository_insert_fn insert_record,
+    cis_key_id_text_t *out_key_id, cis_error_t *error)
+{
+    cis_key_prepared_t prepared;
+    cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_READ_COMMITTED};
+    cis_db_txn_t *txn = NULL;
+    cis_status_t status;
+    if (out_key_id != NULL) memset(out_key_id, 0, sizeof(*out_key_id));
+    memset(&prepared, 0, sizeof(prepared));
+    if (database == NULL || service == NULL || insert_record == NULL ||
+        out_key_id == NULL) {
+        key_service_error(error, CIS_ERR_INVALID_ARGUMENT,
+                          "key.create.arguments_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_key_service_prepare_software_sm2(
+        service, usage, owner_object_type, owner_object_id, &prepared, error);
+    if (status != CIS_OK) return status;
+    *out_key_id = prepared.key_id;
+    status = cis_db_txn_begin(database, &options, &txn, error);
+    if (status == CIS_OK)
+        status = cis_key_service_persist_prepared(txn, insert_record, &prepared, error);
+    if (status != CIS_OK) {
+        if (txn != NULL) {
+            (void)cis_db_txn_rollback(txn, error);
+            cis_db_txn_destroy(txn);
+        }
+        cis_key_service_prepared_clear(&prepared);
+        return status;
+    }
+    status = cis_db_txn_commit(txn, error);
+    cis_db_txn_destroy(txn);
+    cis_key_service_prepared_clear(&prepared);
+    if (status != CIS_OK) {
+        key_service_error(error, CIS_ERR_OUTCOME_UNKNOWN,
+                          "key.create.commit_outcome_unknown");
+        return CIS_ERR_OUTCOME_UNKNOWN;
+    }
+    return CIS_OK;
+}
+
 /* 在调用方事务中登记已准备好的密钥元数据；不调用密码提供者或秘密来源。 */
 cis_status_t cis_key_service_persist_prepared(
     cis_db_txn_t *txn, cis_key_repository_insert_fn insert_record,

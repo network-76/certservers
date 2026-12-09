@@ -62,6 +62,7 @@ cis_status_t cis_http_router_handle(
         response->body_length = strlen(response->body);
     }
     return CIS_OK;
+}
 
 /* 释放路由上下文，不销毁 bootstrap 所有的认证服务。 */
 void cis_http_router_destroy(cis_http_router_t *router)

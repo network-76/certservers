@@ -58,6 +58,7 @@ cis_status_t cis_certificate_file_storage_store_callback(
     }
     return cis_certificate_file_store(storage->directory, id, der, error);
 }
+/* 将签发应用的文件清理回调映射到本地安全目录适配器。 */
 cis_status_t cis_certificate_file_storage_remove_callback(
     void *context, cis_str_view_t certificate_id, cis_error_t *error)
 {

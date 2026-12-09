@@ -70,6 +70,7 @@ failure:
 }
 
 /* 在已安装的铜锁运行环境执行真实算法往返测试，不在普通 CI 下载或编译铜锁。 */
+/* 验证真实铜锁密码操作、CSR 签发及完整证书链验证。 */
 int main(void)
 {
     cis_crypto_engine_t engine;

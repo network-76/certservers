@@ -61,6 +61,7 @@ cis_status_t cis_issuance_service_issue_sm2(
     cis_issuance_csr_policy_fn validate_csr,
     cis_issuance_after_insert_fn after_insert,
     cis_issuance_audit_fn record_audit, void *callback_context,
+    void *certificate_storage_context,
     const cis_issuance_request_t *request,
     cis_mut_bytes_t *out_certificate_der, cis_error_t *error)
 {
@@ -238,7 +239,7 @@ cis_status_t cis_issuance_service_issue_sm2(
             &certificate_digest, error);
     if (status != CIS_OK) goto cleanup;
     /* 先原子落盘公开 DER，再登记数据库；未知提交时保留文件供恢复核对。 */
-    status = store_certificate(callback_context, request->certificate_id,
+    status = store_certificate(certificate_storage_context, request->certificate_id,
         (cis_bytes_view_t){out_certificate_der->data, out_certificate_der->len}, error);
     if (status != CIS_OK) goto cleanup;
     certificate_file_stored = 1;
@@ -290,7 +291,7 @@ cleanup:
     if (certificate_file_stored && status != CIS_OK &&
         status != CIS_ERR_OUTCOME_UNKNOWN) {
         cis_error_t cleanup_error = {0};
-        (void)remove_certificate(callback_context, request->certificate_id,
+        (void)remove_certificate(certificate_storage_context, request->certificate_id,
                                  &cleanup_error);
     }
     if (status != CIS_OK && status != CIS_ERR_OUTCOME_UNKNOWN) {

@@ -24,13 +24,18 @@ CREATE TABLE IF NOT EXISTS cis_key_object (
     KEY idx_cis_key_object_owner (owner_object_type, owner_object_id),
     KEY idx_cis_key_object_state (lifecycle_state),
     CONSTRAINT chk_cis_key_object_storage CHECK (
-        (storage_kind = 'SOFTWARE' AND encrypted_private_material IS NOT NULL
-         AND private_material_nonce IS NOT NULL AND private_material_tag IS NOT NULL
-         AND hardware_key_ref IS NULL)
+        (storage_kind = 'SOFTWARE' AND hardware_key_ref IS NULL AND
+         ((lifecycle_state = 'DESTROYED' AND encrypted_private_material IS NULL
+           AND private_material_nonce IS NULL AND private_material_tag IS NULL
+           AND protection_key_id IS NULL)
+          OR
+          (lifecycle_state <> 'DESTROYED' AND encrypted_private_material IS NOT NULL
+           AND private_material_nonce IS NOT NULL AND private_material_tag IS NOT NULL
+           AND protection_key_id IS NOT NULL)))
         OR
         (storage_kind = 'HARDWARE' AND encrypted_private_material IS NULL
          AND private_material_nonce IS NULL AND private_material_tag IS NULL
-         AND hardware_key_ref IS NOT NULL)
+         AND protection_key_id IS NULL AND hardware_key_ref IS NOT NULL)
     )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

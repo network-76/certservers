@@ -17,4 +17,7 @@ cis_status_t cis_tongsuo_issue_x509_sm2(
 cis_status_t cis_tongsuo_verify_x509_signature(
     void *context, cis_bytes_view_t certificate_der,
     cis_bytes_view_t issuer_certificate_der, cis_error_t *error);
+cis_status_t cis_tongsuo_verify_x509_chain(
+    void *context, const cis_bytes_view_t *chain_der, size_t chain_count,
+    cis_error_t *error);
 #endif

@@ -258,13 +258,19 @@ deploy/nginx/certservers.conf
 - `/etc/ssl/certs/certservers-web.pem`
 - `/etc/ssl/private/certservers-web.key`
 
-部署前必须替换域名并准备真实可用的服务端证书和私钥，不能直接把示例配置当作生产配置启用。API 反向代理目标为 Unix Socket：
+部署前必须替换域名并准备真实可用的服务端证书和私钥，不能直接把示例配置当作生产配置启用。nginx 使用的 API Unix Socket 入口为：
 
 ```text
-/run/certservers/api.sock
+/var/run/cis.sock
 ```
 
-因此还需要保证 CIS 服务实际创建该 Socket，并且 nginx 运行用户具有访问 Socket 的权限。开发环境中可先完成编译和本地程序测试，再单独进行 nginx 联调。
+systemd 服务在启动时创建该入口的符号链接，实际监听 Socket 位于服务专属运行目录：
+
+```text
+/run/cis/api.sock
+```
+
+这使 CIS 进程只需写入由 systemd 创建且归服务用户所有的 `/run/cis` 目录，不需要放宽整个 `/run` 目录权限。nginx 运行用户需要对 `/run/cis` 目录具有遍历权限，并对 Socket 具有连接权限；部署时应按 nginx 用户组配置访问权限。开发环境中可先完成编译和本地程序测试，再单独进行 nginx 联调。
 
 ## 8. 安装编译产物（可选）
 
@@ -303,7 +309,9 @@ deploy/systemd/cis.service
 - 可执行文件：`/usr/sbin/cis`
 - 配置文件：`/etc/cis/cis.conf`
 - 服务用户和用户组：`certservers`
-- 运行目录：`/run/certservers`
+- 运行目录：`/run/cis`
+- 实际监听 Socket：`/run/cis/api.sock`
+- nginx 访问入口：`/var/run/cis.sock`（指向实际监听 Socket 的符号链接）
 - 数据目录：`/var/lib/certservers`
 
 当前服务模板假定上述用户、目录和配置文件已经准备好。**不要在尚未完成这些准备时直接启用服务**。开发阶段优先从终端运行程序，便于观察错误信息；待运行配置和权限准备完整后，再进行 systemd 联调。
@@ -387,4 +395,3 @@ ctest --test-dir build --output-on-failure
 | `third_party/README.md` | 第三方源码目录管理约定 |
 | `docs/04-技术设计/21-MariaDB客户端依赖与构建验证.md` | MariaDB Connector/C 依赖说明 |
 | `.github/workflows/debian13-x86_64.yml` | Debian 13 构建验证流程 |
-

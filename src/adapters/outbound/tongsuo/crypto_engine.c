@@ -433,6 +433,7 @@ cis_status_t cis_tongsuo_crypto_engine_init(cis_crypto_engine_t *engine, cis_err
     engine->inspect_sm2_csr = cis_tongsuo_inspect_sm2_csr;
     engine->issue_x509_sm2 = cis_tongsuo_issue_x509_sm2;
     engine->verify_x509_signature = cis_tongsuo_verify_x509_signature;
+    engine->verify_x509_chain = cis_tongsuo_verify_x509_chain;
     tongsuo_engine_error(error, CIS_OK, "ok");
     return CIS_OK;
 }

@@ -1,0 +1,39 @@
+/* 中文接口说明：软件密钥备份应用服务；由用例拥有数据库事务并协调数据库与外部密文存储。 */
+#ifndef CERTSERVERS_MODULES_KEY_APPLICATION_KEY_BACKUP_SERVICE_H
+#define CERTSERVERS_MODULES_KEY_APPLICATION_KEY_BACKUP_SERVICE_H
+#include "certservers/modules/key/ports/key_backup.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef cis_status_t (*cis_key_backup_find_fn)(
+    cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
+
+/* 创建软件密钥备份；分阶段提交 CREATING、写入/验证密文，再提交 ACTIVE。 */
+cis_status_t cis_key_backup_service_create_software(
+    cis_db_t *database, cis_crypto_engine_t *engine,
+    cis_key_backup_storage_t *storage, cis_bytes_view_t backup_public_der,
+    cis_str_view_t key_id, cis_bytes_view_t private_der,
+    cis_key_backup_insert_fn insert_record,
+    cis_key_backup_update_state_fn update_state,
+    cis_key_id_text_t *out_backup_id, cis_error_t *error);
+
+/* 查询备份元数据并结束只读事务后，再读取文件、解封 DEK 和恢复私钥。 */
+cis_status_t cis_key_backup_service_restore_software(
+    cis_db_t *database, cis_crypto_engine_t *engine,
+    cis_key_backup_storage_t *storage, cis_key_backup_find_fn find_record,
+    cis_str_view_t backup_id, cis_bytes_view_t backup_private_der,
+    cis_mut_bytes_t *out_private_der, cis_error_t *error);
+
+/* 单副本销毁支持重试；先提交 DESTROYING，再删除外部对象，最后提交 DESTROYED。 */
+cis_status_t cis_key_backup_service_destroy_copy(
+    cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_find_fn find_record,
+    cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -184,7 +184,7 @@ endif()
 # 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
 # 身份句柄独立于数据库 Repository；仅认证模块内部拥有创建能力。
 add_library(cis_auth STATIC
-    src/auth/principal.c
+    src/modules/identity/principal.c
 )
 
 # 企业目录认证依赖 OpenLDAP 客户端库；LDAP 网络访问仅发生在认证应用服务层。
@@ -209,7 +209,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-target_include_directories(cis_auth PUBLIC include PRIVATE src/auth)
+target_include_directories(cis_auth PUBLIC include PRIVATE src/modules/identity)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_auth PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -217,7 +217,7 @@ endif()
 add_executable(auth_principal_handle_smoke
     tests/unit/auth_principal_handle.c
 )
-target_include_directories(auth_principal_handle_smoke PRIVATE src/auth)
+target_include_directories(auth_principal_handle_smoke PRIVATE src/modules/identity)
 target_link_libraries(auth_principal_handle_smoke PRIVATE cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(auth_principal_handle_smoke PRIVATE -Wall -Wextra -Wpedantic)
@@ -229,8 +229,11 @@ add_library(cis_application STATIC
     src/application/authorization.c
     src/application/audit_query.c
     src/application/admin_access.c
+    src/modules/identity/application/authentication.c
+    src/modules/identity/application/local_authentication.c
+    src/modules/identity/application/auth_session.c
 )
-target_include_directories(cis_application PUBLIC include PRIVATE src/auth)
+target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity)
 target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)

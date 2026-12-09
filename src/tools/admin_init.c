@@ -8,7 +8,7 @@
 #include "certservers/application/admin_bootstrap.h"
 #include "certservers/config/config.h"
 #include "certservers/modules/identity/password_hash_config.h"
-#include "certservers/db/db.h"
+#include "certservers/platform/database/db.h"
 
 #include <openssl/crypto.h>
 #include <errno.h>

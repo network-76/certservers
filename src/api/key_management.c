@@ -2,6 +2,7 @@
 #include "certservers/api/key_management.h"
 #include "certservers/api/authorization.h"
 #include "certservers/modules/key/ports/key_repository.h"
+#include "certservers/modules/key/ports/key_backup.h"
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -265,6 +266,95 @@ response_full:
     return CIS_OK;
 }
 
+/* 解析指定密钥的备份集合路径；只接受固定 UUID 与 /backups 后缀。 */
+static int key_api_path_backups(const char *path, cis_str_view_t *key_id)
+{
+    static const char prefix[] = "/api/v1/admin/keys/";
+    static const char suffix[] = "/backups";
+    const char *value;
+    size_t i;
+    if (strncmp(path, prefix, sizeof(prefix) - 1U) != 0) return 0;
+    value = path + sizeof(prefix) - 1U;
+    if (strlen(value) != 36U + sizeof(suffix) - 1U ||
+        strcmp(value + 36U, suffix) != 0) return 0;
+    for (i = 0U; i < 36U; ++i) {
+        char ch = value[i];
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
+              ch == '-')) return 0;
+    }
+    *key_id = (cis_str_view_t){value, 36U};
+    return 1;
+}
+
+/* 输出备份副本摘要；不暴露文件定位符、封装 DEK、nonce、tag 或摘要材料。 */
+static int key_api_json_backup_record(
+    key_api_writer_t *writer, const cis_key_backup_record_buffer_t *record)
+{
+    return key_api_append(writer, "{\"backup_id\":", 13U) &&
+        key_api_json_string(writer, record->record.backup_id) &&
+        key_api_append(writer, ",\"key_id\":", 10U) &&
+        key_api_json_string(writer, record->record.key_id) &&
+        key_api_append(writer, ",\"lifecycle_state\":", 19U) &&
+        key_api_json_string(writer, record->record.lifecycle_state) &&
+        key_api_append(writer, "}", 1U);
+}
+
+/* 查询指定 KEY-ID 的备份副本摘要；只返回备份编号和生命周期状态。 */
+static cis_status_t key_api_backup_list(
+    const cis_http_request_t *request, cis_http_response_t *response,
+    cis_runtime_authentication_t *runtime,
+    const cis_auth_principal_t *principal, cis_str_view_t key_id)
+{
+    cis_key_backup_record_buffer_t records[KEY_API_PAGE_MAX + 1U];
+    cis_str_view_t unused_usage, unused_state;
+    char unused_usage_buffer[16] = {0}, unused_state_buffer[24] = {0};
+    uint64_t offset = 0U;
+    size_t limit = KEY_API_PAGE_DEFAULT, count = 0U, visible, i;
+    cis_db_txn_t *txn = NULL;
+    cis_error_t error = {0};
+    cis_status_t status;
+    key_api_writer_t writer = {response->body, sizeof(response->body) - 1U, 0U};
+    if (!key_api_parse_query(request->target, &offset, &limit,
+            &unused_usage, &unused_state, unused_usage_buffer, unused_state_buffer) ||
+        unused_usage.data != NULL || unused_state.data != NULL) {
+        key_api_error(response, 400U, "INVALID_ARGUMENT");
+        return CIS_OK;
+    }
+    status = key_api_begin_query(runtime, principal, &txn, &error);
+    if (status == CIS_OK)
+        status = cis_key_backup_repository_list_by_key(
+            txn, key_id, offset, records, limit + 1U, &count, &error);
+    if (status == CIS_OK) status = cis_api_authorization_commit(txn, &error);
+    else cis_api_authorization_rollback(txn);
+    if (status != CIS_OK) {
+        key_api_status_error(response, status);
+        return CIS_OK;
+    }
+    visible = count > limit ? limit : count;
+    if (!key_api_append(&writer, "{\"data\":{\"items\":[", 18U)) goto response_full;
+    for (i = 0U; i < visible; ++i) {
+        if (i > 0U && !key_api_append(&writer, ",", 1U)) goto response_full;
+        if (!key_api_json_backup_record(&writer, &records[i])) goto response_full;
+    }
+    if (!key_api_append(&writer, "],\"has_more\":", 13U) ||
+        !key_api_append(&writer, count > limit ? "true" : "false",
+                        count > limit ? 4U : 5U) ||
+        !key_api_append(&writer, ",\"next_offset\":", 15U)) goto response_full;
+    if (count > limit) {
+        if (!key_api_json_u64(&writer, offset + (uint64_t)visible)) goto response_full;
+    } else if (!key_api_append(&writer, "null", 4U)) goto response_full;
+    if (!key_api_append(&writer, "}}", 2U)) goto response_full;
+    response->body[writer.used] = '\0';
+    response->body_length = writer.used;
+    response->status_code = 200U;
+    (void)snprintf(response->content_type, sizeof(response->content_type),
+                   "application/json; charset=utf-8");
+    return CIS_OK;
+response_full:
+    key_api_error(response, 500U, "RESPONSE_TOO_LARGE");
+    return CIS_OK;
+}
+
 /* 查询单条密钥摘要；Repository 查询不加载任何私钥或设备敏感材料。 */
 static cis_status_t key_api_detail(
     const cis_http_request_t *request, cis_http_response_t *response,
@@ -327,6 +417,8 @@ cis_status_t cis_api_key_management_handle(
     if (strcmp(request->method, "GET") != 0) return CIS_ERR_NOT_FOUND;
     if (strcmp(path, "/api/v1/admin/keys") == 0)
         return key_api_list(request, response, runtime, principal);
+    if (key_api_path_backups(path, &key_id))
+        return key_api_backup_list(request, response, runtime, principal, key_id);
     if (key_api_path_id(path, &key_id))
         return key_api_detail(request, response, runtime, principal, key_id);
     return CIS_ERR_NOT_FOUND;

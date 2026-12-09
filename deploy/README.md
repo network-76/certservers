@@ -312,7 +312,7 @@ deploy/systemd/cis.service
 - 运行目录：`/run/cis`
 - 实际监听 Socket：`/run/cis/api.sock`
 - nginx 访问入口：`/var/run/cis.sock`（指向实际监听 Socket 的符号链接）
-- 数据目录：`/var/lib/certservers`
+- 数据目录：`/var/lib/cis`
 
 当前服务模板假定上述用户、目录和配置文件已经准备好。**不要在尚未完成这些准备时直接启用服务**。开发阶段优先从终端运行程序，便于观察错误信息；待运行配置和权限准备完整后，再进行 systemd 联调。
 

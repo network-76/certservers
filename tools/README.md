@@ -1,8 +1,8 @@
-# cis_migrate 数据库迁移工具
+# cis-migrate 数据库迁移工具
 
 ## 1. 工具用途
 
-`cis_migrate` 是 CIS 提供的独立数据库结构迁移命令行工具，不是 CIS 常驻服务，也不负责启动 HTTP 服务或签发证书。
+`cis-migrate` 是 CIS 提供的独立数据库结构迁移命令行工具，不是 CIS 常驻服务，也不负责启动 HTTP 服务或签发证书。
 
 它用于：
 
@@ -31,7 +31,7 @@
 ## 3. 命令行参数
 
 ```text
-cis_migrate [--status] [--migrations DIR]
+cis-migrate [--status] [--migrations DIR]
 ```
 
 | 参数 | 说明 |
@@ -65,19 +65,19 @@ export CIS_DB_PASSWORD="$(cat /etc/cis/db-password)"
 ### 4.1 查看帮助
 
 ```bash
-./build/cis_migrate --help
+./build/cis-migrate --help
 ```
 
 如果已安装到系统 PATH，也可以直接执行：
 
 ```bash
-cis_migrate --help
+cis-migrate --help
 ```
 
 ### 4.2 查询数据库结构版本
 
 ```bash
-./build/cis_migrate --status
+./build/cis-migrate --status
 ```
 
 如果数据库尚未初始化，工具会提示：
@@ -89,7 +89,7 @@ Database schema has not been initialized.
 如果已初始化，则输出当前结构版本，例如：
 
 ```text
-Database schema version: 16
+Database schema version: 17
 ```
 
 版本号以实际数据库记录为准，上述数字仅用于说明输出格式。
@@ -99,20 +99,20 @@ Database schema version: 16
 在仓库根目录执行：
 
 ```bash
-./build/cis_migrate --migrations ./migrations
+./build/cis-migrate --migrations ./migrations
 ```
 
 也可以通过环境变量指定迁移目录：
 
 ```bash
 export CIS_MIGRATIONS_DIR=./migrations
-./build/cis_migrate
+./build/cis-migrate
 ```
 
 执行成功时会输出：
 
 ```text
-Database schema is up to date (version=16).
+Database schema is up to date (version=17).
 ```
 
 输出版本号以实际执行结果为准。
@@ -122,7 +122,7 @@ Database schema is up to date (version=16).
 如果部署流程已将工具安装到 PATH，并且迁移脚本已安装到确定目录，可按实际安装路径执行，例如：
 
 ```bash
-cis_migrate --migrations /usr/share/cis/migrations
+cis-migrate --migrations /usr/share/cis/migrations
 ```
 
 这里的迁移脚本安装路径应以项目实际安装规则为准；若尚未安装迁移脚本，请从受信任的同版本发布包或源码部署目录指定其真实路径，不要使用不存在的目录。
@@ -153,7 +153,7 @@ cis_migrate --migrations /usr/share/cis/migrations
 
 - **MariaDB 账户密码**：本工具通过 `CIS_DB_PASSWORD` 读取，用于连接数据库；CIS 主配置示例中的文件路径为 `/etc/cis/db-password`。
 - **CIS 在线保护密钥**：当前密钥管理设计使用 systemd 加密凭据，凭据名称为 `cis-online-protection-key`，用于保护软件模式下的业务私钥材料；它不是 MariaDB 账户密码。
-- **数据库落盘加密密钥**：MariaDB InnoDB 表空间、Redo Log、临时表空间及 Binlog 的底层加密需要 MariaDB 密钥管理插件及其独立密钥来源。该密钥不由 `cis_migrate` 设置，也不能用上述两个密码代替。目标银河麒麟 MariaDB 10.3.39 的插件、变量和恢复流程尚需按项目安全设计在实体机验证；在验证并完成配置前，不应宣称数据库底层落盘加密已启用。
+- **数据库落盘加密密钥**：MariaDB InnoDB 表空间、Redo Log、临时表空间及 Binlog 的底层加密需要 MariaDB 密钥管理插件及其独立密钥来源。该密钥不由 `cis-migrate` 设置，也不能用上述两个密码代替。目标银河麒麟 MariaDB 10.3.39 的插件、变量和恢复流程尚需按项目安全设计在实体机验证；在验证并完成配置前，不应宣称数据库底层落盘加密已启用。
 
 此外，CIS 敏感数据应用层加密使用独立的数据加密密钥（DEK）、密钥加密密钥（KEK）和 HMAC 检索密钥。它们与数据库账户密码、业务私钥保护密钥及数据库 TDE 密钥相互隔离。具体设计见：
 

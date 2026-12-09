@@ -196,6 +196,8 @@ cis_add_mariadb_adapter(cis_mariadb_authorization
     src/adapters/outbound/mariadb/authorization/auth_management.c
     src/adapters/outbound/mariadb/authorization/admin_bootstrap.c
 )
+# 管理员初始化持久化会协调身份凭据与权限角色，因此授权适配器显式依赖身份适配器。
+target_link_libraries(cis_mariadb_authorization PUBLIC cis_mariadb_identity)
 cis_add_mariadb_adapter(cis_mariadb_directory src/adapters/outbound/mariadb/directory/directory.c)
 cis_add_mariadb_adapter(cis_mariadb_network src/adapters/outbound/mariadb/network/network_authorization.c)
 cis_add_mariadb_adapter(cis_mariadb_audit

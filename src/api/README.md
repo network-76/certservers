@@ -1,6 +1,6 @@
 # API 接口模块
 
-本模块负责版本化 HTTP API 的路由和请求处理。基础路由编译为 `cis_api` 静态库；启用铜锁构建时，`authentication.c` 和 `audit.c` 分别编译为 `cis_api_authentication`、`cis_api_audit`，提供登录/注销/当前会话及审计事件查询。
+本目录负责版本化 HTTP API 处理器，不负责传输监听和全局路由选择。健康检查处理器编译为 `cis_api`；启用完整铜锁构建时，`authentication.c` 和 `audit.c` 分别编译为 `cis_api_authentication`、`cis_api_audit`。路由选择由 `src/adapters/inbound/http/router.c` 负责，统一入口为 `cis_http_inbound`。
 
 ## 主要职责
 - 解析 HTTP 请求和参数。

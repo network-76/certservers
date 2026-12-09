@@ -56,8 +56,11 @@ static cis_status_t systemd_credential_unlock(void *context,
     credential_fd = openat(directory_fd, provider->credential_name,
                            O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (credential_fd < 0 || fstat(credential_fd, &credential_stat) != 0 ||
-        !S_ISREG(credential_stat.st_mode) || credential_stat.st_size != 16 ||
-        (credential_stat.st_mode & 0077) != 0) {
+        !S_ISREG(credential_stat.st_mode) || credential_stat.st_uid != geteuid() ||
+        credential_stat.st_size != 16 ||
+        (credential_stat.st_mode & 0077) != 0 ||
+        (credential_stat.st_mode & 0400) == 0 ||
+        (credential_stat.st_mode & 0200) != 0) {
         systemd_credential_error(error, status, "key.systemd_credential.file_invalid");
         goto cleanup;
     }

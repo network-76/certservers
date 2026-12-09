@@ -135,6 +135,9 @@ typedef struct cis_crypto_engine {
     cis_status_t (*verify_x509_signature)(
         void *context, cis_bytes_view_t certificate_der,
         cis_bytes_view_t issuer_certificate_der, cis_error_t *error);
+    cis_status_t (*verify_x509_chain)(
+        void *context, const cis_bytes_view_t *chain_der, size_t chain_count,
+        cis_error_t *error);
     void (*destroy)(void *context);
 } cis_crypto_engine_t;
 
@@ -203,7 +206,11 @@ cis_status_t cis_crypto_engine_issue_x509_sm2(
     cis_crypto_engine_t *engine, cis_bytes_view_t issuer_private_der,
     const cis_crypto_x509_issue_request_t *request,
     cis_mut_bytes_t *certificate_der, cis_error_t *error);
-/* 验证证书签名与指定签发者证书匹配；证书链遍历由上层按签发实例层级执行。 */
+/* 验证完整叶到根证书链；检查签名、有效期、BasicConstraints、KeyUsage 和路径长度。 */
+cis_status_t cis_crypto_engine_verify_x509_chain(
+    cis_crypto_engine_t *engine, const cis_bytes_view_t *chain_der,
+    size_t chain_count, cis_error_t *error);
+/* 验证证书签名与指定签发者证书匹配；可用于单条链路核对。 */
 cis_status_t cis_crypto_engine_verify_x509_signature(
     cis_crypto_engine_t *engine, cis_bytes_view_t certificate_der,
     cis_bytes_view_t issuer_certificate_der, cis_error_t *error);

@@ -645,6 +645,21 @@ if(CERTSERVERS_WITH_TONGSUO)
         target_compile_options(cis_password_hash_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
+    # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
+    target_link_libraries(cis PRIVATE
+        cis_runtime_authentication
+        cis_api_authorization
+        cis_api_audit
+        cis_api_authentication
+        cis_password_hash_tongsuo
+    )
+    add_executable(api_authorization_smoke tests/unit/api_authorization_smoke.c)
+    target_link_libraries(api_authorization_smoke PRIVATE cis_api_authorization cis_password_hash_tongsuo)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(api_authorization_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME api_authorization_smoke COMMAND api_authorization_smoke)
+
     target_compile_definitions(cis PRIVATE CIS_WITH_TONGSUO=1)
 endif()
 

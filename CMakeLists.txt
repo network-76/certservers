@@ -75,6 +75,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_api_health.c
     tests/unit/public_header_runtime_authentication.c
     tests/unit/public_header_api_authentication.c
+    tests/unit/public_header_api_audit.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

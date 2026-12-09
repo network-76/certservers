@@ -10,6 +10,7 @@ extern "C" {
 typedef cis_status_t (*cis_key_backup_find_fn)(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
     cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
+/* 必须绑定 cis_key_repository_find_summary_for_update，实现行锁以串行化备份创建和销毁。 */
 typedef cis_status_t (*cis_key_backup_key_find_fn)(
     cis_db_txn_t *txn, cis_str_view_t key_id,
     cis_key_list_record_t *out_record, cis_error_t *error);

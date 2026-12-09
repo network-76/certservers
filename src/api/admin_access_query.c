@@ -378,8 +378,12 @@ cis_status_t cis_api_admin_access_query_handle(
     uint64_t role_id = 0U;
     if (request == NULL || response == NULL || runtime == NULL ||
         principal == NULL || path == NULL) return CIS_ERR_INVALID_ARGUMENT;
-    if (admin_path_id(path, "/api/v1/admin/roles/", "/permissions", &role_id))
+    if (admin_path_id(path, "/api/v1/admin/roles/", "/permissions", &role_id)) {
+        if (strchr(request->target, '?') != NULL) {
+            admin_error(response, 400U, "INVALID_ARGUMENT"); return CIS_OK;
+        }
         return admin_role_permissions_query(response, runtime, principal, role_id);
+    }
     if (strcmp(path, "/api/v1/admin/accounts") == 0) {
         permission = "admin.account.manage"; resource = "admin_account";
     } else if (strcmp(path, "/api/v1/admin/roles") == 0 ||

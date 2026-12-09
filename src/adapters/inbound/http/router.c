@@ -58,7 +58,7 @@ cis_status_t cis_http_router_handle(
     if (status != CIS_OK) return status;
     if (response->status_code == 404U) {
         (void)snprintf(response->body, sizeof(response->body),
-                       "{\\"error\\":\\"not_found\\"}");
+                       "{\"error\":\"not_found\"}");
         response->body_length = strlen(response->body);
     }
     return CIS_OK;

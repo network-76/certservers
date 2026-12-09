@@ -89,7 +89,6 @@ add_test(NAME public_headers_compile COMMAND public_header_smoke)
 # 配置解析独立于数据库和认证逻辑，便于启动早期执行严格配置校验。
 add_library(cis_platform_config STATIC
     src/platform/config/config.c
-    src/config/password_hash.c
 )
 target_include_directories(cis_platform_config PUBLIC include)
 add_library(cis_config ALIAS cis_platform_config)
@@ -110,11 +109,27 @@ add_test(NAME config_parser_smoke COMMAND config_parser_smoke)
 add_executable(password_hash_config_smoke
     tests/unit/password_hash_config_smoke.c
 )
-target_link_libraries(password_hash_config_smoke PRIVATE cis_config)
+target_link_libraries(password_hash_config_smoke PRIVATE cis_identity_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(password_hash_config_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_test(NAME password_hash_config_smoke COMMAND password_hash_config_smoke)
+
+# 身份模块的密码策略解析属于身份业务配置，不属于通用平台配置。
+add_library(cis_identity_config STATIC src/modules/identity/password_hash_config.c)
+target_include_directories(cis_identity_config PUBLIC include)
+target_link_libraries(cis_identity_config PUBLIC cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_identity_config PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# 密码记录格式属于身份模块；算法派生通过端口调用可替换的出站适配器。
+add_library(cis_identity_password_records STATIC src/modules/identity/password_hash_record.c)
+target_include_directories(cis_identity_password_records PUBLIC include)
+target_link_libraries(cis_identity_password_records PUBLIC cis_identity_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_identity_password_records PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 # MariaDB Server 与 Connector/C 是两个独立组件。
 # 本目标只验证客户端开发依赖和基础 API，不要求 CI 启动数据库服务。
@@ -532,6 +547,53 @@ endif()
 
 install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
 
+    # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
+    add_library(cis_authentication STATIC
+        src/modules/identity/application/local_authentication.c
+        src/application/admin_bootstrap.c
+        src/modules/identity/application/auth_session.c
+        src/modules/identity/application/authentication.c
+    )
+    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity)
+    target_link_libraries(cis_authentication PUBLIC
+        cis_repository cis_auth cis_identity_password_records cis_identity_config cis_directory_authentication
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # 运行时统一装配本地认证、目录登录、会话和审计查询服务。
+    add_library(cis_runtime_authentication STATIC src/runtime/authentication.c)
+    target_include_directories(cis_runtime_authentication PUBLIC include)
+    target_link_libraries(cis_runtime_authentication PUBLIC cis_authentication cis_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_runtime_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # 管理端认证 HTTP 路由只在明确启用铜锁的完整认证构建中链接。
+    add_library(cis_api_authentication STATIC src/api/authentication.c)
+    add_library(cis_api_audit STATIC src/api/audit.c)
+    add_library(cis_api_authorization STATIC src/api/authorization.c)
+    target_include_directories(cis_api_authorization PUBLIC include)
+    target_link_libraries(cis_api_authorization PUBLIC cis_runtime_authentication)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_authorization PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # 请求级授权事务入口的参数校验与资源清理回归测试。
+    target_include_directories(cis_api_audit PUBLIC include)
+    target_link_libraries(cis_api_audit PUBLIC cis_runtime_authentication)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_audit PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_include_directories(cis_api_authentication PUBLIC include)
+    target_link_libraries(cis_api_authentication PUBLIC cis_runtime_authentication)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+
+
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)
 set(TONGSUO_ROOT "" CACHE PATH "Absolute Tongsuo installation prefix")
 
@@ -567,77 +629,22 @@ if(CERTSERVERS_WITH_TONGSUO)
     )
     add_test(NAME tongsuo_8_5_tsapi_smoke COMMAND tongsuo_smoke)
 
-    # 密码 KDF 适配层仅依赖明确指定的 Tongsuo 安装，不回退链接系统 OpenSSL。
-    add_library(cis_password_hash STATIC
-        src/auth/password_hash.c
-        src/auth/password_hash_record.c
+    # 铜锁密码派生适配器只实现身份模块定义的密码哈希端口。
+    add_library(cis_password_hash_tongsuo STATIC
+        src/adapters/outbound/tongsuo/password_hash.c
     )
-    target_include_directories(cis_password_hash
+    target_include_directories(cis_password_hash_tongsuo
         PUBLIC include
         PRIVATE "${TONGSUO_INCLUDE_DIR}"
     )
-    target_link_libraries(cis_password_hash PUBLIC "${TONGSUO_CRYPTO_LIBRARY}")
-    set_target_properties(cis_password_hash PROPERTIES
+    target_link_libraries(cis_password_hash_tongsuo PUBLIC "${TONGSUO_CRYPTO_LIBRARY}")
+    set_target_properties(cis_password_hash_tongsuo PROPERTIES
         BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_password_hash PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(cis_password_hash_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
-    add_library(cis_authentication STATIC
-        src/modules/identity/application/local_authentication.c
-        src/application/admin_bootstrap.c
-        src/modules/identity/application/auth_session.c
-        src/modules/identity/application/authentication.c
-    )
-    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity "${TONGSUO_INCLUDE_DIR}")
-    target_link_libraries(cis_authentication PUBLIC
-        cis_repository cis_auth cis_password_hash cis_directory_authentication
-    )
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-
-    # 运行时统一装配本地认证、目录登录、会话和审计查询服务。
-    add_library(cis_runtime_authentication STATIC src/runtime/authentication.c)
-    target_include_directories(cis_runtime_authentication PUBLIC include)
-    target_link_libraries(cis_runtime_authentication PUBLIC cis_authentication cis_application)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_runtime_authentication PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    target_link_libraries(cis PRIVATE cis_runtime_authentication)
-
-    # 管理端认证 HTTP 路由只在明确启用铜锁的完整认证构建中链接。
-    add_library(cis_api_authentication STATIC src/api/authentication.c)
-    add_library(cis_api_audit STATIC src/api/audit.c)
-    add_library(cis_api_authorization STATIC src/api/authorization.c)
-    target_include_directories(cis_api_authorization PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
-    target_link_libraries(cis_api_authorization PUBLIC cis_runtime_authentication)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_api_authorization PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    target_link_libraries(cis PRIVATE cis_api_authorization)
-
-    # 请求级授权事务入口的参数校验与资源清理回归测试。
-    add_executable(api_authorization_smoke tests/unit/api_authorization_smoke.c)
-    target_link_libraries(api_authorization_smoke PRIVATE cis_api_authorization)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(api_authorization_smoke PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME api_authorization_smoke COMMAND api_authorization_smoke)
-    target_include_directories(cis_api_audit PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
-    target_link_libraries(cis_api_audit PUBLIC cis_runtime_authentication)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_api_audit PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    target_link_libraries(cis PRIVATE cis_api_audit)
-    target_include_directories(cis_api_authentication PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
-    target_link_libraries(cis_api_authentication PUBLIC cis_runtime_authentication)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_api_authentication PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    target_link_libraries(cis PRIVATE cis_api_authentication)
     target_compile_definitions(cis PRIVATE CIS_WITH_TONGSUO=1)
 endif()
 

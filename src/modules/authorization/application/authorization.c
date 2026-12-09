@@ -3,7 +3,7 @@
  * 通过主体行锁和授权版本比较，将权限判定与后续业务操作串行化。
  * 事务由调用方拥有；本服务不提交、不回滚，也不释放调用方事务。
  */
-#include "certservers/application/authorization.h"
+#include "certservers/modules/authorization/application/authorization.h"
 #include "principal_internal.h"
 
 #include <stdio.h>

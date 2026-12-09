@@ -4,8 +4,8 @@
  * 在同一事务中完成。禁止从命令对象读取操作者身份，操作者只来自不透明会话句柄。
  */
 #define _POSIX_C_SOURCE 200809L
-#include "certservers/application/admin_access.h"
-#include "certservers/application/authorization.h"
+#include "certservers/modules/authorization/application/admin_access.h"
+#include "certservers/modules/authorization/application/authorization.h"
 #include "certservers/repository/audit.h"
 #include "principal_internal.h"
 #include <stdio.h>

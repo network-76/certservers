@@ -3,7 +3,7 @@
  * 所有 SQL 均为参数化单语句；本模块不提交事务、不写审计、不认证用户。
  */
 
-#include "certservers/repository/auth.h"
+#include "certservers/modules/identity/ports/auth.h"
 #include "certservers/platform/database/statement.h"
 
 #include <stdio.h>

@@ -85,7 +85,7 @@ static int certificate_file_open_directory(const char *path, cis_error_t *error)
     }
     fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0 || fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode) ||
-        info.st_uid != geteuid() || (info.st_mode & 0077) != 0) {
+        info.st_uid != geteuid() || (info.st_mode & 0027) != 0) {
         if (fd >= 0) close(fd);
         certificate_file_error(error, CIS_ERR_PERMISSION_DENIED,
                                "certificate.storage.directory_unsafe");

@@ -73,6 +73,14 @@ cis_status_t cis_key_service_prepare_software_sm2(
     }
     if (status == CIS_OK)
         status = cis_crypto_engine_generate_sm2(service->crypto, &spec, &material, error);
+    if (status == CIS_OK &&
+        (material.private_der.len == 0U ||
+         material.private_der.len > material.private_der.capacity ||
+         material.public_der.len == 0U ||
+         material.public_der.len > material.public_der.capacity)) {
+        status = CIS_ERR_INTEGRITY;
+        key_service_error(error, status, "key.prepare.generated_material_invalid");
+    }
     if (status == CIS_OK)
         status = cis_key_protection_seal_private(
             service->crypto, (cis_bytes_view_t){online_key.data, online_key.len},
@@ -80,6 +88,14 @@ cis_status_t cis_key_service_prepare_software_sm2(
             (cis_str_view_t){"SM2", 3U},
             (cis_bytes_view_t){material.private_der.data, material.private_der.len},
             &sealed, error);
+    if (status == CIS_OK &&
+        (sealed.ciphertext.len == 0U ||
+         sealed.ciphertext.len > sizeof(out_prepared->encrypted_private_material) ||
+         sealed.nonce.len != sizeof(out_prepared->private_material_nonce) ||
+         sealed.tag.len != sizeof(out_prepared->private_material_tag))) {
+        status = CIS_ERR_INTEGRITY;
+        key_service_error(error, status, "key.prepare.sealed_material_invalid");
+    }
     if (status == CIS_OK) {
         memcpy(out_prepared->owner_object_type, owner_object_type.data, owner_object_type.len);
         out_prepared->owner_object_type[owner_object_type.len] = '\0';
@@ -138,8 +154,14 @@ cis_status_t cis_key_service_persist_prepared(
     if (txn == NULL || insert_record == NULL || prepared == NULL ||
         prepared->record.key_id.data == NULL ||
         prepared->record.key_id.len != 36U ||
+        prepared->record.algorithm.data == NULL ||
+        prepared->record.algorithm.len != 3U ||
         prepared->record.encrypted_private_material.data == NULL ||
-        prepared->record.encrypted_private_material.len == 0U) {
+        prepared->record.encrypted_private_material.len == 0U ||
+        prepared->record.encrypted_private_material.len >
+            sizeof(prepared->encrypted_private_material) ||
+        prepared->record.private_material_nonce.len != 12U ||
+        prepared->record.private_material_tag.len != 16U) {
         key_service_error(error, CIS_ERR_INVALID_ARGUMENT,
                           "key.persist_prepared.invalid");
         return CIS_ERR_INVALID_ARGUMENT;

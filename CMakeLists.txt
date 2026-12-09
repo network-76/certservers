@@ -76,6 +76,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_runtime_authentication.c
     tests/unit/public_header_bootstrap_runtime.c
     tests/unit/public_header_api_authentication.c
+    tests/unit/public_header_session_middleware.c
     tests/unit/public_header_api_audit.c
     tests/unit/public_header_api_authorization.c
     tests/unit/public_header_auth_management.c

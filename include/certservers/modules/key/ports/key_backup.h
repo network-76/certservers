@@ -1,0 +1,71 @@
+/* 中文接口说明：软件密钥加密备份的存储与 Repository 端口；备份文件只存密文。 */
+#ifndef CERTSERVERS_MODULES_KEY_PORTS_KEY_BACKUP_H
+#define CERTSERVERS_MODULES_KEY_PORTS_KEY_BACKUP_H
+#include "certservers/modules/crypto/ports/crypto_engine.h"
+#include "certservers/platform/database/db.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    cis_str_view_t backup_id;
+    cis_str_view_t key_id;
+    cis_str_view_t storage_locator;
+    cis_str_view_t wrapped_data_key;
+    cis_str_view_t content_nonce;
+    cis_str_view_t content_tag;
+    cis_str_view_t integrity_digest;
+    cis_str_view_t lifecycle_state;
+} cis_key_backup_record_t;
+
+typedef struct {
+    void *context;
+    /* 将密文写入受控存储；locator 由存储层验证并绑定到指定命名空间。 */
+    cis_status_t (*write)(void *context, cis_str_view_t locator,
+                          cis_bytes_view_t ciphertext, cis_error_t *error);
+    /* 读取备份密文到调用方缓冲区，输出长度由适配器设置。 */
+    cis_status_t (*read)(void *context, cis_str_view_t locator,
+                         cis_mut_bytes_t *ciphertext, cis_error_t *error);
+    /* 幂等删除备份对象；对象不存在按删除成功处理。 */
+    cis_status_t (*remove)(void *context, cis_str_view_t locator,
+                           cis_error_t *error);
+} cis_key_backup_storage_t;
+
+typedef cis_status_t (*cis_key_backup_insert_fn)(
+    cis_db_txn_t *txn, const cis_key_backup_record_t *record, cis_error_t *error);
+typedef cis_status_t (*cis_key_backup_update_state_fn)(
+    cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_str_view_t expected_state, cis_str_view_t new_state,
+    cis_error_t *error);
+
+/* 使用独立 DEK 加密私钥备份，SM2 公钥封装 DEK，并登记密文副本元数据。 */
+cis_status_t cis_key_backup_create(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    cis_db_txn_t *txn, cis_key_backup_insert_fn insert_record,
+    cis_str_view_t backup_id, cis_str_view_t key_id,
+    cis_str_view_t storage_locator, cis_bytes_view_t backup_public_der,
+    cis_bytes_view_t private_der, cis_error_t *error);
+
+/* 验证备份摘要、SM2 解封 DEK 和 SM4-GCM 标签后恢复原私钥 DER。 */
+cis_status_t cis_key_backup_restore(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    const cis_key_backup_record_t *record,
+    cis_bytes_view_t backup_private_der,
+    cis_mut_bytes_t *private_der, cis_error_t *error);
+
+/* 在独立事务中将有效副本冻结为销毁处理中；提交后再执行外部存储删除。 */
+cis_status_t cis_key_backup_begin_destroy(
+    cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error);
+
+/* 幂等删除外部密文对象并将副本状态置为已销毁；失败时保留销毁处理中。 */
+cis_status_t cis_key_backup_finish_destroy(
+    cis_db_txn_t *txn, cis_key_backup_storage_t *storage,
+    cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_str_view_t storage_locator,
+    cis_error_t *error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

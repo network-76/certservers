@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/platform/database/db.h"
 #include "certservers/modules/key/ports/key_repository.h"
+#include "certservers/modules/key/ports/key_backup.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,10 +44,13 @@ int main(void)
     const char *socket_path, *database, *username, *password;
     static const char key_id[] = "00000000-0000-4000-8000-000000000101";
     static const char protection_id[] = "00000000-0000-4000-8000-000000000102";
+    static const char backup_id[] = "00000000-0000-4000-8000-000000000103";
     static const uint8_t public_material[] = {0x30U, 0x01U, 0x00U};
     static const uint8_t encrypted_material[] = {0x81U, 0x82U, 0x83U};
     static const uint8_t nonce[12] = {1U,2U,3U,4U,5U,6U,7U,8U,9U,10U,11U,12U};
     static const uint8_t tag[16] = {1U,2U,3U,4U,5U,6U,7U,8U,9U,10U,11U,12U,13U,14U,15U,16U};
+    static const uint8_t wrapped_dek[16] = {0x31U};
+    static const uint8_t digest[32] = {0x41U};
     cis_db_config_t config;
     cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_READ_COMMITTED};
     cis_db_t *db = NULL;
@@ -54,9 +58,11 @@ int main(void)
     cis_key_record_t input;
     cis_key_list_record_t detail;
     cis_key_list_record_t rows[8];
+    cis_key_backup_record_t backup_input;
+    cis_key_backup_list_record_t backup_rows[8];
     cis_error_t error = {0};
-    size_t count = 0U, i;
-    int found = 0, result = 1;
+    size_t count = 0U, backup_count = 0U, i;
+    int found = 0, backup_found = 0, result = 1;
     cis_status_t status;
 
     if (!key_test_environment(&socket_path, &database, &username, &password)) {
@@ -109,6 +115,43 @@ int main(void)
             (cis_str_view_t){key_id, 36U})) {
         fprintf(stderr, "summary detail query failed: status=%d key=%s\n",
                 (int)status, error.message_key);
+        goto cleanup;
+    }
+    memset(&backup_input, 0, sizeof(backup_input));
+    backup_input.backup_id = (cis_str_view_t){backup_id, 36U};
+    backup_input.key_id = (cis_str_view_t){key_id, 36U};
+    backup_input.storage_locator = (cis_str_view_t){backup_id, 36U};
+    backup_input.wrapped_data_key = (cis_str_view_t){(const char *)wrapped_dek, sizeof(wrapped_dek)};
+    backup_input.content_nonce = (cis_str_view_t){(const char *)nonce, sizeof(nonce)};
+    backup_input.content_tag = (cis_str_view_t){(const char *)tag, sizeof(tag)};
+    backup_input.integrity_digest = (cis_str_view_t){(const char *)digest, sizeof(digest)};
+    backup_input.lifecycle_state = (cis_str_view_t){"CREATING", 8U};
+    status = cis_key_backup_repository_insert(txn, &backup_input, &error);
+    if (status != CIS_OK) {
+        fprintf(stderr, "backup insert failed: status=%d key=%s\\n",
+                (int)status, error.message_key);
+        goto cleanup;
+    }
+    memset(backup_rows, 0, sizeof(backup_rows));
+    status = cis_key_backup_repository_list_summary_by_key(
+        txn, (cis_str_view_t){key_id, 36U}, 0U, backup_rows, 8U,
+        &backup_count, &error);
+    if (status != CIS_OK) {
+        fprintf(stderr, "backup summary query failed: status=%d key=%s\\n",
+                (int)status, error.message_key);
+        goto cleanup;
+    }
+    for (i = 0U; i < backup_count; ++i) {
+        if (backup_rows[i].backup_id.len == 36U &&
+            memcmp(backup_rows[i].backup_id.data, backup_id, 36U) == 0 &&
+            backup_rows[i].key_id.len == 36U &&
+            memcmp(backup_rows[i].key_id.data, key_id, 36U) == 0 &&
+            backup_rows[i].lifecycle_state.len == 8U &&
+            memcmp(backup_rows[i].lifecycle_state.data, "CREATING", 8U) == 0)
+            backup_found = 1;
+    }
+    if (!backup_found) {
+        fputs("backup summary projection did not return inserted copy\\n", stderr);
         goto cleanup;
     }
     memset(rows, 0, sizeof(rows));

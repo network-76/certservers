@@ -355,6 +355,12 @@ cis_add_mariadb_adapter(cis_mariadb_authorization
 target_link_libraries(cis_mariadb_authorization PUBLIC cis_mariadb_identity)
 cis_add_mariadb_adapter(cis_mariadb_directory src/adapters/outbound/mariadb/directory/directory.c)
 cis_add_mariadb_adapter(cis_mariadb_network src/adapters/outbound/mariadb/network/network_authorization.c)
+cis_add_mariadb_adapter(cis_certificate_repository_mariadb
+    src/adapters/outbound/mariadb/certificate/certificate_repository.c
+)
+cis_add_mariadb_adapter(cis_issuer_repository_mariadb
+    src/adapters/outbound/mariadb/issuance/issuer_repository.c
+)
 cis_add_mariadb_adapter(cis_mariadb_audit
     src/adapters/outbound/mariadb/audit/audit.c
     src/adapters/outbound/mariadb/audit/audit_query.c
@@ -442,6 +448,23 @@ endif()
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+
+# 签发应用服务依赖密码服务与密钥模块公开接口，不直接依赖具体 MariaDB Repository。
+add_library(cis_issuance_service STATIC src/modules/issuance/issuance_service.c)
+target_include_directories(cis_issuance_service PUBLIC include)
+target_link_libraries(cis_issuance_service PUBLIC
+    cis_crypto_engine cis_key_service cis_platform_database
+)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_issuance_service PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(issuance_service_smoke tests/unit/issuance_service_smoke.c)
+target_link_libraries(issuance_service_smoke PRIVATE cis_issuance_service)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(issuance_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME issuance_service_smoke COMMAND issuance_service_smoke)
 
 # 运行时数据库配置与连接池生命周期适配；不将密码或 Connector/C 类型暴露给 HTTP 层。
 add_library(cis_runtime_database STATIC src/runtime/database.c)
@@ -881,7 +904,10 @@ if(CERTSERVERS_WITH_TONGSUO)
 
 
     # 证书业务密码提供者：铜锁 SM2 密钥生成及 SM2/SM3 签名验签。
-    add_library(cis_crypto_tongsuo STATIC src/adapters/outbound/tongsuo/crypto_engine.c)
+    add_library(cis_crypto_tongsuo STATIC
+        src/adapters/outbound/tongsuo/crypto_engine.c
+        src/adapters/outbound/tongsuo/x509.c
+    )
     target_include_directories(cis_crypto_tongsuo PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_crypto_tongsuo PUBLIC cis_crypto_engine "${TONGSUO_CRYPTO_LIBRARY}")
     set_target_properties(cis_crypto_tongsuo PROPERTIES

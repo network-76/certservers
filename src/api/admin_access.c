@@ -150,11 +150,13 @@ static int admin_json_parse_string(const char **cursor, const char *end,
 static int admin_parse_object(const cis_http_request_t *request,
                               admin_object_t *object)
 {
-    const char *cursor = (const char *)request->body;
-    const char *end = cursor + request->body_length;
+    const char *cursor;
+    const char *end;
     memset(object, 0, sizeof(*object));
     if (request->body == NULL || request->body_length == 0U ||
         request->body_length > 8192U) return 0;
+    cursor = (const char *)request->body;
+    end = cursor + request->body_length;
     admin_json_space(&cursor, end);
     if (cursor >= end || *cursor++ != '{') return 0;
     for (;;) {
@@ -178,9 +180,11 @@ static int admin_parse_object(const cis_http_request_t *request,
             if (!admin_json_parse_string(&cursor, end, field->value,
                 sizeof(field->value), &value_length)) return 0;
             field->type = 1U;
-        } else if (strncmp(cursor, "true", 4U) == 0) {
+        } else if ((size_t)(end - cursor) >= 4U &&
+                   memcmp(cursor, "true", 4U) == 0) {
             memcpy(field->value, "true", 5U); cursor += 4; field->type = 2U;
-        } else if (strncmp(cursor, "false", 5U) == 0) {
+        } else if ((size_t)(end - cursor) >= 5U &&
+                   memcmp(cursor, "false", 5U) == 0) {
             memcpy(field->value, "false", 6U); cursor += 5; field->type = 2U;
         } else {
             const char *start = cursor;

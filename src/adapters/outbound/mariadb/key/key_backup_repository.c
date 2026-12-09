@@ -120,3 +120,108 @@ cis_status_t cis_key_backup_repository_update_state(
     }
     return status;
 }
+
+
+/* 将数据库文本列复制到固定缓冲区；可空列以 NULL 视图返回。 */
+static cis_status_t key_backup_repository_read_text(
+    cis_db_stmt_t *stmt, size_t index, char *buffer, size_t capacity,
+    cis_str_view_t *out, cis_error_t *error)
+{
+    cis_db_value_t value;
+    cis_status_t status = cis_db_stmt_column(stmt, index, &value, error);
+    if (status != CIS_OK) return status;
+    if (value.type != CIS_DB_VALUE_TEXT || value.as.text.data == NULL ||
+        value.as.text.len == 0U || value.as.text.len >= capacity ||
+        memchr(value.as.text.data, '\\0', value.as.text.len) != NULL) {
+        key_backup_repository_error(error, CIS_ERR_INTEGRITY,
+                                    "key.backup.repository.invalid_text");
+        return CIS_ERR_INTEGRITY;
+    }
+    memcpy(buffer, value.as.text.data, value.as.text.len);
+    buffer[value.as.text.len] = '\\0';
+    *out = (cis_str_view_t){buffer, value.as.text.len};
+    return CIS_OK;
+}
+
+/* 将数据库二进制列复制到固定缓冲区。 */
+static cis_status_t key_backup_repository_read_bytes(
+    cis_db_stmt_t *stmt, size_t index, uint8_t *buffer, size_t capacity,
+    cis_str_view_t *out, cis_error_t *error)
+{
+    cis_db_value_t value;
+    cis_status_t status = cis_db_stmt_column(stmt, index, &value, error);
+    if (status != CIS_OK) return status;
+    if (value.type != CIS_DB_VALUE_BYTES || value.as.bytes.data == NULL ||
+        value.as.bytes.len == 0U || value.as.bytes.len > capacity) {
+        key_backup_repository_error(error, CIS_ERR_INTEGRITY,
+                                    "key.backup.repository.invalid_binary");
+        return CIS_ERR_INTEGRITY;
+    }
+    memcpy(buffer, value.as.bytes.data, value.as.bytes.len);
+    *out = (cis_str_view_t){(const char *)buffer, value.as.bytes.len};
+    return CIS_OK;
+}
+
+/* 按备份 ID 查询副本元数据；密文文件仍由独立存储端口读取。 */
+cis_status_t cis_key_backup_repository_find(
+    cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_key_backup_record_buffer_t *out_record, cis_error_t *error)
+{
+    static const char sql[] =
+        "SELECT backup_id,key_id,storage_locator,wrapped_data_key,content_nonce,"
+        "content_tag,integrity_digest,lifecycle_state "
+        "FROM cis_key_backup_copy WHERE backup_id=?";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    if (out_record != NULL) memset(out_record, 0, sizeof(*out_record));
+    if (txn == NULL || out_record == NULL ||
+        !key_backup_repository_text(backup_id, 36U)) {
+        key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
+                                    "key.backup.repository.find_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U},
+                                 &stmt, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_text(stmt, 0U, backup_id, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched == CIS_DB_FETCH_DONE) {
+        key_backup_repository_error(error, CIS_ERR_NOT_FOUND,
+                                    "key.backup.repository.not_found");
+        status = CIS_ERR_NOT_FOUND;
+    }
+    if (status == CIS_OK)
+        status = key_backup_repository_read_text(stmt, 0U, out_record->backup_id,
+            sizeof(out_record->backup_id), &out_record->record.backup_id, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_text(stmt, 1U, out_record->key_id,
+            sizeof(out_record->key_id), &out_record->record.key_id, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_text(stmt, 2U, out_record->storage_locator,
+            sizeof(out_record->storage_locator), &out_record->record.storage_locator, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_bytes(stmt, 3U, out_record->wrapped_data_key,
+            sizeof(out_record->wrapped_data_key), &out_record->record.wrapped_data_key, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_bytes(stmt, 4U, out_record->content_nonce,
+            sizeof(out_record->content_nonce), &out_record->record.content_nonce, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_bytes(stmt, 5U, out_record->content_tag,
+            sizeof(out_record->content_tag), &out_record->record.content_tag, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_bytes(stmt, 6U, out_record->integrity_digest,
+            sizeof(out_record->integrity_digest), &out_record->record.integrity_digest, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_read_text(stmt, 7U, out_record->lifecycle_state,
+            sizeof(out_record->lifecycle_state), &out_record->record.lifecycle_state, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK) {
+        memset(out_record, 0, sizeof(*out_record));
+        if (error != NULL && error->code == CIS_OK)
+            key_backup_repository_error(error, status,
+                                         "key.backup.repository.find_failed");
+    }
+    return status;
+}

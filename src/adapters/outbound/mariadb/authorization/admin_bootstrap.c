@@ -4,7 +4,7 @@
  * 本模块不读取密码明文、不生成密码哈希、不提交事务。
  */
 #include "certservers/modules/identity/ports/auth.h"
-#include "certservers/db/statement.h"
+#include "certservers/platform/database/statement.h"
 
 #include <stdio.h>
 #include <string.h>

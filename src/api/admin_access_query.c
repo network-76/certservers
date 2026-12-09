@@ -343,7 +343,7 @@ static cis_status_t admin_role_permissions_query(
         (cis_str_view_t){"auth.role.manage", 16U},
         (cis_str_view_t){"auth_role", 9U}, &scope, &txn, &error);
     if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
-    if (!admin_append(&writer, "{\\"data\\":{\\"items\\":[", 18U)) {
+    if (!admin_append(&writer, "{\"data\":{\"items\":[", 18U)) {
         cis_api_authorization_rollback(txn);
         admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
     }
@@ -359,7 +359,7 @@ static cis_status_t admin_role_permissions_query(
     }
     status = cis_api_authorization_commit(txn, &error);
     if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
-    response->body[writer.used] = '\\0';
+    response->body[writer.used] = '\0';
     response->body_length = writer.used;
     response->status_code = 200U;
     (void)snprintf(response->content_type, sizeof(response->content_type),

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+/* 将 NUL 结尾字符串转换为数据库接口使用的只读视图。 */
 static cis_str_view_t view_of(const char *s)
 {
     return (cis_str_view_t){s, strlen(s)};

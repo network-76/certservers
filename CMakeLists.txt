@@ -199,7 +199,7 @@ add_library(cis_directory_authentication STATIC
 )
 target_include_directories(cis_directory_authentication
     PUBLIC include
-    PRIVATE src/auth "${OPENLDAP_INCLUDE_DIR}"
+    PRIVATE src/modules/identity "${OPENLDAP_INCLUDE_DIR}"
 )
 target_link_libraries(cis_directory_authentication
     PUBLIC cis_repository cis_auth cis_config
@@ -229,9 +229,6 @@ add_library(cis_application STATIC
     src/application/authorization.c
     src/application/audit_query.c
     src/application/admin_access.c
-    src/modules/identity/application/authentication.c
-    src/modules/identity/application/local_authentication.c
-    src/modules/identity/application/auth_session.c
 )
 target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity)
 target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
@@ -475,7 +472,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(authz_application_integration
         tests/integration/authz_application_integration.c
     )
-    target_include_directories(authz_application_integration PRIVATE src/auth)
+    target_include_directories(authz_application_integration PRIVATE src/modules/identity)
     target_link_libraries(authz_application_integration PRIVATE cis_application Threads::Threads)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(authz_application_integration PRIVATE -Wall -Wextra -Wpedantic)
@@ -490,7 +487,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(audit_query_application_integration
         tests/integration/audit_query_application_integration.c
     )
-    target_include_directories(audit_query_application_integration PRIVATE src/auth)
+    target_include_directories(audit_query_application_integration PRIVATE src/modules/identity)
     target_link_libraries(audit_query_application_integration PRIVATE cis_application)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(audit_query_application_integration PRIVATE -Wall -Wextra -Wpedantic)
@@ -589,12 +586,12 @@ if(CERTSERVERS_WITH_TONGSUO)
 
     # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
     add_library(cis_authentication STATIC
-        src/application/local_authentication.c
+        src/modules/identity/application/local_authentication.c
         src/application/admin_bootstrap.c
-        src/application/auth_session.c
-        src/application/authentication.c
+        src/modules/identity/application/auth_session.c
+        src/modules/identity/application/authentication.c
     )
-    target_include_directories(cis_authentication PUBLIC include PRIVATE src/auth "${TONGSUO_INCLUDE_DIR}")
+    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_authentication PUBLIC
         cis_repository cis_auth cis_password_hash cis_directory_authentication
     )

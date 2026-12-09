@@ -123,7 +123,8 @@ message 是可展示的简要说明；details 仅包含可安全披露的字段�
 |---|---|---|
 | 登录 | POST /api/v1/auth/login | LDAP 人员或本地管理员登录 |
 | 注销 | POST /api/v1/auth/logout | 注销当前会话 |
-| 当前会话 | GET /api/v1/auth/session | 获取当前主体和权限摘要 |
+| 审计事件 | GET /api/v1/audit/events | 按权限分页查询审计事件 |
+| 当前会话 | GET /api/v1/auth/session | 查询当前会话认证状态（首版返回 authenticated 布尔值） |
 | 目录人员 | GET /api/v1/directory/persons | 查询同步人员 |
 | 目录设备 | GET /api/v1/directory/devices | 查询当前用户可见设备 |
 | 可申请网络 | GET /api/v1/authorization/networks | 获取当前主体可申请网络 |

@@ -168,7 +168,10 @@ static int key_api_parse_query(const char *target, uint64_t *offset,
             if (bit == 1U) {
                 if (parsed == 0U || parsed > KEY_API_PAGE_MAX) return 0;
                 *limit = (size_t)parsed;
-            } else *offset = (uint64_t)parsed;
+            } else {
+                if (parsed > UINT64_MAX - KEY_API_PAGE_MAX) return 0;
+                *offset = (uint64_t)parsed;
+            }
         }
         if (amp == NULL) break;
         query = amp + 1;

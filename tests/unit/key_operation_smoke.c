@@ -163,6 +163,7 @@ int main(void)
     cis_crypto_engine_t crypto;
     cis_online_protector_t protector;
     cis_key_service_t service;
+    cis_key_prepared_t prepared;
     cis_key_id_text_t key_id;
     uint8_t signature_data[16] = {0};
     cis_mut_bytes_t signature = {signature_data, sizeof(signature_data), 0U};
@@ -180,23 +181,27 @@ int main(void)
     service.crypto = &crypto;
     service.online_protector = &protector;
     service.online_protection_key_id = (cis_str_view_t){"online-primary", 14U};
-    if (cis_key_service_generate_software_sm2_auto(
-        &service, (cis_db_txn_t *)1, CIS_CRYPTO_KEY_USAGE_SIGN,
+    if (cis_key_service_prepare_software_sm2(
+        &service, CIS_CRYPTO_KEY_USAGE_SIGN,
         (cis_str_view_t){"CERTIFICATE_REQUEST", 19U},
         (cis_str_view_t){"request-auto", 12U},
-        fake_insert, &key_id, &error) != CIS_OK) return 1;
-    if (key_id.value[14] != '4' || key_id.value[19] != '8' ||
-        insert_count != 1U) return 2;
+        &prepared, &error) != CIS_OK) return 1;
+    key_id = prepared.key_id;
+    if (key_id.value[14] != '4' || key_id.value[19] != '8') return 2;
+    if (cis_key_service_persist_prepared(
+        (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) return 3;
+    cis_key_service_prepared_clear(&prepared);
+    if (insert_count != 1U) return 4;
     if (cis_key_service_sign(
         &service, (cis_db_txn_t *)1, (cis_str_view_t){key_id.value, 36U},
         fake_find, (cis_bytes_view_t){message_value, sizeof(message_value)},
-        &signature, &error) != CIS_OK) return 3;
-    if (signature.len != 1U || signature.data[0] != 0x7aU) return 4;
+        &signature, &error) != CIS_OK) return 5;
+    if (signature.len != 1U || signature.data[0] != 0x7aU) return 6;
     if (cis_key_service_verify(
         &service, (cis_db_txn_t *)1, (cis_str_view_t){key_id.value, 36U},
         fake_find, (cis_bytes_view_t){message_value, sizeof(message_value)},
-        (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) return 5;
-    if (lock_count != 2U) return 6;
+        (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) return 7;
+    if (lock_count != 2U) return 8;
     (void)printf("key operation workflow ready\n");
     return 0;
 }

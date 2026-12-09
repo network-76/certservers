@@ -201,7 +201,7 @@ cis_add_mariadb_adapter(cis_mariadb_audit
     src/adapters/outbound/mariadb/audit/audit.c
     src/adapters/outbound/mariadb/audit/audit_query.c
 )
-# 过渡聚合目标仅供尚未完成迁移的应用层调用方链接。
+# 应用层按实际使用的数据所有者显式链接 MariaDB 适配器，不设置聚合 Repository 目标。
 
 # 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
 # 身份句柄独立于数据库 Repository；仅认证模块内部拥有创建能力。

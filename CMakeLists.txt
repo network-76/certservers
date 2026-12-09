@@ -217,7 +217,7 @@ add_library(cis_auth STATIC
 
 # 身份目录认证应用服务不依赖 LDAP SDK；OpenLDAP 仅存在于出站适配器中。
 add_library(cis_directory_authentication STATIC
-    src/application/directory_authentication.c
+    src/modules/identity/application/directory_authentication.c
 )
 target_include_directories(cis_directory_authentication PUBLIC include PRIVATE src/modules/identity)
 target_link_libraries(cis_directory_authentication PUBLIC cis_repository cis_auth cis_config)

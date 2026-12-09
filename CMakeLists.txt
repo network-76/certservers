@@ -66,7 +66,7 @@ add_library(cis_key_service STATIC
     src/modules/key/key_operation.c
 )
 target_include_directories(cis_key_service PUBLIC include)
-target_link_libraries(cis_key_service PUBLIC cis_crypto_engine cis_key_protection)
+target_link_libraries(cis_key_service PUBLIC cis_crypto_engine cis_key_protection cis_platform_database)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_service PRIVATE -Wall -Wextra -Wpedantic)
 endif()

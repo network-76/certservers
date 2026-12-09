@@ -264,6 +264,11 @@ cis_status_t cis_crypto_engine_issue_x509_sm2(
          request->issuer_certificate_der.len != 0U) ||
         request->serial_number.data == NULL || request->serial_number.len == 0U ||
         request->serial_number.len > 20U ||
+        request->subject_der.len > CIS_CRYPTO_X509_SUBJECT_DER_MAX ||
+        request->public_key_der.len > CIS_CRYPTO_X509_PUBLIC_KEY_DER_MAX ||
+        request->subject_alt_name_extension_der.len >
+            CIS_CRYPTO_X509_SAN_EXTENSION_DER_MAX ||
+        request->key_usage_flags == 0U ||
         request->not_before_unix <= 0 ||
         request->not_after_unix <= request->not_before_unix ||
         (request->key_usage_flags & ~key_usage_allowed) != 0U ||

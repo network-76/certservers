@@ -52,6 +52,35 @@ cis_status_t cis_key_backup_service_destroy_all_for_key(
     cis_key_backup_list_by_key_fn list_by_key,
     cis_str_view_t key_id, cis_error_t *error);
 
+
+typedef cis_status_t (*cis_key_backup_key_precondition_fn)(
+    cis_db_txn_t *txn, cis_str_view_t key_id, cis_error_t *error);
+typedef cis_status_t (*cis_key_backup_key_state_fn)(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t expected_state, cis_str_view_t new_state,
+    cis_error_t *error);
+typedef cis_status_t (*cis_key_backup_key_destroy_fn)(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t expected_state, cis_error_t *error);
+typedef cis_status_t (*cis_key_backup_audit_fn)(
+    void *context, cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t event, cis_error_t *error);
+
+/* 完整销毁软件密钥：冻结密钥、销毁全部备份副本，再清除在线密钥密文。
+ * 调用方必须先完成管理员二次验证和授权；审计回调在对应状态事务内写入审计事件。
+ * 前置检查必须覆盖有效证书、活动任务及非备份形式的恢复材料。 */
+cis_status_t cis_key_backup_service_destroy_key_software(
+    cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_key_find_fn find_key_record,
+    cis_key_backup_find_fn find_backup_record,
+    cis_key_backup_update_state_fn update_backup_state,
+    cis_key_backup_list_by_key_fn list_backups,
+    cis_key_backup_key_precondition_fn check_preconditions,
+    cis_key_backup_key_state_fn update_key_state,
+    cis_key_backup_key_destroy_fn destroy_key_material,
+    cis_key_backup_audit_fn record_audit, void *audit_context,
+    cis_str_view_t key_id, cis_error_t *error);
+
 #ifdef __cplusplus
 }
 #endif

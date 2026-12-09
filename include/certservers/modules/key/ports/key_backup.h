@@ -58,10 +58,6 @@ cis_status_t cis_key_backup_repository_list_by_key(
     cis_db_txn_t *txn, cis_str_view_t key_id, uint64_t offset,
     cis_key_backup_record_buffer_t *records, size_t capacity,
     size_t *out_count, cis_error_t *error);
-typedef cis_status_t (*cis_key_backup_find_fn)(
-    cis_db_txn_t *txn, cis_str_view_t backup_id,
-    cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
-
 typedef cis_status_t (*cis_key_backup_update_state_fn)(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
     cis_str_view_t expected_state, cis_str_view_t new_state,

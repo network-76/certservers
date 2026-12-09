@@ -306,3 +306,27 @@ cis_status_t cis_crypto_engine_verify_x509_signature(
                                          issuer_certificate_der, error);
 }
 
+
+/* 验证叶到根的完整证书链；最多接受 16 张证书并由提供者执行信任校验。 */
+cis_status_t cis_crypto_engine_verify_x509_chain(
+    cis_crypto_engine_t *engine, const cis_bytes_view_t *chain_der,
+    size_t chain_count, cis_error_t *error)
+{
+    size_t i;
+    if (engine == NULL || engine->verify_x509_chain == NULL ||
+        chain_der == NULL || chain_count == 0U || chain_count > 16U) {
+        crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "crypto.x509.chain.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    for (i = 0U; i < chain_count; ++i) {
+        if (chain_der[i].data == NULL || chain_der[i].len == 0U ||
+            chain_der[i].len > CIS_CRYPTO_X509_CERTIFICATE_DER_MAX) {
+            crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT,
+                                "crypto.x509.chain.der_invalid");
+            return CIS_ERR_INVALID_ARGUMENT;
+        }
+    }
+    return engine->verify_x509_chain(engine->context, chain_der,
+                                     chain_count, error);
+}

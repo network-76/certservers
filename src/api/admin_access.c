@@ -6,7 +6,7 @@
 #include "certservers/api/admin_access.h"
 #include "admin_access_internal.h"
 #include "certservers/modules/identity/application/authentication.h"
-#include "certservers/auth/principal.h"
+#include "certservers/modules/identity/principal.h"
 #include <errno.h>
 #include <openssl/crypto.h>
 #include <stdio.h>

@@ -11,6 +11,7 @@ extern "C" {
 typedef struct {
     cis_crypto_engine_t *crypto;
     cis_online_protector_t *online_protector;
+    cis_str_view_t online_protection_key_id;
 } cis_key_service_t;
 
 /* 按调用方提供的唯一 KEY-ID 生成软件 SM2 密钥并加密私钥后写入事务。 */

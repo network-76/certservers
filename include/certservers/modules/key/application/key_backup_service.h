@@ -2,6 +2,7 @@
 #ifndef CERTSERVERS_MODULES_KEY_APPLICATION_KEY_BACKUP_SERVICE_H
 #define CERTSERVERS_MODULES_KEY_APPLICATION_KEY_BACKUP_SERVICE_H
 #include "certservers/modules/key/ports/key_backup.h"
+#include "certservers/modules/key/ports/key_repository.h"
 #ifdef __cplusplus
 extern "C" {
 #endif

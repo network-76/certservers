@@ -10,6 +10,7 @@
 #include "certservers/auth/principal.h"
 #include <errno.h>
 #include <inttypes.h>
+#include <openssl/crypto.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -217,6 +218,20 @@ static const admin_field_t *admin_field(const admin_object_t *object,
     for (i = 0U; i < object->count; ++i)
         if (strcmp(object->fields[i].key, name) == 0) return &object->fields[i];
     return NULL;
+}
+
+/* 拒绝接口未声明的 JSON 字段，防止客户端附带操作者或授权信息。 */
+static int admin_only_fields(const admin_object_t *object,
+                             const char *const *allowed, size_t allowed_count)
+{
+    size_t i, j;
+    for (i = 0U; i < object->count; ++i) {
+        int found = 0;
+        for (j = 0U; j < allowed_count; ++j)
+            if (strcmp(object->fields[i].key, allowed[j]) == 0) found = 1;
+        if (!found) return 0;
+    }
+    return 1;
 }
 
 /* 读取必需字符串字段，并验证非空和目标缓冲区边界。 */
@@ -444,6 +459,8 @@ static void admin_status_error(cis_http_response_t *response, cis_status_t statu
         admin_error(response, 400U, "INVALID_ARGUMENT");
     else if (status == CIS_ERR_NOT_FOUND)
         admin_error(response, 404U, "RESOURCE_NOT_FOUND");
+    else if (status == CIS_ERR_INVALID_STATE)
+        admin_error(response, 409U, "RESOURCE_CONFLICT");
     else if (status == CIS_ERR_CONFLICT)
         admin_error(response, 409U, "RESOURCE_CONFLICT");
     else if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
@@ -516,6 +533,44 @@ static cis_status_t admin_query(cis_http_response_t *response,
     return CIS_OK;
 }
 
+/* 查询指定角色的权限点集合；授权和查询在同一 READ COMMITTED 事务内完成。 */
+static cis_status_t admin_role_permissions_query(
+    cis_http_response_t *response, cis_runtime_authentication_t *runtime,
+    const cis_auth_principal_t *principal, uint64_t role_id)
+{
+    const cis_authz_scope_t scope = {CIS_AUTH_SCOPE_GLOBAL, {NULL, 0U}};
+    cis_db_txn_t *txn = NULL;
+    cis_error_t error = {0};
+    cis_status_t status;
+    admin_writer_t writer = {response->body, sizeof(response->body) - 1U, 0U, 0U};
+    status = cis_api_authorization_begin(runtime, principal,
+        (cis_str_view_t){"auth.role.manage", 16U},
+        (cis_str_view_t){"auth_role", 9U}, &scope, &txn, &error);
+    if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
+    if (!admin_append(&writer, "{\\"data\\":{\\"items\\":[", 18U)) {
+        cis_api_authorization_rollback(txn);
+        admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
+    }
+    status = cis_auth_management_list_role_permissions(
+        txn, role_id, admin_permission_row, &writer, &error);
+    if (status != CIS_OK) {
+        cis_api_authorization_rollback(txn);
+        admin_status_error(response, status); return CIS_OK;
+    }
+    if (!admin_append(&writer, "]}}", 3U)) {
+        cis_api_authorization_rollback(txn);
+        admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
+    }
+    status = cis_api_authorization_commit(txn, &error);
+    if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
+    response->body[writer.used] = '\\0';
+    response->body_length = writer.used;
+    response->status_code = 200U;
+    (void)snprintf(response->content_type, sizeof(response->content_type),
+                   "application/json; charset=utf-8");
+    return CIS_OK;
+}
+
 /* 解析 POST/PATCH/PUT/DELETE 管理命令并统一调用事务化应用服务。 */
 static cis_status_t admin_write(cis_http_request_t const *request,
     cis_http_response_t *response, cis_runtime_authentication_t *runtime,
@@ -531,6 +586,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     size_t password_hash_length = 0U;
     memset(&command, 0, sizeof(command));
     if (request->body_length > 0U && !admin_parse_object(request, &object)) {
+        OPENSSL_cleanse(&object, sizeof(object));
         admin_error(response, 400U, "INVALID_ARGUMENT"); return CIS_OK;
     }
     if (request->body_length == 0U) memset(&object, 0, sizeof(object));
@@ -538,8 +594,10 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     if (strcmp(path, "/api/v1/admin/accounts") == 0 &&
         strcmp(request->method, "POST") == 0) {
         cis_str_view_t login = {NULL, 0U}, display = {NULL, 0U};
+        static const char *const allowed[] = {"login_name", "display_name", "password"};
         const admin_field_t *password = admin_field(&object, "password");
-        if (!admin_string_field(&object, "login_name", &login, 1) ||
+        if (!admin_only_fields(&object, allowed, 3U) ||
+            !admin_string_field(&object, "login_name", &login, 1) ||
             !admin_string_field(&object, "display_name", &display, 0) ||
             password == NULL || password->type != 1U ||
             password->value[0] == '\0') goto invalid;
@@ -557,35 +615,45 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         command.password_hash = (cis_str_view_t){password_hash, password_hash_length};
     } else if (admin_path_id(path, "/api/v1/admin/accounts/", "/status", &id) &&
                strcmp(request->method, "PATCH") == 0) {
+        static const char *const allowed[] = {"account_status"};
         uint64_t account_status = 0U;
-        if (!admin_number_field(&object, "account_status", 3U,
+        if (!admin_only_fields(&object, allowed, 1U) ||
+            !admin_number_field(&object, "account_status", 3U,
                                 &account_status, 1) || account_status == 0U) goto invalid;
         command.operation = CIS_ADMIN_ACCESS_SET_ACCOUNT_STATUS;
         command.principal_id = id;
         command.account_status = (uint8_t)account_status;
     } else if (admin_path_id(path, "/api/v1/admin/principals/", "/status", &id) &&
                strcmp(request->method, "PATCH") == 0) {
-        if (!admin_bool_field(&object, "enabled", &enabled, 1)) goto invalid;
+        { static const char *const allowed[] = {"enabled"};
+          if (!admin_only_fields(&object, allowed, 1U) ||
+              !admin_bool_field(&object, "enabled", &enabled, 1)) goto invalid; }
         command.operation = CIS_ADMIN_ACCESS_SET_PRINCIPAL_ENABLED;
         command.principal_id = id; command.enabled = enabled;
     } else if (strcmp(path, "/api/v1/admin/roles") == 0 &&
                strcmp(request->method, "POST") == 0) {
+        static const char *const allowed[] = {"role_code", "role_name", "description"};
         cis_str_view_t code = {NULL, 0U}, name = {NULL, 0U}, description = {NULL, 0U};
-        if (!admin_string_field(&object, "role_code", &code, 1) ||
+        if (!admin_only_fields(&object, allowed, 3U) ||
+            !admin_string_field(&object, "role_code", &code, 1) ||
             !admin_string_field(&object, "role_name", &name, 1) ||
             !admin_string_field(&object, "description", &description, 0)) goto invalid;
         command.operation = CIS_ADMIN_ACCESS_CREATE_ROLE;
         command.role_code = code; command.role_name = name; command.description = description;
     } else if (admin_path_id(path, "/api/v1/admin/roles/", "", &id) &&
                strcmp(request->method, "PATCH") == 0) {
+        static const char *const allowed[] = {"role_name", "description"};
         cis_str_view_t name = {NULL, 0U}, description = {NULL, 0U};
-        if (!admin_string_field(&object, "role_name", &name, 1) ||
+        if (!admin_only_fields(&object, allowed, 2U) ||
+            !admin_string_field(&object, "role_name", &name, 1) ||
             !admin_string_field(&object, "description", &description, 0)) goto invalid;
         command.operation = CIS_ADMIN_ACCESS_UPDATE_ROLE;
         command.role_id = id; command.role_name = name; command.description = description;
     } else if (admin_path_id(path, "/api/v1/admin/roles/", "/status", &id) &&
                strcmp(request->method, "PATCH") == 0) {
-        if (!admin_bool_field(&object, "enabled", &enabled, 1)) goto invalid;
+        { static const char *const allowed[] = {"enabled"};
+          if (!admin_only_fields(&object, allowed, 1U) ||
+              !admin_bool_field(&object, "enabled", &enabled, 1)) goto invalid; }
         command.operation = CIS_ADMIN_ACCESS_SET_ROLE_ENABLED;
         command.role_id = id; command.enabled = enabled;
     } else if (strncmp(path, "/api/v1/admin/roles/", 20U) == 0 &&
@@ -598,7 +666,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         size_t role_length;
         char *end = NULL;
         unsigned long long role_number, permission_number;
-        if (separator == NULL) goto invalid;
+        if (separator == NULL || object.count != 0U) goto invalid;
         role_length = (size_t)(separator - role_start);
         if (role_length == 0U || role_length >= sizeof(role_text) ||
             strlen(separator + 13U) == 0U ||
@@ -615,9 +683,11 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         command.enabled = strcmp(request->method, "PUT") == 0 ? 1U : 0U;
     } else if (strcmp(path, "/api/v1/admin/assignments") == 0 &&
                strcmp(request->method, "POST") == 0) {
+        static const char *const allowed[] = {"principal_id", "role_id", "scope_type", "scope_object_id"};
         uint64_t scope_type = 0U;
         cis_str_view_t scope_object = {NULL, 0U};
-        if (!admin_number_field(&object, "principal_id", UINT64_MAX, &id, 1) || id == 0U ||
+        if (!admin_only_fields(&object, allowed, 4U) ||
+            !admin_number_field(&object, "principal_id", UINT64_MAX, &id, 1) || id == 0U ||
             !admin_number_field(&object, "role_id", UINT64_MAX, &secondary_id, 1) ||
             secondary_id == 0U ||
             !admin_number_field(&object, "scope_type", 3U, &scope_type, 1) ||
@@ -646,7 +716,8 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     status = cis_admin_access_execute(
         cis_runtime_authentication_admin_access_service(runtime),
         principal, &command, &result_id, &error);
-    if (password_hash_length > 0U) memset(password_hash, 0, sizeof(password_hash));
+    if (password_hash_length > 0U) OPENSSL_cleanse(password_hash, sizeof(password_hash));
+    OPENSSL_cleanse(&object, sizeof(object));
     if (status != CIS_OK) goto failed;
     response->status_code = strcmp(request->method, "DELETE") == 0 ? 204U : 200U;
     if (response->status_code == 204U) { response->body_length = 0U; return CIS_OK; }
@@ -655,14 +726,17 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     (void)snprintf(response->body, sizeof(response->body),
                    "{\"data\":{\"id\":%" PRIu64 "}}", result_id);
     response->body_length = strlen(response->body);
+    OPENSSL_cleanse(&object, sizeof(object));
     return CIS_OK;
 
 invalid:
-    if (password_hash_length > 0U) memset(password_hash, 0, sizeof(password_hash));
+    if (password_hash_length > 0U) OPENSSL_cleanse(password_hash, sizeof(password_hash));
+    OPENSSL_cleanse(&object, sizeof(object));
     admin_error(response, 400U, "INVALID_ARGUMENT");
     return CIS_OK;
 failed:
-    if (password_hash_length > 0U) memset(password_hash, 0, sizeof(password_hash));
+    if (password_hash_length > 0U) OPENSSL_cleanse(password_hash, sizeof(password_hash));
+    OPENSSL_cleanse(&object, sizeof(object));
     admin_status_error(response, status);
     return CIS_OK;
 }
@@ -683,10 +757,10 @@ cis_status_t cis_api_admin_access_handle(
     if (strcmp(request->method, "GET") == 0) {
         if (strcmp(path, "/api/v1/admin/accounts") == 0) {
             permission = "admin.account.manage"; resource = "admin_account";
+        } else if (admin_path_id(path, "/api/v1/admin/roles/", "/permissions", &after_id)) {
+            return admin_role_permissions_query(response, runtime, principal, after_id);
         } else if (strcmp(path, "/api/v1/admin/roles") == 0 ||
-                   strcmp(path, "/api/v1/admin/permissions") == 0 ||
-                   (strncmp(path, "/api/v1/admin/roles/", 20U) == 0 &&
-                    strstr(path, "/permissions") != NULL)) {
+                   strcmp(path, "/api/v1/admin/permissions") == 0) {
             permission = "auth.role.manage"; resource = "auth_role";
         } else if (strcmp(path, "/api/v1/admin/assignments") == 0) {
             permission = "auth.assignment.manage"; resource = "auth_assignment";

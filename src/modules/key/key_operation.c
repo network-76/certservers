@@ -193,9 +193,9 @@ cis_status_t cis_key_service_create_sm2_csr(
     status = key_operation_validate_signing_record(
         &record->record, key_id, service->online_protection_key_id, error);
     if (status == CIS_OK) {
+        unlocked = 1;
         status = cis_online_protector_unlock(service->online_protector,
                                              &online_key, error);
-        if (status == CIS_OK) unlocked = 1;
     }
     if (status == CIS_OK && online_key.len != 16U) {
         status = CIS_ERR_INTEGRITY;

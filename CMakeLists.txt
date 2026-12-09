@@ -237,6 +237,8 @@ add_executable(public_header_smoke
     tests/unit/public_header_certificate_repository.c
     tests/unit/public_header_issuer_repository.c
     tests/unit/public_header_issuance_service.c
+    tests/unit/public_header_certificate_file_storage.c
+    tests/unit/public_header_issuer_state.c
     tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
@@ -926,6 +928,21 @@ if(CERTSERVERS_WITH_TONGSUO)
         target_compile_options(issuance_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME issuance_service_smoke COMMAND issuance_service_smoke)
+
+    add_library(cis_issuer_domain STATIC src/modules/issuance/issuer_state.c)
+    target_include_directories(cis_issuer_domain PUBLIC include)
+    add_executable(issuer_state_smoke tests/unit/issuer_state_smoke.c)
+    target_link_libraries(issuer_state_smoke PRIVATE cis_issuer_domain)
+    add_test(NAME issuer_state_smoke COMMAND issuer_state_smoke)
+
+    add_library(cis_certificate_file_storage STATIC src/adapters/outbound/storage/certificate_file_storage.c)
+    target_include_directories(cis_certificate_file_storage PUBLIC include)
+    add_executable(certificate_file_storage_smoke tests/unit/certificate_file_storage_smoke.c)
+    target_link_libraries(certificate_file_storage_smoke PRIVATE cis_certificate_file_storage)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(certificate_file_storage_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME certificate_file_storage_smoke COMMAND certificate_file_storage_smoke)
 
     # 启用铜锁时，将密码服务、密钥管理、签发和认证服务接入进程级组合根。
     target_link_libraries(cis_bootstrap PUBLIC

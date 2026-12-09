@@ -817,8 +817,14 @@ if(CERTSERVERS_WITH_TONGSUO)
     endif()
     add_test(NAME tongsuo_crypto_engine_smoke COMMAND tongsuo_crypto_engine_smoke)
 
-    # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
-    target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)
+    # 启用铜锁时，将密码服务、密钥管理和认证服务接入进程级组合根。
+    target_link_libraries(cis_bootstrap PUBLIC
+        cis_runtime_authentication
+        cis_crypto_tongsuo
+        cis_key_service
+        cis_key_repository_mariadb
+        cis_systemd_credential_protector
+    )
 
     # 请求级会话中间件统一验证 Cookie、创建主体句柄并执行 CSRF 防护。
     add_library(cis_api_session STATIC src/api/session_middleware.c)

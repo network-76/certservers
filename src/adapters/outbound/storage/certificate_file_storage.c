@@ -45,7 +45,7 @@ static int certificate_file_open_directory(const char *path, cis_error_t *error)
     }
     fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0 || fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode) ||
-        (info.st_mode & 0022) != 0) {
+        info.st_uid != geteuid() || (info.st_mode & 0077) != 0) {
         if (fd >= 0) close(fd);
         certificate_file_error(error, CIS_ERR_PERMISSION_DENIED,
                                "certificate.storage.directory_unsafe");
@@ -72,7 +72,7 @@ static cis_status_t certificate_file_compare(int dirfd, const char *name,
         ssize_t count = read(fd, buffer + offset, expected.len - offset);
         if (count <= 0) {
             close(fd);
-            certificate_file_error(error, CIS_ERR_IO,
+            certificate_file_error(error, CIS_ERR_INTERNAL,
                                    "certificate.storage.read_failed");
             return CIS_ERR_IO;
         }
@@ -96,6 +96,7 @@ cis_status_t cis_certificate_file_store(const char *directory,
     struct stat info;
     size_t offset = 0U;
     int dirfd = -1, fd = -1;
+    temp_name[0] = '\0';
     cis_status_t status = CIS_ERR_IO;
     if (!certificate_file_id_valid(certificate_id) || der.data == NULL ||
         der.len == 0U || der.len > CIS_CRYPTO_X509_CERTIFICATE_DER_MAX) {

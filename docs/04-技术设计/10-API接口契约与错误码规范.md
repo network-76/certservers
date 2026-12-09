@@ -272,7 +272,7 @@ HTTP Router 负责身份认证上下文建立，不代替业务授权。每个�
 - `usage`：可选，`SIGN` 或 `ENCRYPT`。
 - `state`：可选，`ACTIVE`、`DESTROYING` 或 `DESTROYED`。
 
-响应字段仅包含 `key_id`、`algorithm`、`key_usage`、`protection_mode`、`storage_kind`、`lifecycle_state`、`owner_object_type` 和 `owner_object_id`。列表通过 `has_more` 与 `next_offset` 返回下一页信息。
+密钥响应字段仅包含 `key_id`、`algorithm`、`key_usage`、`protection_mode`、`storage_kind`、`lifecycle_state`、`owner_object_type` 和 `owner_object_id`。备份副本响应仅包含 `backup_id`、`key_id` 和 `lifecycle_state`。列表通过 `has_more` 与 `next_offset` 返回下一页信息。
 
 Repository 为列表和详情提供专用摘要投影 SQL，查询语句不选择私钥密文、在线保护密钥 ID、硬件句柄或备份恢复材料。API 不返回数据库内部主键，也不将完整密钥记录缓冲区序列化到响应。
 

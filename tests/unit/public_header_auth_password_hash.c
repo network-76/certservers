@@ -1,5 +1,5 @@
 /* 验证密码派生公共头文件可独立包含，不要求系统 OpenSSL 头文件。 */
-#include "certservers/auth/password_hash.h"
+#include "certservers/modules/identity/ports/password_hasher.h"
 
 int cis_public_header_auth_password_hash_smoke(void)
 {

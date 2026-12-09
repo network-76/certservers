@@ -66,7 +66,7 @@ add_library(cis_key_service STATIC
     src/modules/key/key_operation.c
 )
 target_include_directories(cis_key_service PUBLIC include)
-target_link_libraries(cis_key_service PUBLIC cis_crypto_engine cis_key_protection cis_platform_database)
+target_link_libraries(cis_key_service PUBLIC cis_crypto_engine cis_key_protection)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_service PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -128,9 +128,7 @@ add_library(cis_key_backup_application STATIC
     src/modules/key/key_backup_service.c
 )
 target_include_directories(cis_key_backup_application PUBLIC include)
-target_link_libraries(cis_key_backup_application PUBLIC
-    cis_key_backup cis_platform_database
-)
+target_link_libraries(cis_key_backup_application PUBLIC cis_key_backup)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_backup_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -329,6 +327,8 @@ add_library(cis_platform_database STATIC
     src/platform/database/migration.c
 )
 target_include_directories(cis_platform_database PUBLIC include)
+target_link_libraries(cis_key_service PUBLIC cis_platform_database)
+target_link_libraries(cis_key_backup_application PUBLIC cis_platform_database)
 
 # MariaDB 持久化适配器按业务数据所有权拆分；Repository 接口由各模块 ports 定义。
 function(cis_add_mariadb_adapter target)

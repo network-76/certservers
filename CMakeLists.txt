@@ -904,8 +904,17 @@ if(CERTSERVERS_WITH_TONGSUO)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_admin_access PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+    add_library(cis_api_key_management STATIC src/api/key_management.c)
+    target_include_directories(cis_api_key_management PUBLIC include)
+    target_link_libraries(cis_api_key_management PUBLIC
+        cis_api_authorization cis_key_repository_mariadb
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_key_management PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
     target_link_libraries(cis_http_inbound PUBLIC
-        cis_api_authentication cis_api_audit cis_api_session cis_api_admin_access
+        cis_api_authentication cis_api_audit cis_api_session
+        cis_api_admin_access cis_api_key_management
     )
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
     target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)

@@ -92,11 +92,10 @@ add_library(cis_platform_config STATIC
     src/platform/config/config.c
 )
 target_include_directories(cis_platform_config PUBLIC include)
-add_library(cis_config ALIAS cis_platform_config)
 # 身份模块的密码策略解析属于身份业务配置，不属于通用平台配置。
 add_library(cis_identity_config STATIC src/modules/identity/password_hash_config.c)
 target_include_directories(cis_identity_config PUBLIC include)
-target_link_libraries(cis_identity_config PUBLIC cis_config)
+target_link_libraries(cis_identity_config PUBLIC cis_platform_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_identity_config PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -108,7 +107,7 @@ target_link_libraries(cis_identity_password_records PUBLIC cis_identity_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_identity_password_records PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-target_link_libraries(cis PRIVATE cis_config)
+target_link_libraries(cis PRIVATE cis_platform_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_config PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -116,7 +115,7 @@ endif()
 add_executable(config_parser_smoke
     tests/unit/config_parser_smoke.c
 )
-target_link_libraries(config_parser_smoke PRIVATE cis_config)
+target_link_libraries(config_parser_smoke PRIVATE cis_platform_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(config_parser_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -142,7 +141,6 @@ add_library(cis_platform_http STATIC
     src/platform/http/server.c
 )
 target_include_directories(cis_platform_http PUBLIC include)
-add_library(cis_http ALIAS cis_platform_http)
 target_link_libraries(cis_platform_http PUBLIC Threads::Threads)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_http PRIVATE -Wall -Wextra -Wpedantic)
@@ -152,7 +150,7 @@ add_library(cis_api STATIC
     src/api/health.c
 )
 target_include_directories(cis_api PUBLIC include)
-target_link_libraries(cis_api PUBLIC cis_http)
+target_link_libraries(cis_api PUBLIC cis_platform_http)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_api PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -174,7 +172,6 @@ add_library(cis_platform_database STATIC
     src/platform/database/migration.c
 )
 target_include_directories(cis_platform_database PUBLIC include)
-add_library(cis_db ALIAS cis_platform_database)
 
 # MariaDB 持久化适配器按业务数据所有权拆分；Repository 接口由各模块 ports 定义。
 function(cis_add_mariadb_adapter target)
@@ -217,7 +214,7 @@ add_library(cis_directory_authentication STATIC
     src/modules/identity/application/directory_authentication.c
 )
 target_include_directories(cis_directory_authentication PUBLIC include PRIVATE src/modules/identity)
-target_link_libraries(cis_directory_authentication PUBLIC cis_mariadb_identity cis_mariadb_directory cis_auth cis_config)
+target_link_libraries(cis_directory_authentication PUBLIC cis_mariadb_identity cis_mariadb_directory cis_auth cis_platform_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -269,7 +266,7 @@ endif()
 # 运行时数据库配置与连接池生命周期适配；不将密码或 Connector/C 类型暴露给 HTTP 层。
 add_library(cis_runtime_database STATIC src/runtime/database.c)
 target_include_directories(cis_runtime_database PUBLIC include)
-target_link_libraries(cis_runtime_database PUBLIC cis_db cis_config)
+target_link_libraries(cis_runtime_database PUBLIC cis_platform_database cis_platform_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_runtime_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -293,7 +290,7 @@ add_test(NAME mariadb_connector_smoke COMMAND mariadb_connector_smoke)
 add_executable(cis-migrate
     tools/cis_migrate.c
 )
-target_link_libraries(cis-migrate PRIVATE cis_db)
+target_link_libraries(cis-migrate PRIVATE cis_platform_database)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis-migrate PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -306,7 +303,7 @@ set_tests_properties(cis_migrate_help PROPERTIES
 add_executable(db_api_smoke
     tests/unit/db_api_smoke.c
 )
-target_link_libraries(db_api_smoke PRIVATE cis_db)
+target_link_libraries(db_api_smoke PRIVATE cis_platform_database)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(db_api_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -317,7 +314,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(db_transaction_integration
         tests/integration/db_transaction_integration.c
     )
-    target_link_libraries(db_transaction_integration PRIVATE cis_db Threads::Threads)
+    target_link_libraries(db_transaction_integration PRIVATE cis_platform_database Threads::Threads)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(db_transaction_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -330,7 +327,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(db_statement_integration
         tests/integration/db_statement_integration.c
     )
-    target_link_libraries(db_statement_integration PRIVATE cis_db)
+    target_link_libraries(db_statement_integration PRIVATE cis_platform_database)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(db_statement_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -343,7 +340,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(db_dml_integration
         tests/integration/db_dml_integration.c
     )
-    target_link_libraries(db_dml_integration PRIVATE cis_db)
+    target_link_libraries(db_dml_integration PRIVATE cis_platform_database)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(db_dml_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -356,7 +353,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(db_migration_integration
         tests/integration/db_migration_integration.c
     )
-    target_link_libraries(db_migration_integration PRIVATE cis_db)
+    target_link_libraries(db_migration_integration PRIVATE cis_platform_database)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(db_migration_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -590,11 +587,11 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
     endif()
 
     # HTTP 入站适配器只负责路由分发，底层传输由 cis_platform_http 提供。
-    add_library(cis_http_inbound STATIC src/adapters/inbound/http/router.c)
-    target_include_directories(cis_http_inbound PUBLIC include PRIVATE src/adapters/inbound/http)
-    target_link_libraries(cis_http_inbound PUBLIC cis_api)
+    add_library(cis_platform_http_inbound STATIC src/adapters/inbound/http/router.c)
+    target_include_directories(cis_platform_http_inbound PUBLIC include PRIVATE src/adapters/inbound/http)
+    target_link_libraries(cis_platform_http_inbound PUBLIC cis_api)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_http_inbound PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(cis_platform_http_inbound PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
     # Bootstrap 是唯一组合根，负责配置、数据库、目录认证和运行时服务的创建销毁。
@@ -606,10 +603,10 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_bootstrap PRIVATE -Wall -Wextra -Wpedantic)
     endif()
-    target_link_libraries(cis PRIVATE cis_bootstrap cis_http_inbound)
+    target_link_libraries(cis PRIVATE cis_bootstrap cis_platform_http_inbound)
     add_executable(http_router_smoke tests/unit/http_router_smoke.c)
     target_include_directories(http_router_smoke PRIVATE include src/adapters/inbound/http)
-    target_link_libraries(http_router_smoke PRIVATE cis_http_inbound)
+    target_link_libraries(http_router_smoke PRIVATE cis_platform_http_inbound)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(http_router_smoke PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -689,9 +686,9 @@ if(CERTSERVERS_WITH_TONGSUO)
 
     # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
     target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)
-    target_link_libraries(cis_http_inbound PUBLIC cis_api_authentication cis_api_audit)
+    target_link_libraries(cis_platform_http_inbound PUBLIC cis_api_authentication cis_api_audit)
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
-    target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
+    target_compile_definitions(cis_platform_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
     target_link_libraries(http_router_smoke PRIVATE cis_password_hash_tongsuo)
     target_link_libraries(bootstrap_smoke PRIVATE cis_password_hash_tongsuo)
     target_link_libraries(cis PRIVATE cis_password_hash_tongsuo)
@@ -709,7 +706,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     # 首次管理员初始化命令仅在铜锁可用时构建，避免链接系统 OpenSSL。
     add_executable(cis-admin-init src/tools/admin_init.c)
     target_include_directories(cis-admin-init PRIVATE include "${TONGSUO_INCLUDE_DIR}")
-    target_link_libraries(cis-admin-init PRIVATE cis_config cis_identity_config cis_authentication cis_password_hash_tongsuo)
+    target_link_libraries(cis-admin-init PRIVATE cis_platform_config cis_identity_config cis_authentication cis_password_hash_tongsuo)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis-admin-init PRIVATE -Wall -Wextra -Wpedantic)
     endif()

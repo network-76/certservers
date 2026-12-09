@@ -40,6 +40,12 @@ cis_status_t cis_authentication_login_directory(
     char *out_token, size_t token_capacity, size_t *out_token_length,
     cis_error_t *out_error);
 
+/* 使用本地身份服务的当前密码策略为新增管理账号生成哈希记录。 */
+cis_status_t cis_authentication_hash_local_password(
+    cis_authentication_service_t *service, cis_bytes_view_t password,
+    char *out_hash, size_t hash_capacity, size_t *out_hash_length,
+    cis_error_t *out_error);
+
 /* 注销当前会话；令牌只用于服务端摘要查询，不写入日志或数据库。 */
 cis_status_t cis_authentication_logout(
     cis_authentication_service_t *service, cis_str_view_t token,

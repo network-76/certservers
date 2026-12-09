@@ -3,8 +3,7 @@
  * 所有查询先执行精确权限点检查，再在同一 READ COMMITTED 事务中读取 Repository。
  */
 #include "admin_access_internal.h"
-#include "certservers/api/authorization.h"
-#include "certservers/modules/authorization/ports/auth_management.h"
+#include "certservers/modules/authorization/application/admin_access_query.h"
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -269,58 +268,45 @@ static void admin_status_error(cis_http_response_t *response, cis_status_t statu
 /* 执行带权限检查的只读查询，并在成功后提交查询事务。 */
 static cis_status_t admin_query(cis_http_response_t *response,
     cis_runtime_authentication_t *runtime, const cis_auth_principal_t *principal,
-    const char *permission, const char *resource, const char *path,
-    const char *target)
+    const char *path, const char *target)
 {
-    const cis_authz_scope_t scope = {CIS_AUTH_SCOPE_GLOBAL, {NULL, 0U}};
-    cis_db_txn_t *txn = NULL;
+    cis_admin_access_service_t *service =
+        cis_runtime_authentication_admin_access_service(runtime);
+    cis_admin_access_page_t page = {0U, 0U, ADMIN_PAGE_DEFAULT};
+    cis_admin_access_page_result_t page_result = {0U, 0U};
     cis_error_t error = {0};
     cis_status_t status;
-    uint32_t page_size;
-    uint64_t after_id, principal_id;
-    uint8_t more = 0U;
-    uint64_t next = 0U;
     admin_writer_t writer = {response->body, sizeof(response->body) - 1U, 0U, 0U};
-    if (!admin_parse_query(target, &page_size, &after_id, &principal_id)) {
+    if (!admin_parse_query(target, &page.page_size, &page.after_id,
+                           &page.principal_id)) {
         admin_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
     }
-    status = cis_api_authorization_begin(runtime, principal,
-        (cis_str_view_t){permission, strlen(permission)},
-        (cis_str_view_t){resource, strlen(resource)}, &scope, &txn, &error);
-    if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
     if (!admin_append(&writer, "{\"data\":{\"items\":[", 18U)) {
-        cis_api_authorization_rollback(txn);
         admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
     }
     if (strcmp(path, "/api/v1/admin/accounts") == 0) {
-        status = cis_auth_management_list_admin_accounts(txn, after_id, page_size,
-            admin_account_row, &writer, &more, &next, &error);
+        status = cis_admin_access_list_admin_accounts(service, principal, &page,
+            admin_account_row, &writer, &page_result, &error);
     } else if (strcmp(path, "/api/v1/admin/roles") == 0) {
-        status = cis_auth_management_list_roles(txn, after_id, page_size,
-            admin_role_row, &writer, &more, &next, &error);
+        status = cis_admin_access_list_roles(service, principal, &page,
+            admin_role_row, &writer, &page_result, &error);
     } else if (strcmp(path, "/api/v1/admin/permissions") == 0) {
-        status = cis_auth_management_list_permissions(txn, after_id, page_size,
-            admin_permission_row, &writer, &more, &next, &error);
+        status = cis_admin_access_list_permissions(service, principal, &page,
+            admin_permission_row, &writer, &page_result, &error);
     } else {
-        status = cis_auth_management_list_assignments(txn, principal_id, after_id,
-            page_size, admin_assignment_row, &writer, &more, &next, &error);
+        status = cis_admin_access_list_assignments(service, principal, &page,
+            admin_assignment_row, &writer, &page_result, &error);
     }
-    if (status != CIS_OK) {
-        cis_api_authorization_rollback(txn);
-        admin_status_error(response, status); return CIS_OK;
-    }
+    if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
     if (!admin_append(&writer, "],\"has_more\":", 13U) ||
-        !admin_json_bool(&writer, more != 0U) ||
+        !admin_json_bool(&writer, page_result.has_more != 0U) ||
         !admin_append(&writer, ",\"next_after_id\":", 17U) ||
-        (more != 0U && !admin_json_u64(&writer, next)) ||
-        (more == 0U && !admin_append(&writer, "null", 4U)) ||
+        (page_result.has_more != 0U && !admin_json_u64(&writer, page_result.next_after_id)) ||
+        (page_result.has_more == 0U && !admin_append(&writer, "null", 4U)) ||
         !admin_append(&writer, "}}", 2U)) {
-        cis_api_authorization_rollback(txn);
         admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
     }
-    status = cis_api_authorization_commit(txn, &error);
-    if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
     response->body[writer.used] = '\0';
     response->body_length = writer.used;
     response->status_code = 200U;
@@ -334,31 +320,20 @@ static cis_status_t admin_role_permissions_query(
     cis_http_response_t *response, cis_runtime_authentication_t *runtime,
     const cis_auth_principal_t *principal, uint64_t role_id)
 {
-    const cis_authz_scope_t scope = {CIS_AUTH_SCOPE_GLOBAL, {NULL, 0U}};
-    cis_db_txn_t *txn = NULL;
+    cis_admin_access_service_t *service =
+        cis_runtime_authentication_admin_access_service(runtime);
     cis_error_t error = {0};
     cis_status_t status;
     admin_writer_t writer = {response->body, sizeof(response->body) - 1U, 0U, 0U};
-    status = cis_api_authorization_begin(runtime, principal,
-        (cis_str_view_t){"auth.role.manage", 16U},
-        (cis_str_view_t){"auth_role", 9U}, &scope, &txn, &error);
-    if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
     if (!admin_append(&writer, "{\"data\":{\"items\":[", 18U)) {
-        cis_api_authorization_rollback(txn);
         admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
     }
-    status = cis_auth_management_list_role_permissions(
-        txn, role_id, admin_permission_row, &writer, &error);
-    if (status != CIS_OK) {
-        cis_api_authorization_rollback(txn);
-        admin_status_error(response, status); return CIS_OK;
-    }
-    if (!admin_append(&writer, "]}}", 3U)) {
-        cis_api_authorization_rollback(txn);
-        admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
-    }
-    status = cis_api_authorization_commit(txn, &error);
+    status = cis_admin_access_list_role_permissions(
+        service, principal, role_id, admin_permission_row, &writer, &error);
     if (status != CIS_OK) { admin_status_error(response, status); return CIS_OK; }
+    if (!admin_append(&writer, "]}}", 3U)) {
+        admin_error(response, 500U, "INTERNAL_ERROR"); return CIS_OK;
+    }
     response->body[writer.used] = '\0';
     response->body_length = writer.used;
     response->status_code = 200U;
@@ -367,14 +342,12 @@ static cis_status_t admin_role_permissions_query(
     return CIS_OK;
 }
 
-
 /* 分派管理员账号、角色、权限点目录及角色分配只读查询。 */
 cis_status_t cis_api_admin_access_query_handle(
     const cis_http_request_t *request, cis_http_response_t *response,
     cis_runtime_authentication_t *runtime,
     const cis_auth_principal_t *principal, const char *path)
 {
-    const char *permission = NULL, *resource = NULL;
     uint64_t role_id = 0U;
     if (request == NULL || response == NULL || runtime == NULL ||
         principal == NULL || path == NULL) return CIS_ERR_INVALID_ARGUMENT;
@@ -384,14 +357,10 @@ cis_status_t cis_api_admin_access_query_handle(
         }
         return admin_role_permissions_query(response, runtime, principal, role_id);
     }
-    if (strcmp(path, "/api/v1/admin/accounts") == 0) {
-        permission = "admin.account.manage"; resource = "admin_account";
-    } else if (strcmp(path, "/api/v1/admin/roles") == 0 ||
-               strcmp(path, "/api/v1/admin/permissions") == 0) {
-        permission = "auth.role.manage"; resource = "auth_role";
-    } else if (strcmp(path, "/api/v1/admin/assignments") == 0) {
-        permission = "auth.assignment.manage"; resource = "auth_assignment";
-    } else return CIS_ERR_NOT_FOUND;
-    return admin_query(response, runtime, principal, permission, resource,
-                       path, request->target);
+    if (strcmp(path, "/api/v1/admin/accounts") != 0 &&
+        strcmp(path, "/api/v1/admin/roles") != 0 &&
+        strcmp(path, "/api/v1/admin/permissions") != 0 &&
+        strcmp(path, "/api/v1/admin/assignments") != 0)
+        return CIS_ERR_NOT_FOUND;
+    return admin_query(response, runtime, principal, path, request->target);
 }

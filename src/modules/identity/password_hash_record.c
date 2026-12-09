@@ -4,7 +4,16 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <openssl/crypto.h>
+
+/* 清理敏感缓冲区；通过 volatile 写入避免编译器删除清理操作。 */
+static void password_record_cleanse(void *buffer, size_t length)
+{
+    volatile unsigned char *bytes = (volatile unsigned char *)buffer;
+    while (bytes != NULL && length > 0U) {
+        *bytes++ = 0U;
+        --length;
+    }
+}
 
 /* 写入密码哈希记录模块的统一错误信息。 */
 static void password_record_error(
@@ -58,7 +67,7 @@ static int password_record_hex_decode(
         int high = password_record_hex_value(encoded.data[index]);
         int low = password_record_hex_value(encoded.data[index + 1U]);
         if (high < 0 || low < 0) {
-            OPENSSL_cleanse(output, capacity);
+            password_record_cleanse(output, capacity);
             return 0;
         }
         output[index / 2U] = (uint8_t)((high << 4) | low);
@@ -329,10 +338,10 @@ cis_status_t cis_password_hash_record_create(
     status = CIS_OK;
 
 cleanup:
-    OPENSSL_cleanse(salt, sizeof(salt));
-    OPENSSL_cleanse(hash, sizeof(hash));
+    password_record_cleanse(salt, sizeof(salt));
+    password_record_cleanse(hash, sizeof(hash));
     if (status != CIS_OK && out_record != NULL && record_capacity > 0U) {
-        OPENSSL_cleanse(out_record, record_capacity);
+        password_record_cleanse(out_record, record_capacity);
         out_record[0] = '\0';
         *out_record_length = 0U;
     }
@@ -396,8 +405,8 @@ cis_status_t cis_password_hash_record_verify(
     }
 
 cleanup:
-    OPENSSL_cleanse(salt, sizeof(salt));
-    OPENSSL_cleanse(expected_hash, sizeof(expected_hash));
-    OPENSSL_cleanse(actual_hash, sizeof(actual_hash));
+    password_record_cleanse(salt, sizeof(salt));
+    password_record_cleanse(expected_hash, sizeof(expected_hash));
+    password_record_cleanse(actual_hash, sizeof(actual_hash));
     return status;
 }

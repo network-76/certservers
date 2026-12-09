@@ -42,6 +42,14 @@ cis_status_t cis_key_service_prepare_software_sm2(
     cis_key_service_t *service, cis_crypto_key_usage_t usage,
     cis_str_view_t owner_object_type, cis_str_view_t owner_object_id,
     cis_key_prepared_t *out_prepared, cis_error_t *error);
+/* 完整创建用例：先在事务外生成并保护密钥，再在短事务中登记元数据。
+ * 若提交结果未知，out_key_id 仍保留生成的 KEY-ID，供调用方核对数据库状态。 */
+cis_status_t cis_key_service_create_software_sm2(
+    cis_db_t *database, cis_key_service_t *service,
+    cis_crypto_key_usage_t usage,
+    cis_str_view_t owner_object_type, cis_str_view_t owner_object_id,
+    cis_key_repository_insert_fn insert_record,
+    cis_key_id_text_t *out_key_id, cis_error_t *error);
 /* 在调用方事务中仅登记已准备好的密钥元数据；不执行密码操作。 */
 cis_status_t cis_key_service_persist_prepared(
     cis_db_txn_t *txn, cis_key_repository_insert_fn insert_record,

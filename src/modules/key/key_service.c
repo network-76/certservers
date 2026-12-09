@@ -48,7 +48,7 @@ cis_status_t cis_key_service_prepare_software_sm2(
     if (out_prepared != NULL) memset(out_prepared, 0, sizeof(*out_prepared));
     if (service == NULL || service->crypto == NULL ||
         service->online_protector == NULL ||
-        !key_service_text_valid(service->online_protection_key_id, 64U) ||
+        !key_service_text_valid(service->online_protection_key_id, 36U) ||
         (usage != CIS_CRYPTO_KEY_USAGE_SIGN && usage != CIS_CRYPTO_KEY_USAGE_ENCRYPT) ||
         !key_service_text_valid(owner_object_type, 48U) ||
         !key_service_text_valid(owner_object_id, 128U) ||

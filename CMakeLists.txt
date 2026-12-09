@@ -78,6 +78,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_systemd_credential_protector PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+add_executable(systemd_credential_smoke tests/unit/systemd_credential_smoke.c)
+target_link_libraries(systemd_credential_smoke PRIVATE cis_systemd_credential_protector)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(systemd_credential_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME systemd_credential_smoke COMMAND systemd_credential_smoke)
+
+
 add_executable(key_service_smoke tests/unit/key_service_smoke.c)
 target_link_libraries(key_service_smoke PRIVATE cis_key_service)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

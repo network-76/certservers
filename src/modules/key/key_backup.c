@@ -246,9 +246,9 @@ cis_status_t cis_key_backup_verify_storage(
     uint8_t difference = 0U;
     cis_status_t status;
     if (engine == NULL || storage == NULL || storage->read == NULL ||
-        record == NULL || !key_backup_text_valid(record->backup_id, 36U) ||
-        !key_backup_text_valid(record->key_id, 36U) ||
-        !key_backup_text_valid(record->storage_locator, 512U) ||
+        record == NULL || !key_backup_text_valid(record->backup_id, 36U) || record->backup_id.len != 36U ||
+        !key_backup_text_valid(record->key_id, 36U) || record->key_id.len != 36U ||
+        !key_backup_text_valid(record->storage_locator, 512U) || record->storage_locator.len != 36U ||
         record->content_nonce.data == NULL ||
         record->content_nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
         record->content_tag.data == NULL ||
@@ -296,7 +296,7 @@ cis_status_t cis_key_backup_activate(
     cis_str_view_t backup_id, cis_error_t *error)
 {
     if (txn == NULL || update_state == NULL ||
-        !key_backup_text_valid(backup_id, 36U)) {
+        !key_backup_text_valid(backup_id, 36U) || backup_id.len != 36U) {
         key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
                          "key.backup.activate.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
@@ -341,9 +341,9 @@ cis_status_t cis_key_backup_restore(
     if (engine == NULL || storage == NULL || storage->read == NULL ||
         record == NULL || private_der == NULL || private_der->data == NULL ||
         backup_private_der.data == NULL || backup_private_der.len == 0U ||
-        !key_backup_text_valid(record->backup_id, 36U) ||
-        !key_backup_text_valid(record->key_id, 36U) ||
-        !key_backup_text_valid(record->storage_locator, 512U) ||
+        !key_backup_text_valid(record->backup_id, 36U) || record->backup_id.len != 36U ||
+        !key_backup_text_valid(record->key_id, 36U) || record->key_id.len != 36U ||
+        !key_backup_text_valid(record->storage_locator, 512U) || record->storage_locator.len != 36U ||
         record->lifecycle_state.data == NULL || record->lifecycle_state.len != 6U ||
         memcmp(record->lifecycle_state.data, "ACTIVE", 6U) != 0 ||
         record->content_nonce.data == NULL || record->content_nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
@@ -416,7 +416,7 @@ cis_status_t cis_key_backup_begin_destroy(
     cis_str_view_t backup_id, cis_error_t *error)
 {
     if (txn == NULL || update_state == NULL ||
-        !key_backup_text_valid(backup_id, 36U)) {
+        !key_backup_text_valid(backup_id, 36U) || backup_id.len != 36U) {
         key_backup_error(error, CIS_ERR_INVALID_ARGUMENT, "key.backup.destroy.begin_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
@@ -445,7 +445,7 @@ cis_status_t cis_key_backup_finish_destroy(
 {
     cis_status_t status;
     if (txn == NULL || update_state == NULL ||
-        !key_backup_text_valid(backup_id, 36U)) {
+        !key_backup_text_valid(backup_id, 36U) || backup_id.len != 36U) {
         key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
                          "key.backup.destroy.finish_invalid");
         return CIS_ERR_INVALID_ARGUMENT;

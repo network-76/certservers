@@ -462,14 +462,55 @@ static cis_status_t auth_logout(const cis_http_request_t *request,
     return CIS_OK;
 }
 
+/* 将文本安全编码为 JSON 字符串，防止显示名或角色名称注入响应。 */
+static int auth_json_output_string(char *buffer, size_t capacity,
+                                   size_t *used, const char *value)
+{
+    const unsigned char *cursor = (const unsigned char *)value;
+    if (*used >= capacity) return 0;
+    buffer[(*used)++] = '"';
+    while (*cursor != 0U) {
+        char escaped[7];
+        size_t length = 1U;
+        if (*cursor == '"' || *cursor == '\\') {
+            escaped[0] = '\\'; escaped[1] = (char)*cursor; length = 2U;
+        } else if (*cursor < 0x20U) {
+            (void)snprintf(escaped, sizeof(escaped), "\\u%04x",
+                           (unsigned int)*cursor);
+            length = 6U;
+        } else escaped[0] = (char)*cursor;
+        if (length > capacity - *used) return 0;
+        memcpy(buffer + *used, escaped, length);
+        *used += length;
+        ++cursor;
+    }
+    if (*used >= capacity) return 0;
+    buffer[(*used)++] = '"';
+    return 1;
+}
+
+/* 追加有界格式化文本；缓冲区不足时失败，不保留部分响应。 */
+static int auth_json_append_format(char *buffer, size_t capacity,
+                                   size_t *used, const char *format,
+                                   unsigned int number)
+{
+    int length;
+    if (*used >= capacity) return 0;
+    length = snprintf(buffer + *used, capacity - *used, format, number);
+    if (length < 0 || (size_t)length >= capacity - *used) return 0;
+    *used += (size_t)length;
+    return 1;
+}
+
 /* 查询当前会话；每个请求单独验证并释放主体句柄，不缓存身份对象。 */
 static cis_status_t auth_session(const cis_http_request_t *request,
                                  cis_http_response_t *response,
                                  cis_runtime_authentication_t *runtime)
 {
     const char *token = NULL;
-    size_t token_length = 0U;
+    size_t token_length = 0U, used = 0U, i;
     cis_auth_principal_t *principal = NULL;
+    cis_auth_session_view_t view;
     cis_error_t error = {0};
     cis_status_t status;
     if (!auth_cookie_value(request, AUTH_COOKIE_SESSION, &token, &token_length) ||
@@ -480,17 +521,77 @@ static cis_status_t auth_session(const cis_http_request_t *request,
     status = cis_auth_session_authenticate(
         cis_runtime_authentication_session_service(runtime),
         (cis_str_view_t){token, token_length}, &principal, &error);
-    if (principal != NULL) cis_auth_principal_release(principal);
-    if (status != CIS_OK) {
+    if (status != CIS_OK || principal == NULL) {
+        if (principal != NULL) cis_auth_principal_release(principal);
         auth_http_error(response, 401U, "AUTHENTICATION_REQUIRED");
         return CIS_OK;
     }
+    status = cis_auth_session_describe(
+        cis_runtime_authentication_session_service(runtime), principal,
+        &view, &error);
+    cis_auth_principal_release(principal);
+    if (status != CIS_OK) {
+        if (status == CIS_ERR_RESOURCE_EXHAUSTED)
+            auth_http_error(response, 503U, "SERVICE_UNAVAILABLE");
+        else if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
+                 status == CIS_ERR_TIMEOUT || status == CIS_ERR_RETRYABLE)
+            auth_http_error(response, 503U, "SERVICE_UNAVAILABLE");
+        else auth_http_error(response, 401U, "AUTHENTICATION_REQUIRED");
+        return CIS_OK;
+    }
+    if (!auth_json_append_format(response->body, sizeof(response->body), &used,
+        "{\"data\":{\"authenticated\":true,\"principal_type\":%u,\"display_name\":",
+        (unsigned int)view.principal_type)) goto response_too_large;
+    if (view.has_display_name != 0U) {
+        if (!auth_json_output_string(response->body, sizeof(response->body),
+                                     &used, view.display_name))
+            goto response_too_large;
+    } else {
+        if (sizeof(response->body) - used < 5U) goto response_too_large;
+        memcpy(response->body + used, "null", 4U); used += 4U;
+    }
+    if (sizeof(response->body) - used < 11U) goto response_too_large;
+    memcpy(response->body + used, ",\"roles\":[", 10U); used += 10U;
+    for (i = 0U; i < view.role_count; ++i) {
+        const cis_auth_session_role_view_t *role = &view.roles[i];
+        if (i > 0U) {
+            if (used + 1U >= sizeof(response->body)) goto response_too_large;
+            response->body[used++] = ',';
+        }
+        if (sizeof(response->body) - used < 10U) goto response_too_large;
+        memcpy(response->body + used, "{\"code\":", 8U); used += 8U;
+        if (!auth_json_output_string(response->body, sizeof(response->body),
+                                     &used, role->code))
+            goto response_too_large;
+        if (sizeof(response->body) - used < 9U) goto response_too_large;
+        memcpy(response->body + used, ",\"name\":", 8U); used += 8U;
+        if (!auth_json_output_string(response->body, sizeof(response->body),
+                                     &used, role->name))
+            goto response_too_large;
+        if (!auth_json_append_format(response->body, sizeof(response->body),
+            &used, ",\"scope_type\":%u,\"scope_object_id\":",
+            (unsigned int)role->scope_type))
+            goto response_too_large;
+        if (!auth_json_output_string(response->body, sizeof(response->body),
+                                     &used, role->scope_object_id))
+            goto response_too_large;
+        if (used + 2U >= sizeof(response->body)) goto response_too_large;
+        response->body[used++] = '}';
+    }
+    if (used + 3U >= sizeof(response->body)) goto response_too_large;
+    response->body[used++] = ']';
+    response->body[used++] = '}';
+    response->body[used] = '\0';
+    response->body_length = used;
     response->status_code = 200U;
     (void)snprintf(response->content_type, sizeof(response->content_type),
                    "application/json; charset=utf-8");
-    (void)snprintf(response->body, sizeof(response->body),
-                   "{\"data\":{\"authenticated\":true}}");
-    response->body_length = strlen(response->body);
+    OPENSSL_cleanse(&view, sizeof(view));
+    return CIS_OK;
+
+response_too_large:
+    OPENSSL_cleanse(&view, sizeof(view));
+    auth_http_error(response, 500U, "INTERNAL_ERROR");
     return CIS_OK;
 }
 

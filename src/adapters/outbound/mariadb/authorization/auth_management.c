@@ -3,7 +3,7 @@
  * 所有查询借用调用方事务；回调字符串仅在回调期间有效，不读取密码哈希。
  */
 #include "certservers/repository/auth_management.h"
-#include "certservers/db/statement.h"
+#include "certservers/platform/database/statement.h"
 #include <stdio.h>
 #include <string.h>
 

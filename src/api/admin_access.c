@@ -338,7 +338,7 @@ static cis_status_t admin_account_row(const cis_admin_account_record_t *row,
 {
     admin_writer_t *w = (admin_writer_t *)context;
     (void)error;
-    if (!admin_json_item_start(w) || !admin_append(w, "{\"principal_id\":", 15U) ||
+    if (!admin_json_item_start(w) || !admin_append(w, "{\"principal_id\":", 16U) ||
         !admin_json_u64(w, row->principal_id) ||
         !admin_append(w, ",\"login_name\":", 14U) ||
         !admin_json_view(w, row->login_name) ||
@@ -346,7 +346,7 @@ static cis_status_t admin_account_row(const cis_admin_account_record_t *row,
         !admin_json_view(w, row->display_name) ||
         !admin_append(w, ",\"principal_enabled\":", 21U) ||
         !admin_json_bool(w, row->principal_enabled != 0U) ||
-        !admin_append(w, ",\"account_status\":", 17U) ||
+        !admin_append(w, ",\"account_status\":", 18U) ||
         !admin_json_u64(w, row->account_status) ||
         !admin_append(w, ",\"failed_login_count\":", 22U) ||
         !admin_json_u64(w, row->failed_login_count) ||
@@ -368,11 +368,11 @@ static cis_status_t admin_role_row(const cis_auth_role_record_t *row,
         !admin_json_view(w, row->role_code) ||
         !admin_append(w, ",\"role_name\":", 13U) ||
         !admin_json_view(w, row->role_name) ||
-        !admin_append(w, ",\"description\":", 14U) ||
+        !admin_append(w, ",\"description\":", 15U) ||
         !admin_json_view(w, row->description) ||
-        !admin_append(w, ",\"is_builtin\":", 13U) ||
+        !admin_append(w, ",\"is_builtin\":", 14U) ||
         !admin_json_bool(w, row->is_builtin != 0U) ||
-        !admin_append(w, ",\"enabled\":", 10U) ||
+        !admin_append(w, ",\"enabled\":", 11U) ||
         !admin_json_bool(w, row->enabled != 0U) ||
         !admin_append(w, ",\"permission_count\":", 20U) ||
         !admin_json_u64(w, row->permission_count) ||
@@ -394,7 +394,7 @@ static cis_status_t admin_permission_row(const cis_auth_permission_record_t *row
         !admin_json_view(w, row->resource_type) ||
         !admin_append(w, ",\"action_code\":", 15U) ||
         !admin_json_view(w, row->action_code) ||
-        !admin_append(w, ",\"description\":", 14U) ||
+        !admin_append(w, ",\"description\":", 15U) ||
         !admin_json_view(w, row->description) ||
         !admin_append(w, "}", 1U)) return CIS_ERR_RESOURCE_EXHAUSTED;
     return CIS_OK;
@@ -408,7 +408,7 @@ static cis_status_t admin_assignment_row(const cis_auth_assignment_record_t *row
     (void)error;
     if (!admin_json_item_start(w) || !admin_append(w, "{\"assignment_id\":", 17U) ||
         !admin_json_u64(w, row->assignment_id) ||
-        !admin_append(w, ",\"principal_id\":", 15U) ||
+        !admin_append(w, ",\"principal_id\":", 16U) ||
         !admin_json_u64(w, row->principal_id) ||
         !admin_append(w, ",\"role_id\":", 11U) ||
         !admin_json_u64(w, row->role_id) ||
@@ -418,9 +418,9 @@ static cis_status_t admin_assignment_row(const cis_auth_assignment_record_t *row
         !admin_json_view(w, row->role_name) ||
         !admin_append(w, ",\"scope_type\":", 14U) ||
         !admin_json_u64(w, row->scope_type) ||
-        !admin_append(w, ",\"scope_object_id\":", 18U) ||
+        !admin_append(w, ",\"scope_object_id\":", 19U) ||
         !admin_json_view(w, row->scope_object_id) ||
-        !admin_append(w, ",\"enabled\":", 10U) ||
+        !admin_append(w, ",\"enabled\":", 11U) ||
         !admin_json_bool(w, row->enabled != 0U) ||
         !admin_append(w, ",\"valid_from\":", 14U) ||
         !admin_json_view(w, row->valid_from) ||

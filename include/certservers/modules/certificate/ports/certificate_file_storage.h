@@ -3,9 +3,18 @@
 #define CERTSERVERS_MODULES_CERTIFICATE_PORTS_CERTIFICATE_FILE_STORAGE_H
 #include "certservers/common/bytes.h"
 #include "certservers/common/error.h"
+#include "certservers/common/string.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
+typedef struct { const char *directory; } cis_certificate_file_storage_context_t;
+/* 直接适配签发应用服务的证书存储回调。 */
+cis_status_t cis_certificate_file_storage_store_callback(
+    void *context, cis_str_view_t certificate_id,
+    cis_bytes_view_t der, cis_error_t *error);
+/* 直接适配签发应用服务的文件清理回调。 */
+cis_status_t cis_certificate_file_storage_remove_callback(
+    void *context, cis_str_view_t certificate_id, cis_error_t *error);
 /* 在预先创建且权限为 0700 的目录中原子保存 <UUID>.der，重复写入仅接受完全相同内容。 */
 cis_status_t cis_certificate_file_store(const char *directory,
     const char *certificate_id, cis_bytes_view_t der, cis_error_t *error);

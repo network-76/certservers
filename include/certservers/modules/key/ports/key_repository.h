@@ -2,6 +2,7 @@
 #ifndef CERTSERVERS_MODULES_KEY_PORTS_KEY_REPOSITORY_H
 #define CERTSERVERS_MODULES_KEY_PORTS_KEY_REPOSITORY_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "certservers/platform/database/db.h"
 
@@ -27,6 +28,9 @@ typedef struct {
 } cis_key_record_t;
 
 /* 插入密钥元数据；key_id 必须为新生成且从未使用的标识。 */
+typedef cis_status_t (*cis_key_repository_insert_fn)(
+    cis_db_txn_t *txn, const cis_key_record_t *record, cis_error_t *error);
+
 cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
                                        const cis_key_record_t *record,
                                        cis_error_t *error);

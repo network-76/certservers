@@ -85,6 +85,7 @@ int main(int argc, char **argv)
     server_config = cis_bootstrap_http_config(runtime);
     health = cis_bootstrap_health_state(runtime);
     status = cis_http_router_create(cis_bootstrap_authentication(runtime),
+                                    cis_bootstrap_key_service(runtime),
                                     health, &router);
     if (status != CIS_OK) {
         fprintf(stderr, "unable to create HTTP router (status=%d)\n", (int)status);

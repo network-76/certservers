@@ -15,7 +15,7 @@ static int test_begin_rejects_missing_context(void)
     cis_status_t status;
     memset(&error, 0, sizeof(error));
     status = cis_api_authorization_begin(
-        NULL, NULL, (cis_str_view_t){"certificate.issue", 18U},
+        NULL, NULL, (cis_str_view_t){"certificate.issue", 17U},
         (cis_str_view_t){"certificate", 11U}, NULL, &txn, &error);
     return status == CIS_ERR_INVALID_ARGUMENT && txn == NULL &&
         strcmp(error.message_key, "api.authorization.invalid_arguments") == 0;

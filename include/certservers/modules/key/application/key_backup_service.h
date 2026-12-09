@@ -12,7 +12,7 @@ typedef cis_status_t (*cis_key_backup_find_fn)(
     cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
 typedef cis_status_t (*cis_key_backup_key_find_fn)(
     cis_db_txn_t *txn, cis_str_view_t key_id,
-    cis_key_record_buffer_t *out_record, cis_error_t *error);
+    cis_key_list_record_t *out_record, cis_error_t *error);
 
 /* 创建软件密钥备份；分阶段提交 CREATING、写入/验证密文，再提交 ACTIVE。 */
 cis_status_t cis_key_backup_service_create_software(

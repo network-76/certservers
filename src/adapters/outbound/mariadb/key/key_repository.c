@@ -174,3 +174,138 @@ cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
     }
     return status;
 }
+
+
+/* 将数据库文本列复制到固定缓冲区；可空列以 NULL 视图返回。 */
+static cis_status_t key_repository_read_text(
+    cis_db_stmt_t *stmt, size_t index, char *buffer, size_t capacity,
+    cis_str_view_t *out, int nullable, cis_error_t *error)
+{
+    cis_db_value_t value;
+    cis_status_t status = cis_db_stmt_column(stmt, index, &value, error);
+    if (status != CIS_OK) return status;
+    if (value.type == CIS_DB_VALUE_NULL && nullable) {
+        *out = (cis_str_view_t){NULL, 0U};
+        return CIS_OK;
+    }
+    if (value.type != CIS_DB_VALUE_TEXT || value.as.text.data == NULL ||
+        value.as.text.len == 0U || value.as.text.len >= capacity ||
+        memchr(value.as.text.data, '\\0', value.as.text.len) != NULL) {
+        key_repository_error(error, CIS_ERR_INTEGRITY,
+                             "key.repository.invalid_text_column");
+        return CIS_ERR_INTEGRITY;
+    }
+    memcpy(buffer, value.as.text.data, value.as.text.len);
+    buffer[value.as.text.len] = '\\0';
+    *out = (cis_str_view_t){buffer, value.as.text.len};
+    return CIS_OK;
+}
+
+/* 将数据库二进制列复制到固定缓冲区；可空列以 NULL 视图返回。 */
+static cis_status_t key_repository_read_bytes(
+    cis_db_stmt_t *stmt, size_t index, uint8_t *buffer, size_t capacity,
+    cis_str_view_t *out, int nullable, cis_error_t *error)
+{
+    cis_db_value_t value;
+    cis_status_t status = cis_db_stmt_column(stmt, index, &value, error);
+    if (status != CIS_OK) return status;
+    if (value.type == CIS_DB_VALUE_NULL && nullable) {
+        *out = (cis_str_view_t){NULL, 0U};
+        return CIS_OK;
+    }
+    if (value.type != CIS_DB_VALUE_BYTES || value.as.bytes.data == NULL ||
+        value.as.bytes.len == 0U || value.as.bytes.len > capacity) {
+        key_repository_error(error, CIS_ERR_INTEGRITY,
+                             "key.repository.invalid_binary_column");
+        return CIS_ERR_INTEGRITY;
+    }
+    memcpy(buffer, value.as.bytes.data, value.as.bytes.len);
+    *out = (cis_str_view_t){(const char *)buffer, value.as.bytes.len};
+    return CIS_OK;
+}
+
+/* 查询密钥元数据并复制所有列；绝不解封或返回明文私钥。 */
+cis_status_t cis_key_repository_find(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_record_buffer_t *out_record, cis_error_t *error)
+{
+    static const char sql[] =
+        "SELECT key_id,algorithm,key_usage,protection_mode,storage_kind,"
+        "lifecycle_state,owner_object_type,owner_object_id,public_material,"
+        "encrypted_private_material,private_material_nonce,private_material_tag,"
+        "protection_key_id,hardware_key_ref "
+        "FROM cis_key_object WHERE key_id=?";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    if (out_record != NULL) memset(out_record, 0, sizeof(*out_record));
+    if (txn == NULL || out_record == NULL ||
+        !key_repository_text_valid(key_id, 36U)) {
+        key_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
+                             "key.repository.find.invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    key_repository_error(error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, error);
+    if (status == CIS_OK)
+        status = key_repository_bind_text(stmt, 0U, key_id, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched == CIS_DB_FETCH_DONE) {
+        key_repository_error(error, CIS_ERR_NOT_FOUND, "key.repository.not_found");
+        status = CIS_ERR_NOT_FOUND;
+    }
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 0U, out_record->key_id,
+            sizeof(out_record->key_id), &out_record->record.key_id, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 1U, out_record->algorithm,
+            sizeof(out_record->algorithm), &out_record->record.algorithm, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 2U, out_record->key_usage,
+            sizeof(out_record->key_usage), &out_record->record.key_usage, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 3U, out_record->protection_mode,
+            sizeof(out_record->protection_mode), &out_record->record.protection_mode, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 4U, out_record->storage_kind,
+            sizeof(out_record->storage_kind), &out_record->record.storage_kind, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 5U, out_record->lifecycle_state,
+            sizeof(out_record->lifecycle_state), &out_record->record.lifecycle_state, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 6U, out_record->owner_object_type,
+            sizeof(out_record->owner_object_type), &out_record->record.owner_object_type, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 7U, out_record->owner_object_id,
+            sizeof(out_record->owner_object_id), &out_record->record.owner_object_id, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_bytes(stmt, 8U, out_record->public_material,
+            sizeof(out_record->public_material), &out_record->record.public_material, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_bytes(stmt, 9U, out_record->encrypted_private_material,
+            sizeof(out_record->encrypted_private_material),
+            &out_record->record.encrypted_private_material, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_bytes(stmt, 10U, out_record->private_material_nonce,
+            sizeof(out_record->private_material_nonce),
+            &out_record->record.private_material_nonce, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_bytes(stmt, 11U, out_record->private_material_tag,
+            sizeof(out_record->private_material_tag),
+            &out_record->record.private_material_tag, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 12U, out_record->protection_key_id,
+            sizeof(out_record->protection_key_id), &out_record->record.protection_key_id, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_bytes(stmt, 13U, out_record->hardware_key_ref,
+            sizeof(out_record->hardware_key_ref), &out_record->record.hardware_key_ref, 1, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK) {
+        memset(out_record, 0, sizeof(*out_record));
+        if (error != NULL && error->code == CIS_OK)
+            key_repository_error(error, status, "key.repository.find_failed");
+    }
+    return status;
+}

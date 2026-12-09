@@ -294,7 +294,7 @@ static int cis_http_response_headers_valid(const cis_http_response_t *response)
 static void cis_http_write_response(int descriptor,
                                     const cis_http_response_t *response)
 {
-    char header[16384];
+    char header[32768];
     const char *reason = "Internal Server Error";
     int length;
     size_t used, i;

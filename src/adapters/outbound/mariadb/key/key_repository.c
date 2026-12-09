@@ -1,0 +1,174 @@
+/* 中文模块说明：MariaDB 密钥元数据持久化适配器；只保存加密私钥材料或硬件引用。 */
+#include "certservers/modules/key/ports/key_repository.h"
+#include "certservers/platform/database/statement.h"
+#include <stdio.h>
+#include <string.h>
+
+/* 设置稳定错误键，不暴露 SQL、绑定值或密钥材料。 */
+static void key_repository_error(cis_error_t *error, cis_status_t status,
+                                 const char *key)
+{
+    if (error == NULL) return;
+    memset(error, 0, sizeof(*error));
+    error->code = status;
+    (void)snprintf(error->message_key, sizeof(error->message_key), "%s", key);
+}
+
+/* 校验元数据文本视图，拒绝空值、超长值和内嵌 NUL。 */
+static int key_repository_text_valid(cis_str_view_t value, size_t maximum)
+{
+    return value.data != NULL && value.len > 0U && value.len <= maximum &&
+           memchr(value.data, '\0', value.len) == NULL;
+}
+
+/* 绑定文本参数；语句层会复制输入数据。 */
+static cis_status_t key_repository_bind_text(cis_db_stmt_t *stmt, size_t index,
+                                             cis_str_view_t text, cis_error_t *error)
+{
+    cis_db_value_t value;
+    memset(&value, 0, sizeof(value));
+    value.type = CIS_DB_VALUE_TEXT;
+    value.as.text = text;
+    return cis_db_stmt_bind(stmt, index, &value, error);
+}
+
+/* 绑定二进制参数；不将私钥密文误当作文本处理。 */
+static cis_status_t key_repository_bind_bytes(cis_db_stmt_t *stmt, size_t index,
+                                              cis_str_view_t bytes, cis_error_t *error)
+{
+    cis_db_value_t value;
+    memset(&value, 0, sizeof(value));
+    value.type = CIS_DB_VALUE_BYTES;
+    value.as.bytes = (cis_bytes_view_t){(const uint8_t *)bytes.data, bytes.len};
+    return cis_db_stmt_bind(stmt, index, &value, error);
+}
+
+/* 绑定 SQL NULL，用于软件/硬件模式互斥的存储字段。 */
+static cis_status_t key_repository_bind_null(cis_db_stmt_t *stmt, size_t index,
+                                             cis_error_t *error)
+{
+    cis_db_value_t value;
+    memset(&value, 0, sizeof(value));
+    value.type = CIS_DB_VALUE_NULL;
+    return cis_db_stmt_bind(stmt, index, &value, error);
+}
+
+/* 插入唯一密钥元数据；私钥字段只接受已加密材料，硬件模式只接受设备引用。 */
+cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
+                                       const cis_key_record_t *record,
+                                       cis_error_t *error)
+{
+    static const char sql[] =
+        "INSERT INTO cis_key_object (key_id,algorithm,algorithm_parameters,key_usage,"
+        "protection_mode,storage_kind,encrypted_private_material,private_material_nonce,"
+        "private_material_tag,protection_key_id,hardware_key_ref,public_material,"
+        "lifecycle_state,owner_object_type,owner_object_id) "
+        "VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)";
+    cis_db_stmt_t *stmt = NULL;
+    cis_status_t status;
+    int software;
+    int hardware;
+    if (txn == NULL || record == NULL ||
+        !key_repository_text_valid(record->key_id, 36U) ||
+        !key_repository_text_valid(record->algorithm, 32U) ||
+        !key_repository_text_valid(record->key_usage, 32U) ||
+        !key_repository_text_valid(record->protection_mode, 16U) ||
+        !key_repository_text_valid(record->storage_kind, 16U) ||
+        !key_repository_text_valid(record->lifecycle_state, 24U) ||
+        !key_repository_text_valid(record->owner_object_type, 48U) ||
+        !key_repository_text_valid(record->owner_object_id, 128U) ||
+        record->public_material.data == NULL || record->public_material.len == 0U) {
+        key_repository_error(error, CIS_ERR_INVALID_ARGUMENT, "key.repository.insert.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    software = record->storage_kind.len == 8U &&
+               memcmp(record->storage_kind.data, "SOFTWARE", 8U) == 0;
+    hardware = record->storage_kind.len == 8U &&
+               memcmp(record->storage_kind.data, "HARDWARE", 8U) == 0;
+    if ((!software && !hardware) ||
+        (software && (!key_repository_text_valid(record->protection_key_id, 64U) ||
+          record->encrypted_private_material.data == NULL ||
+          record->encrypted_private_material.len == 0U ||
+          record->private_material_nonce.len != 12U ||
+          record->private_material_tag.len != 16U ||
+          record->hardware_key_ref.len != 0U)) ||
+        (hardware && (record->hardware_key_ref.data == NULL ||
+          record->hardware_key_ref.len == 0U ||
+          record->encrypted_private_material.len != 0U ||
+          record->private_material_nonce.len != 0U ||
+          record->private_material_tag.len != 0U))) {
+        key_repository_error(error, CIS_ERR_INVALID_ARGUMENT, "key.repository.storage_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    key_repository_error(error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 0U, record->key_id, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 1U, record->algorithm, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 2U, record->key_usage, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 3U, record->protection_mode, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 4U, record->storage_kind, error);
+    if (status == CIS_OK) {
+        if (software) status = key_repository_bind_bytes(stmt, 5U, record->encrypted_private_material, error);
+        else status = key_repository_bind_null(stmt, 5U, error);
+    }
+    if (status == CIS_OK) {
+        if (software) status = key_repository_bind_bytes(stmt, 6U, record->private_material_nonce, error);
+        else status = key_repository_bind_null(stmt, 6U, error);
+    }
+    if (status == CIS_OK) {
+        if (software) status = key_repository_bind_bytes(stmt, 7U, record->private_material_tag, error);
+        else status = key_repository_bind_null(stmt, 7U, error);
+    }
+    if (status == CIS_OK) {
+        if (software) status = key_repository_bind_text(stmt, 8U, record->protection_key_id, error);
+        else status = key_repository_bind_null(stmt, 8U, error);
+    }
+    if (status == CIS_OK) {
+        if (hardware) status = key_repository_bind_bytes(stmt, 9U, record->hardware_key_ref, error);
+        else status = key_repository_bind_null(stmt, 9U, error);
+    }
+    if (status == CIS_OK) status = key_repository_bind_bytes(stmt, 10U, record->public_material, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 11U, record->lifecycle_state, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 12U, record->owner_object_type, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 13U, record->owner_object_id, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK && error != NULL && error->code == CIS_OK)
+        key_repository_error(error, status, "key.repository.insert.failed");
+    return status;
+}
+
+/* 通过期望状态执行比较并交换，避免并发请求覆盖密钥生命周期变化。 */
+cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
+                                              cis_str_view_t key_id,
+                                              cis_str_view_t expected_state,
+                                              cis_str_view_t new_state,
+                                              cis_error_t *error)
+{
+    static const char sql[] =
+        "UPDATE cis_key_object SET lifecycle_state=?,updated_at=UTC_TIMESTAMP(6) "
+        "WHERE key_id=? AND lifecycle_state=?";
+    cis_db_stmt_t *stmt = NULL;
+    cis_status_t status;
+    uint64_t affected = 0U;
+    if (txn == NULL || !key_repository_text_valid(key_id, 36U) ||
+        !key_repository_text_valid(expected_state, 24U) ||
+        !key_repository_text_valid(new_state, 24U)) {
+        key_repository_error(error, CIS_ERR_INVALID_ARGUMENT, "key.repository.state.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    key_repository_error(error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 0U, new_state, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 1U, key_id, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 2U, expected_state, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_rows_affected(stmt, &affected, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status == CIS_OK && affected != 1U) {
+        key_repository_error(error, CIS_ERR_CONFLICT, "key.repository.state_conflict");
+        return CIS_ERR_CONFLICT;
+    }
+    return status;
+}

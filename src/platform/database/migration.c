@@ -2,12 +2,9 @@
  * 中文模块说明：本文件负责迁移文件校验、版本检查和串行执行。
  * MariaDB DDL 不具备事务原子性，异常中断必须保留状态并拒绝盲目重放。
  */
-
 #define _POSIX_C_SOURCE 200809L
-
 #include "db_internal.h"
 #include "certservers/platform/database/migration.h"
-
 #include <dirent.h>
 #include <errno.h>
 #include <inttypes.h>
@@ -15,10 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-
 #include <mariadb/errmsg.h>
 #include <mariadb/mysql.h>
-
 #define MIGRATION_MAX_BYTES (1024U * 1024U)
 #define MIGRATION_LOCK_NAME "cis_schema_migration"
 
@@ -53,7 +48,6 @@ static int valid_migration_name(const char *name, uint64_t *version)
     char digits[7];
     char *end = NULL;
     unsigned long long parsed;
-
     if (length < 12U || name[6] != '_' ||
         strcmp(name + length - 4U, ".sql") != 0) return 0;
     for (i = 0U; i < 6U; ++i) {
@@ -102,13 +96,11 @@ static int read_migration_file(const char *directory, const char *name,
     FILE *file;
     long file_size;
     size_t read_size;
-
     if (dir_len > SIZE_MAX - name_len - 2U) return 0;
     path_len = dir_len + name_len + 2U;
     path = (char *)malloc(path_len);
     if (path == NULL) return 0;
     (void)snprintf(path, path_len, "%s/%s", directory, name);
-
     if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) ||
         st.st_size < 1 || (uint64_t)st.st_size > MIGRATION_MAX_BYTES) {
         free(path);
@@ -165,7 +157,6 @@ static cis_status_t scan_migrations(const char *directory,
     size_t count = 0U;
     size_t capacity = 0U;
     size_t i;
-
     dir = opendir(directory);
     if (dir == NULL) {
         migration_error(error, CIS_ERR_INVALID_ARGUMENT, (unsigned int)errno,
@@ -177,7 +168,6 @@ static cis_status_t scan_migrations(const char *directory,
         migration_file_t item;
         uint64_t version;
         migration_file_t *grown;
-
         if (strcmp(entry->d_name, ".") == 0 ||
             strcmp(entry->d_name, "..") == 0) continue;
         if (!has_sql_suffix(entry->d_name)) continue;
@@ -220,7 +210,6 @@ static cis_status_t scan_migrations(const char *directory,
         files[count++] = item;
     }
     closedir(dir);
-
     if (count == 0U) {
         free_migrations(files, count);
         migration_error(error, CIS_ERR_INVALID_STATE, 0U,
@@ -254,7 +243,6 @@ static cis_status_t calculate_checksum(MYSQL *mysql, migration_file_t *file,
     char checksum[65];
     int rc;
     unsigned int mysql_error = 0U;
-
     stmt = mysql_stmt_init(mysql);
     if (stmt == NULL) {
         mysql_error = mysql_errno(mysql);

@@ -154,7 +154,7 @@ cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
     cis_db_stmt_t *stmt = NULL;
     cis_status_t status;
     uint64_t affected = 0U;
-    if (txn == NULL || !key_repository_text_valid(key_id, 36U) ||
+    if (txn == NULL || !key_repository_text_valid(key_id, 36U) || key_id.len != 36U ||
         !key_repository_text_valid(expected_state, 24U) ||
         !key_repository_text_valid(new_state, 24U) ||
         (expected_state.len == 9U &&
@@ -244,7 +244,7 @@ cis_status_t cis_key_repository_find(
     cis_status_t status;
     if (out_record != NULL) memset(out_record, 0, sizeof(*out_record));
     if (txn == NULL || out_record == NULL ||
-        !key_repository_text_valid(key_id, 36U)) {
+        !key_repository_text_valid(key_id, 36U) || key_id.len != 36U) {
         key_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                              "key.repository.find.invalid_arguments");
         return CIS_ERR_INVALID_ARGUMENT;
@@ -459,7 +459,7 @@ cis_status_t cis_key_repository_destroy_software_material(
     cis_db_stmt_t *stmt = NULL;
     cis_status_t status;
     uint64_t affected = 0U;
-    if (txn == NULL || !key_repository_text_valid(key_id, 36U) ||
+    if (txn == NULL || !key_repository_text_valid(key_id, 36U) || key_id.len != 36U ||
         !key_repository_text_valid(expected_state, 24U) ||
         (expected_state.len == 9U &&
          memcmp(expected_state.data, "DESTROYED", 9U) == 0)) {

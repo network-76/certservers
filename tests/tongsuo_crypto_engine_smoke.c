@@ -261,6 +261,12 @@ int main(void)
         /* 叶证书不是信任锚，缺少根证书的链必须失败关闭。 */
         if (cis_crypto_engine_verify_x509_chain(&engine, chain, 1U, &error) == CIS_OK)
             return 29;
+        /* 篡改叶证书签名后，完整链验证必须失败。 */
+        memcpy(invalid_csr, leaf_certificate, leaf_certificate_output.len);
+        invalid_csr[leaf_certificate_output.len - 1U] ^= 0x01U;
+        chain[0] = (cis_bytes_view_t){invalid_csr, leaf_certificate_output.len};
+        if (cis_crypto_engine_verify_x509_chain(&engine, chain, 2U, &error) == CIS_OK)
+            return 30;
         /* 篡改叶证书签名后，完整链验证必须拒绝签名不匹配的证书。 */
         memcpy(invalid_csr, leaf_certificate, leaf_certificate_output.len);
         invalid_csr[leaf_certificate_output.len - 1U] ^= 0x01U;

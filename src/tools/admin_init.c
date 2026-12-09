@@ -7,7 +7,7 @@
 #define _DEFAULT_SOURCE
 #include "certservers/application/admin_bootstrap.h"
 #include "certservers/config/config.h"
-#include "certservers/config/password_hash.h"
+#include "certservers/modules/identity/password_hash_config.h"
 #include "certservers/db/db.h"
 
 #include <openssl/crypto.h>

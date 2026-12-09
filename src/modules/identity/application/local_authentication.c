@@ -5,7 +5,9 @@
  */
 #include "certservers/modules/identity/application/local_authentication.h"
 
-#include "certservers/auth/password_hash.h"
+#include "certservers/modules/identity/password_hash.h"
+#include "certservers/modules/identity/password_hash_config.h"
+#include "certservers/modules/identity/ports/password_hasher.h"
 #include "certservers/repository/auth_credential.h"
 #include "certservers/repository/auth_query.h"
 #include "principal_internal.h"

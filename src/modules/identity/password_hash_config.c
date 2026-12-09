@@ -1,4 +1,4 @@
-#include "certservers/config/password_hash.h"
+#include "certservers/modules/identity/password_hash_config.h"
 
 #include <errno.h>
 #include <stdlib.h>

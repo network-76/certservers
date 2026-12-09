@@ -1,4 +1,4 @@
-#include "certservers/auth/password_hash.h"
+#include "certservers/modules/identity/ports/password_hasher.h"
 
 #include <limits.h>
 #include <stdio.h>

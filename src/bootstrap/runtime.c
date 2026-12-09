@@ -124,7 +124,8 @@ cis_status_t cis_bootstrap_runtime_create(
         status = CIS_ERR_INVALID_ARGUMENT;
         goto failure;
     }
-    runtime->health.dependencies_ready = 1;
+    /* Schema 版本就绪检查尚未接入，保持失败关闭，不提前宣告业务就绪。 */
+    runtime->health.dependencies_ready = 0;
     bootstrap_error(out_error, CIS_OK, "ok");
     *out_runtime = runtime;
     return CIS_OK;

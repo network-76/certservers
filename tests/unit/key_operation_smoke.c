@@ -5,6 +5,7 @@
 
 static unsigned int lock_count;
 static unsigned int insert_count;
+static unsigned int destroy_count;
 static const uint8_t private_value[] = {0x31U, 0x32U};
 static const uint8_t public_value[] = {0x41U};
 static const uint8_t encrypted_value[] = {0x51U, 0x52U};
@@ -136,7 +137,27 @@ static cis_status_t fake_find(cis_db_txn_t *txn, cis_str_view_t key_id,
     return CIS_OK;
 }
 
-/* 验证自动 KEY-ID、签名与验签流程以及在线保护来源清理。 */
+
+/* 模拟证书、任务、备份和恢复路径均已完成处置的销毁前置检查。 */
+static cis_status_t fake_destroy_guard(cis_db_txn_t *txn, cis_str_view_t key_id,
+                                       cis_error_t *error)
+{
+    (void)txn; (void)key_id; (void)error;
+    return CIS_OK;
+}
+
+/* 模拟 Repository 清除软件密钥密文并写入终态。 */
+static cis_status_t fake_destroy_material(cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t expected_state, cis_error_t *error)
+{
+    (void)txn; (void)key_id; (void)error;
+    if (expected_state.len != 6U || memcmp(expected_state.data, "ACTIVE", 6U) != 0)
+        return CIS_ERR_INVALID_STATE;
+    destroy_count++;
+    return CIS_OK;
+}
+
+/* 验证自动 KEY-ID、签名、验签、销毁前置检查和清理流程。 */
 int main(void)
 {
     cis_crypto_engine_t crypto;

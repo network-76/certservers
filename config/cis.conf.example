@@ -5,7 +5,9 @@
 [server]
 name = cis
 environment = production
-socket_path = /run/certservers/api.sock
+# 服务实际监听的 Socket 位于 systemd 管理的专用运行目录。
+# deploy/systemd/cis.service 会创建 /var/run/cis.sock 作为 nginx 使用的入口别名。
+socket_path = /run/cis/api.sock
 socket_mode = 0660
 # HTTP 有界工作线程数、排队连接上限及单请求体最大字节数。
 worker_count = 4

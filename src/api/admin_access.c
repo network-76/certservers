@@ -373,6 +373,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         command.principal_id = id; command.role_id = secondary_id;
         command.scope_type = (uint8_t)scope_type; command.scope_object_id = scope_object;
     } else {
+        OPENSSL_cleanse(&object, sizeof(object));
         admin_error(response, 404U, "RESOURCE_NOT_FOUND"); return CIS_OK;
     }
 
@@ -389,7 +390,6 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     (void)snprintf(response->body, sizeof(response->body),
                    "{\"data\":{\"id\":%" PRIu64 "}}", result_id);
     response->body_length = strlen(response->body);
-    OPENSSL_cleanse(&object, sizeof(object));
     return CIS_OK;
 
 invalid:

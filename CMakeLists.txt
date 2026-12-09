@@ -557,7 +557,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
         tests/integration/issuance_repository_integration.c
     )
     target_link_libraries(issuance_repository_integration PRIVATE
-        cis_mariadb_issuance cis_platform_database
+        cis_mariadb_issuance cis_key_repository_mariadb cis_platform_database
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(issuance_repository_integration PRIVATE -Wall -Wextra -Wpedantic)

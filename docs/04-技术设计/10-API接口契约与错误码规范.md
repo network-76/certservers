@@ -115,7 +115,7 @@ message 是可展示的简要说明；details 仅包含可安全披露的字段�
 | GET | /api/v1/health/live | 进程存活检查 | 已实现 |
 | GET | /api/v1/health/ready | 依赖就绪检查；依赖未初始化时返回 503 | 已实现 |
 
-除上述健康检查外，下表为接口设计目录，不代表端点已经实现。
+除上述健康检查外，下表列出资源端点目录。认证、审计、管理员权限和密钥摘要查询的当前实现状态以本文件第 10.1 至 10.6 节为准；其余端点仍属于设计目录，不代表已经实现。
 
 以下定义资源边界和建议路径。具体字段、过滤条件和响应 DTO 在对应模块实现前补齐，不允许开发人员自行创造重复接口。
 
@@ -124,6 +124,8 @@ message 是可展示的简要说明；details 仅包含可安全披露的字段�
 | 登录 | POST /api/v1/auth/login | LDAP 人员或本地管理员登录 |
 | 注销 | POST /api/v1/auth/logout | 注销当前会话 |
 | 审计事件 | GET /api/v1/audit/events | 按权限分页查询审计事件 |
+| 密钥集合 | GET /api/v1/admin/keys | 管理员分页查询密钥非敏感摘要 |
+| 密钥详情 | GET /api/v1/admin/keys/{key_id} | 查询指定密钥的非敏感摘要 |
 | 当前会话 | GET /api/v1/auth/session | 查询当前会话主体展示信息和角色分配摘要 |
 | 目录人员 | GET /api/v1/directory/persons | 查询同步人员 |
 | 目录设备 | GET /api/v1/directory/devices | 查询当前用户可见设备 |

@@ -3,9 +3,9 @@
 #include "certservers/bootstrap/runtime.h"
 #include "certservers/platform/config/config.h"
 #include "certservers/platform/database/db.h"
-#include "certservers/config/password_hash.h"
+#include "certservers/modules/identity/password_hash_config.h"
 #include "certservers/runtime/database.h"
-#include "certservers/application/directory_authentication.h"
+#include "certservers/modules/identity/application/directory_authentication.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>

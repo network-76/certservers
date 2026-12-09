@@ -4,7 +4,7 @@
  * 本层不创建可信主体，不执行认证，也不缓存权限结果。
  */
 
-#include "certservers/repository/authorization.h"
+#include "certservers/modules/authorization/ports/authorization.h"
 #include "certservers/platform/database/statement.h"
 
 #include <stdio.h>

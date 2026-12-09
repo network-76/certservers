@@ -159,6 +159,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(key_identifier_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_test(NAME key_identifier_smoke COMMAND key_identifier_smoke)
+target_link_libraries(cis_key_service PUBLIC cis_key_identifier)
 
 
 

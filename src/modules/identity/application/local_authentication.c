@@ -285,3 +285,29 @@ cleanup:
     cis_crypto_secure_clear(upgraded_hash, sizeof(upgraded_hash));
     return status;
 }
+
+
+/* 按服务端当前密码策略生成新管理账号哈希，不向调用方暴露派生算法细节。 */
+cis_status_t cis_local_auth_hash_password(
+    cis_local_auth_service_t *service, cis_bytes_view_t password,
+    char *out_hash, size_t hash_capacity, size_t *out_hash_length,
+    cis_error_t *out_error)
+{
+    cis_status_t status;
+    if (out_hash_length != NULL) *out_hash_length = 0U;
+    if (out_hash != NULL && hash_capacity > 0U) out_hash[0] = '\0';
+    if (service == NULL || out_hash == NULL || out_hash_length == NULL ||
+        hash_capacity == 0U || password.data == NULL || password.len == 0U ||
+        password.len > CIS_LOCAL_AUTH_PASSWORD_MAX) {
+        local_auth_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                         "auth.local_password_hash_arguments_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_password_hash_record_create(&service->policy, password,
+        out_hash, hash_capacity, out_hash_length, out_error);
+    if (status != CIS_OK) {
+        cis_crypto_secure_clear(out_hash, hash_capacity);
+        *out_hash_length = 0U;
+    }
+    return status;
+}

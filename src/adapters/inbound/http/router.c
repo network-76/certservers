@@ -41,7 +41,8 @@ cis_status_t cis_http_router_handle(
     if (request == NULL || response == NULL || router == NULL)
         return CIS_ERR_INVALID_ARGUMENT;
 #ifdef CIS_WITH_TONGSUO
-    if (router->authentication != NULL) {
+    if (router->authentication != NULL &&
+        strncmp(request->target, "/api/v1/", 8U) == 0) {
         cis_api_session_context_t context = {NULL};
         status = cis_api_authentication_handle(request, response, router->authentication);
         if (status != CIS_ERR_NOT_FOUND) return status;

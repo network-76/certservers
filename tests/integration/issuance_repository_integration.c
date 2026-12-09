@@ -60,7 +60,7 @@ int main(void)
     memset(&profile, 0, sizeof(profile));
     profile.issuer_profile_id = view_of(profile_id);
     profile.profile_name = view_of(profile_name);
-    profile.lifecycle_state = view_of("DRAFT");
+    profile.lifecycle_state = view_of("ACTIVE");
     memset(&version, 0, sizeof(version));
     version.issuer_profile_version_id = view_of(version_id);
     version.issuer_profile_id = view_of(profile_id);

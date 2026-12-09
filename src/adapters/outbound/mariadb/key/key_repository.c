@@ -194,13 +194,13 @@ static cis_status_t key_repository_read_text(
     }
     if (value.type != CIS_DB_VALUE_TEXT || value.as.text.data == NULL ||
         value.as.text.len == 0U || value.as.text.len >= capacity ||
-        memchr(value.as.text.data, '\\0', value.as.text.len) != NULL) {
+        memchr(value.as.text.data, '\0', value.as.text.len) != NULL) {
         key_repository_error(error, CIS_ERR_INTEGRITY,
                              "key.repository.invalid_text_column");
         return CIS_ERR_INTEGRITY;
     }
     memcpy(buffer, value.as.text.data, value.as.text.len);
-    buffer[value.as.text.len] = '\\0';
+    buffer[value.as.text.len] = '\0';
     *out = (cis_str_view_t){buffer, value.as.text.len};
     return CIS_OK;
 }

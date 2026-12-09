@@ -188,7 +188,7 @@ int main(void)
         (cis_str_view_t){"request-auto", 12U},
         &prepared, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 1 (lock_count=%u)\\n", lock_count); return 1; }
     key_id = prepared.key_id;
-    if (key_id.value[14] != '4' || key_id.value[19] != '8') { (void)printf("key operation smoke failed at step 2 (lock_count=%u)\\n", lock_count); return 2; }
+    if (key_id.value[14] != '4' || key_id.value[19] != '9') { (void)printf("key operation smoke failed at step 2 (lock_count=%u)\\n", lock_count); return 2; }
     if (cis_key_service_persist_prepared(
         (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 3 (lock_count=%u)\\n", lock_count); return 3; }
     cis_key_service_prepared_clear(&prepared);

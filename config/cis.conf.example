@@ -37,6 +37,7 @@ provider = tongsuo
 key_management_enabled = false
 online_protection_credential = cis-online-protection-key
 online_protection_key_id = online-primary
+key_backup_directory = /var/lib/certservers/key-backups
 # 不得在配置文件中放置明文私钥、在线保护密钥或恢复份额。
 
 [ldap]

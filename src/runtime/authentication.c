@@ -12,6 +12,7 @@ struct cis_runtime_authentication {
     cis_auth_session_service_t *session;
     cis_authentication_service_t *login;
     cis_audit_query_service_t *audit;
+    cis_admin_access_service_t *admin_access;
     uint32_t absolute_timeout_seconds;
 };
 
@@ -87,6 +88,8 @@ cis_status_t cis_runtime_authentication_create(
     if (status != CIS_OK) goto failure;
     status = cis_audit_query_service_create(db, &runtime->audit, out_error);
     if (status != CIS_OK) goto failure;
+    status = cis_admin_access_service_create(db, &runtime->admin_access, out_error);
+    if (status != CIS_OK) goto failure;
     *out_runtime = runtime;
     runtime_auth_error(out_error, CIS_OK, "ok");
     return CIS_OK;
@@ -99,6 +102,7 @@ failure:
 void cis_runtime_authentication_destroy(cis_runtime_authentication_t *runtime)
 {
     if (runtime == NULL) return;
+    cis_admin_access_service_destroy(runtime->admin_access);
     cis_audit_query_service_destroy(runtime->audit);
     cis_authentication_service_destroy(runtime->login);
     cis_auth_session_service_destroy(runtime->session);
@@ -141,4 +145,11 @@ cis_db_t *cis_runtime_authentication_database(
     cis_runtime_authentication_t *runtime)
 {
     return runtime == NULL ? NULL : runtime->db;
+}
+
+/* 返回运行时集合拥有的管理员权限管理服务。 */
+cis_admin_access_service_t *cis_runtime_authentication_admin_access_service(
+    cis_runtime_authentication_t *runtime)
+{
+    return runtime == NULL ? NULL : runtime->admin_access;
 }

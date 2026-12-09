@@ -7,7 +7,7 @@
 #include "certservers/application/audit_query.h"
 
 #include "certservers/application/authorization.h"
-#include "certservers/repository/audit.h"
+#include "certservers/modules/audit/ports/audit.h"
 #include "principal_internal.h"
 
 #include <limits.h>

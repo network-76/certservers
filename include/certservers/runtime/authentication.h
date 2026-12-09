@@ -6,11 +6,12 @@
 #define CERTSERVERS_RUNTIME_AUTHENTICATION_H
 #include "certservers/common/error.h"
 #include "certservers/common/status.h"
-#include "certservers/db/db.h"
-#include "certservers/application/authentication.h"
+#include "certservers/platform/database/db.h"
+#include "certservers/modules/identity/application/authentication.h"
 #include "certservers/application/audit_query.h"
-#include "certservers/config/password_hash.h"
-#include "certservers/config/config.h"
+#include "certservers/modules/authorization/application/admin_access.h"
+#include "certservers/modules/identity/password_hash_config.h"
+#include "certservers/platform/config/config.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -37,6 +38,9 @@ cis_auth_session_service_t *cis_runtime_authentication_session_service(
     cis_runtime_authentication_t *runtime);
 /* 获取审计查询服务；返回的指针由运行时集合拥有。 */
 cis_audit_query_service_t *cis_runtime_authentication_audit_service(
+    cis_runtime_authentication_t *runtime);
+/* 获取管理员权限管理服务；返回的指针由运行时集合拥有。 */
+cis_admin_access_service_t *cis_runtime_authentication_admin_access_service(
     cis_runtime_authentication_t *runtime);
 #ifdef __cplusplus
 }

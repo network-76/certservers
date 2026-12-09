@@ -8,8 +8,8 @@
 #include "certservers/application/admin_bootstrap.h"
 
 #include "certservers/auth/password_hash.h"
-#include "certservers/repository/auth.h"
-#include "certservers/repository/audit.h"
+#include "certservers/modules/identity/ports/auth.h"
+#include "certservers/modules/audit/ports/audit.h"
 
 #include <openssl/crypto.h>
 #include <openssl/rand.h>

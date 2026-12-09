@@ -6,7 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "certservers/application/network_authorization.h"
-#include "certservers/repository/directory.h"
+#include "certservers/modules/directory/ports/directory.h"
 
 #include <stdio.h>
 #include <string.h>

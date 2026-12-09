@@ -5,7 +5,7 @@
 #ifndef CERTSERVERS_API_HEALTH_H
 #define CERTSERVERS_API_HEALTH_H
 
-#include "certservers/http/server.h"
+#include "certservers/platform/http/server.h"
 
 #ifdef __cplusplus
 extern "C" {

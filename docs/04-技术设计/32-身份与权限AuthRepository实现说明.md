@@ -2,7 +2,7 @@
 
 - 文档编号：TECH-AUTHZ-004
 - 版本：V1.0
-- 状态：首批管理写接口、主体详情/分页查询、不透明主体句柄和统一授权应用接口首版已实现；Debian 13 x86_64 Run #644 的 18 项 CTest（包含授权事务锁定、READ COMMITTED/只读事务约束、并发撤权和旧句柄失效）、GCC 静态分析和完整构建通过；麒麟 V10 ARM64 / MariaDB 10.3.39 专项验证待完成
+- 状态：管理员账号、角色、权限点、角色关联的查询 Repository 和统一授权/审计写应用服务已实现首版；管理端 HTTP API 路由尚待接入；本次新增代码尚未构建验证；麒麟 V10 ARM64 / MariaDB 10.3.39 专项验证待完成
 - 关联文档：[统一身份主体与权限检查接口设计](29-统一身份主体与权限检查接口设计.md)、[管理账号、角色与权限数据模型设计](30-管理账号角色与权限数据模型设计.md)、[身份与权限 Repository 首期实现说明](31-身份与权限Repository首期实现说明.md)
 
 ## 1. 实现文件
@@ -11,6 +11,10 @@
 - 写接口实现：`src/repository/auth.c`
 - 主体查询接口：`include/certservers/repository/auth_query.h`
 - 主体查询实现：`src/repository/auth_query.c`
+- 管理查询接口：`include/certservers/repository/auth_management.h`
+- 管理查询实现：`src/repository/auth_management.c`
+- 管理应用服务接口：`include/certservers/application/admin_access.h`
+- 管理应用服务实现：`src/application/admin_access.c`
 - 公共头文件检查：`tests/unit/public_header_auth.c`
 - MariaDB 集成测试：`tests/integration/auth_repository_integration.c`
 
@@ -131,17 +135,21 @@ Run #605 的 `auth_principal_handle_smoke` 已通过，并与全部 17 项 CTest
 
 详细事务语义、调用流程和测试要求见 [统一授权应用服务与事务一致性设计](33-统一授权应用服务与事务一致性设计.md)。
 
-## 10. 尚未完成
+## 10. 管理查询与统一管理写应用服务
 
-本轮不是完整的管理端身份权限子系统，仍需继续实现：
+新增管理员权限管理查询 Repository：`include/certservers/repository/auth_management.h` / `src/repository/auth_management.c`，覆盖本地管理账号、角色、权限点目录、指定角色的权限点关联、主体角色分配的分页或列表查询。查询结果不包含密码哈希和会话令牌，分页采用稳定主键游标。
 
-1. 管理账号、角色、权限点和角色分配的列表/详情查询接口（主体详情/分页查询已实现）；
-2. 管理员首次初始化流程和密码认证；
-3. 可信主体句柄与认证/会话模块的实际集成（句柄基础对象已实现，尚无安全认证工厂调用方）；
-4. 统一授权应用接口已完成首版，仍需接入真实认证/会话模块并扩展锁等待、死锁及业务对象并发测试；
-5. 将审计查询应用服务接入统一授权；
-6. 将每项授权变更与审计事件写入同一事务；
-7. 双线程、双事务并发撤销全局管理员的集成测试已加入并通过 CI，验证最多一个撤销成功，另一个在重新统计后被拒绝；
-8. 麒麟 V10 ARM64 / MariaDB 10.3.39 专项兼容验证。
+新增角色创建和自定义角色名称/说明修改接口。角色代码创建后不可修改；内置角色不可通过自定义角色修改接口更新，内置管理员角色不可停用。
 
-在上述项目完成前，不应把 Repository 管理接口直接暴露为 HTTP API，也不应认为管理端认证和授权已经完成。
+新增统一管理写应用服务：`include/certservers/application/admin_access.h` / `src/application/admin_access.c`。账号创建/状态、主体启停、角色创建/修改/启停、角色权限点增删、主体角色分配/撤销均通过统一操作入口执行。每项操作先检查对应的最小权限点，再执行 Repository 变更，最后在同一 READ COMMITTED 事务追加成功审计事件并提交；审计失败则业务变更一并回滚。
+
+运行时认证服务集合已经装配该管理应用服务。详细操作、权限映射、事务顺序和 HTTP 接入约束见 [管理员权限管理应用服务实现说明](35-管理员权限管理应用服务实现说明.md)。
+
+## 11. 尚未完成
+
+1. 管理端 HTTP API 路由和前端页面尚未接入新的查询 Repository 与管理写应用服务；接入时禁止绕过应用服务直接调用写 Repository。
+2. 本次新增的查询、角色管理和应用服务代码尚未执行构建或 MariaDB 集成测试；需在后续完整 CI 阶段统一验证。
+3. 管理账号密码重置流程、角色/权限管理操作的细粒度审计失败事件策略仍需结合 HTTP 用例完善。
+4. 麒麟 V10 ARM64 / MariaDB 10.3.39 专项兼容验证尚未完成。
+
+因此，本阶段完成的是管理数据访问与事务应用服务，不应将其描述为管理端页面/API 已全部可用。

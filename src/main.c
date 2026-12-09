@@ -1,54 +1,18 @@
 #define _POSIX_C_SOURCE 200809L
-#include "certservers/api/health.h"
-#ifdef CIS_WITH_TONGSUO
-#include "certservers/api/authentication.h"
-#include "certservers/api/audit.h"
-#endif
-#include "certservers/config/config.h"
-#include "certservers/config/password_hash.h"
-#include "certservers/http/server.h"
-#include "certservers/runtime/database.h"
-#include "certservers/db/db.h"
-#include "certservers/application/directory_authentication.h"
-#ifdef CIS_WITH_TONGSUO
-#include "certservers/runtime/authentication.h"
-#endif
-#include <errno.h>
+/* 中文模块说明：进程入口只负责命令行、信号和 HTTP 服务生命周期。 */
+#include "certservers/bootstrap/runtime.h"
+#include "router.h"
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
+
 #define CIS_DEFAULT_CONFIG_PATH "/etc/cis/cis.conf"
 
 typedef struct {
     cis_http_server_t *server;
     sigset_t signals;
 } cis_signal_context_t;
-
-typedef struct {
-    cis_api_health_state_t health;
-#ifdef CIS_WITH_TONGSUO
-    cis_runtime_authentication_t *authentication;
-#endif
-} cis_api_context_t;
-
-/* 先分派认证路由，再分派健康检查；认证服务不可用时不伪装为就绪。 */
-static cis_status_t cis_api_handle(
-    const cis_http_request_t *request, cis_http_response_t *response,
-    void *user_data)
-{
-    cis_api_context_t *context = (cis_api_context_t *)user_data;
-#ifdef CIS_WITH_TONGSUO
-    cis_status_t status = cis_api_authentication_handle(
-        request, response, context->authentication);
-    if (status != CIS_ERR_NOT_FOUND) return status;
-    status = cis_api_audit_handle(request, response, context->authentication);
-    if (status != CIS_ERR_NOT_FOUND) return status;
-#endif
-    return cis_api_health_handle(request, response, &context->health);
-}
-
 
 /* 输出命令行帮助，说明配置文件参数。 */
 static void cis_print_help(const char *program)
@@ -64,30 +28,6 @@ static void cis_print_version(void)
     puts("cis 0.1.0");
 }
 
-/* 解析无符号整数配置，拒绝符号、空值、溢出和越界。 */
-static int cis_parse_unsigned(const char *text, int base,
-                              unsigned long maximum, unsigned long *out)
-{
-    char *end = NULL;
-    unsigned long value;
-    if (text == NULL || *text == '\0' || *text == '-') return 0;
-    errno = 0;
-    value = strtoul(text, &end, base);
-    if (errno != 0 || end == text || *end != '\0' || value > maximum) return 0;
-    *out = value;
-    return 1;
-}
-
-/* 从配置读取可选正整数；缺省时使用代码定义的安全默认值。 */
-static int cis_config_unsigned(const cis_config_t *config, const char *key,
-                               int base, unsigned long default_value,
-                               unsigned long maximum, unsigned long *out)
-{
-    const char *value = cis_config_get(config, "server", key);
-    if (value == NULL) { *out = default_value; return 1; }
-    return cis_parse_unsigned(value, base, maximum, out);
-}
-
 /* 等待 SIGINT/SIGTERM 后请求 HTTP 服务有序停止。 */
 static void *cis_signal_waiter(void *argument)
 {
@@ -98,98 +38,64 @@ static void *cis_signal_waiter(void *argument)
     return NULL;
 }
 
-/* 解析配置、装配依赖并启动 Unix 域 HTTP 服务。 */
+/* 解析命令行并委托 bootstrap、路由适配器和 HTTP 平台启动服务。 */
 int main(int argc, char **argv)
 {
     const char *config_path = CIS_DEFAULT_CONFIG_PATH;
-    const char *socket_path;
-    cis_config_t *config = NULL;
-    cis_db_t *database = NULL;
-    cis_directory_auth_service_t *directory_auth = NULL;
-#ifdef CIS_WITH_TONGSUO
-    cis_runtime_authentication_t *runtime_auth = NULL;
-#endif
-    cis_error_t database_error = {0};
-    cis_error_t service_error = {0};
+    cis_bootstrap_runtime_t *runtime = NULL;
+    cis_http_router_t *router = NULL;
     cis_http_server_t *server = NULL;
-    cis_http_server_config_t server_config;
-    cis_api_context_t api_context = {0};
-    cis_password_hash_config_t password_policy = {0};
+    const cis_http_server_config_t *server_config;
+    const cis_api_health_state_t *health;
+    cis_error_t error = {0};
+    cis_status_t status = CIS_ERR_INTERNAL;
     cis_signal_context_t signal_context;
     pthread_t signal_thread;
     sigset_t signal_set;
-    char error_key[64] = {0};
-    size_t error_line = 0U;
-    unsigned long socket_mode, workers, queue_capacity, max_body;
     int index, signal_thread_started = 0, exit_code = 1;
-    cis_status_t status = CIS_ERR_INTERNAL;
 
     for (index = 1; index < argc; ++index) {
-        if (strcmp(argv[index], "--help") == 0 && argc == 2) { cis_print_help(argv[0]); return 0; }
-        if (strcmp(argv[index], "--version") == 0 && argc == 2) { cis_print_version(); return 0; }
-        if (strcmp(argv[index], "--self-test") == 0 && argc == 2) { puts("cis runtime foundation ready"); return 0; }
-        if (strcmp(argv[index], "--config") == 0 && index + 1 < argc) { config_path = argv[++index]; continue; }
+        if (strcmp(argv[index], "--help") == 0 && argc == 2) {
+            cis_print_help(argv[0]);
+            return 0;
+        }
+        if (strcmp(argv[index], "--version") == 0 && argc == 2) {
+            cis_print_version();
+            return 0;
+        }
+        if (strcmp(argv[index], "--self-test") == 0 && argc == 2) {
+            puts("cis runtime foundation ready");
+            return 0;
+        }
+        if (strcmp(argv[index], "--config") == 0 && index + 1 < argc) {
+            config_path = argv[++index];
+            continue;
+        }
         fprintf(stderr, "invalid command-line argument: %s\n", argv[index]);
         cis_print_help(argv[0]);
         return 2;
     }
 
-    status = cis_config_create(&config);
-    if (status == CIS_OK) status = cis_config_load_file(config, config_path, &error_line);
+    status = cis_bootstrap_runtime_create(config_path, &runtime, &error);
     if (status != CIS_OK) {
-        if (error_line != 0U) fprintf(stderr, "invalid configuration syntax at line %zu\n", error_line);
-        else fprintf(stderr, "unable to load configuration file: %s\n", config_path);
+        fprintf(stderr, "CIS dependency initialization failed (status=%d, key=%s)\n",
+                (int)status, error.message_key);
         goto cleanup;
     }
-    status = cis_password_hash_config_load(config, &password_policy, error_key, sizeof(error_key));
+    server_config = cis_bootstrap_http_config(runtime);
+    health = cis_bootstrap_health_state(runtime);
+    status = cis_http_router_create(cis_bootstrap_authentication(runtime),
+                                    health, &router);
     if (status != CIS_OK) {
-        fprintf(stderr, "invalid password hash configuration: %s\n", error_key);
+        fprintf(stderr, "unable to create HTTP router (status=%d)\n", (int)status);
         goto cleanup;
     }
-    status = cis_runtime_database_open_from_config(config, &database, &database_error);
+    status = cis_http_server_create(server_config, cis_http_router_handle,
+                                    router, &server);
     if (status != CIS_OK) {
-        fprintf(stderr, "unable to initialize database (status=%d, key=%s)\n", (int)status, database_error.message_key);
+        fprintf(stderr, "unable to create HTTP server (status=%d)\n", (int)status);
         goto cleanup;
     }
-
-    /* 数据库连接成功不代表认证和业务路由已经就绪。 */
-    api_context.health.dependencies_ready = 0;
-    if (cis_config_get(config, "ldap", "url") != NULL) {
-        status = cis_directory_auth_service_create_from_config(database, config, &directory_auth, &service_error);
-        if (status != CIS_OK) {
-            fprintf(stderr, "unable to initialize directory service (status=%d, key=%s)\n", (int)status, service_error.message_key);
-            goto cleanup;
-        }
-    }
-#ifdef CIS_WITH_TONGSUO
-    status = cis_runtime_authentication_create(database, config, &password_policy,
-        directory_auth, &runtime_auth, &service_error);
-    if (status != CIS_OK) {
-        fprintf(stderr, "unable to initialize authentication services (status=%d, key=%s)\n", (int)status, service_error.message_key);
-        goto cleanup;
-    }
-api_context.authentication = runtime_auth;
-#endif
-
-    socket_path = cis_config_get(config, "server", "socket_path");
-    if (socket_path == NULL || socket_path[0] != '/' ||
-        !cis_config_unsigned(config, "socket_mode", 8, 0660U, 0770U, &socket_mode) ||
-        !cis_config_unsigned(config, "worker_count", 10, 4U, 32U, &workers) ||
-        !cis_config_unsigned(config, "queue_capacity", 10, 32U, 128U, &queue_capacity) ||
-        !cis_config_unsigned(config, "max_body_size", 10, 65536U, 1048576U, &max_body) ||
-        workers == 0U || queue_capacity < workers || max_body == 0U ||
-        (socket_mode & 0007U) != 0U || (socket_mode & 0111U) != 0U) {
-        fputs("invalid [server] configuration\n", stderr);
-        goto cleanup;
-    }
-    memset(&server_config, 0, sizeof(server_config));
-    server_config.socket_path = socket_path;
-    server_config.socket_mode = (unsigned int)socket_mode;
-    server_config.worker_count = (size_t)workers;
-    server_config.queue_capacity = (size_t)queue_capacity;
-    server_config.max_body_size = (size_t)max_body;
-    status = cis_http_server_create(&server_config, cis_api_handle, &api_context, &server);
-    if (status != CIS_OK) { fprintf(stderr, "unable to create HTTP server (status=%d)\n", (int)status); goto cleanup; }
 
     sigemptyset(&signal_set);
     sigaddset(&signal_set, SIGINT);
@@ -207,7 +113,7 @@ api_context.authentication = runtime_auth;
         goto cleanup;
     }
     signal_thread_started = 1;
-    fprintf(stdout, "CIS HTTP service listening on %s\n", socket_path);
+    fprintf(stdout, "CIS HTTP service listening on %s\n", server_config->socket_path);
     fflush(stdout);
     status = cis_http_server_run(server);
     exit_code = status == CIS_OK ? 0 : 1;
@@ -218,15 +124,12 @@ cleanup:
         (void)pthread_join(signal_thread, NULL);
     }
     cis_http_server_destroy(server);
-#ifdef CIS_WITH_TONGSUO
-    cis_runtime_authentication_destroy(runtime_auth);
-#endif
-    cis_directory_auth_service_destroy(directory_auth);
-    if (database != NULL && cis_runtime_database_close(database, 30000U, &database_error) != CIS_OK) {
-        fprintf(stderr, "database shutdown failed (key=%s)\n", database_error.message_key);
+    cis_http_router_destroy(router);
+    if (runtime != NULL && cis_bootstrap_runtime_destroy(runtime, &error) != CIS_OK) {
+        fprintf(stderr, "CIS dependency shutdown failed (key=%s)\n", error.message_key);
         exit_code = 1;
     }
-    cis_config_destroy(config);
-    if (exit_code != 0 && status != CIS_OK) fprintf(stderr, "CIS stopped with status=%d\n", (int)status);
+    if (exit_code != 0 && status != CIS_OK)
+        fprintf(stderr, "CIS stopped with status=%d\n", (int)status);
     return exit_code;
 }

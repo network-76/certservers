@@ -92,8 +92,11 @@ cis_status_t cis_key_backup_repository_update_state(
 {
     static const char sql[] =
         "UPDATE cis_key_backup_copy SET lifecycle_state=?,"
+        "wrapped_data_key=CASE WHEN ?='DESTROYED' THEN NULL ELSE wrapped_data_key END,"
+        "content_nonce=CASE WHEN ?='DESTROYED' THEN NULL ELSE content_nonce END,"
+        "content_tag=CASE WHEN ?='DESTROYED' THEN NULL ELSE content_tag END,"
         "destroyed_at=CASE WHEN ?='DESTROYED' THEN CURRENT_TIMESTAMP(6) ELSE destroyed_at END "
-        "WHERE backup_id=? AND lifecycle_state=?";
+        "WHERE backup_id=? AND lifecycle_state=?;
     cis_db_stmt_t *stmt = NULL;
     cis_status_t status;
     uint64_t affected = 0U;
@@ -108,8 +111,11 @@ cis_status_t cis_key_backup_repository_update_state(
                                  &stmt, error);
     if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 0U, new_state, error);
     if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 1U, new_state, error);
-    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 2U, backup_id, error);
-    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 3U, expected_state, error);
+    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 2U, new_state, error);
+    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 3U, new_state, error);
+    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 4U, new_state, error);
+    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 5U, backup_id, error);
+    if (status == CIS_OK) status = key_backup_repository_bind_text(stmt, 6U, expected_state, error);
     if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
     if (status == CIS_OK) status = cis_db_stmt_rows_affected(stmt, &affected, error);
     if (stmt != NULL) cis_db_stmt_destroy(stmt);
@@ -146,11 +152,15 @@ static cis_status_t key_backup_repository_read_text(
 /* 将数据库二进制列复制到固定缓冲区。 */
 static cis_status_t key_backup_repository_read_bytes(
     cis_db_stmt_t *stmt, size_t index, uint8_t *buffer, size_t capacity,
-    cis_str_view_t *out, cis_error_t *error)
+    cis_str_view_t *out, int nullable, cis_error_t *error)
 {
     cis_db_value_t value;
     cis_status_t status = cis_db_stmt_column(stmt, index, &value, error);
     if (status != CIS_OK) return status;
+    if (value.type == CIS_DB_VALUE_NULL && nullable) {
+        *out = (cis_str_view_t){NULL, 0U};
+        return CIS_OK;
+    }
     if (value.type != CIS_DB_VALUE_BYTES || value.as.bytes.data == NULL ||
         value.as.bytes.len == 0U || value.as.bytes.len > capacity) {
         key_backup_repository_error(error, CIS_ERR_INTEGRITY,
@@ -203,16 +213,16 @@ cis_status_t cis_key_backup_repository_find(
             sizeof(out_record->storage_locator), &out_record->record.storage_locator, error);
     if (status == CIS_OK)
         status = key_backup_repository_read_bytes(stmt, 3U, out_record->wrapped_data_key,
-            sizeof(out_record->wrapped_data_key), &out_record->record.wrapped_data_key, error);
+            sizeof(out_record->wrapped_data_key), &out_record->record.wrapped_data_key, 1, error);
     if (status == CIS_OK)
         status = key_backup_repository_read_bytes(stmt, 4U, out_record->content_nonce,
-            sizeof(out_record->content_nonce), &out_record->record.content_nonce, error);
+            sizeof(out_record->content_nonce), &out_record->record.content_nonce, 1, error);
     if (status == CIS_OK)
         status = key_backup_repository_read_bytes(stmt, 5U, out_record->content_tag,
-            sizeof(out_record->content_tag), &out_record->record.content_tag, error);
+            sizeof(out_record->content_tag), &out_record->record.content_tag, 1, error);
     if (status == CIS_OK)
         status = key_backup_repository_read_bytes(stmt, 6U, out_record->integrity_digest,
-            sizeof(out_record->integrity_digest), &out_record->record.integrity_digest, error);
+            sizeof(out_record->integrity_digest), &out_record->record.integrity_digest, 0, error);
     if (status == CIS_OK)
         status = key_backup_repository_read_text(stmt, 7U, out_record->lifecycle_state,
             sizeof(out_record->lifecycle_state), &out_record->record.lifecycle_state, error);
@@ -286,16 +296,16 @@ cis_status_t cis_key_backup_repository_list_by_key(
                 sizeof(records[count].storage_locator), &records[count].record.storage_locator, error);
         if (status == CIS_OK)
             status = key_backup_repository_read_bytes(stmt, 3U, records[count].wrapped_data_key,
-                sizeof(records[count].wrapped_data_key), &records[count].record.wrapped_data_key, error);
+                sizeof(records[count].wrapped_data_key), &records[count].record.wrapped_data_key, 1, error);
         if (status == CIS_OK)
             status = key_backup_repository_read_bytes(stmt, 4U, records[count].content_nonce,
-                sizeof(records[count].content_nonce), &records[count].record.content_nonce, error);
+                sizeof(records[count].content_nonce), &records[count].record.content_nonce, 1, error);
         if (status == CIS_OK)
             status = key_backup_repository_read_bytes(stmt, 5U, records[count].content_tag,
-                sizeof(records[count].content_tag), &records[count].record.content_tag, error);
+                sizeof(records[count].content_tag), &records[count].record.content_tag, 1, error);
         if (status == CIS_OK)
             status = key_backup_repository_read_bytes(stmt, 6U, records[count].integrity_digest,
-                sizeof(records[count].integrity_digest), &records[count].record.integrity_digest, error);
+                sizeof(records[count].integrity_digest), &records[count].record.integrity_digest, 0, error);
         if (status == CIS_OK)
             status = key_backup_repository_read_text(stmt, 7U, records[count].lifecycle_state,
                 sizeof(records[count].lifecycle_state), &records[count].record.lifecycle_state, error);

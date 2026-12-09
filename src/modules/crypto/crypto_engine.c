@@ -87,7 +87,7 @@ cis_status_t cis_crypto_engine_sm4_gcm_encrypt(
     cis_mut_bytes_t *ciphertext, cis_mut_bytes_t *tag, cis_error_t *error)
 {
     if (engine == NULL || engine->sm4_gcm_encrypt == NULL ||
-        key.data == NULL || (key.len != 16U && key.len != 32U) ||
+        key.data == NULL || key.len != 16U ||
         nonce.data == NULL || nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
         (aad.data == NULL && aad.len != 0U) ||
         (plaintext.data == NULL && plaintext.len != 0U) ||

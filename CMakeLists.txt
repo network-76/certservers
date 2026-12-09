@@ -686,7 +686,17 @@ if(CERTSERVERS_WITH_TONGSUO)
 
     # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
     target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)
-    target_link_libraries(cis_http_inbound PUBLIC cis_api_authentication cis_api_audit)
+
+    # 请求级会话中间件统一验证 Cookie、创建主体句柄并执行 CSRF 防护。
+    add_library(cis_api_session STATIC src/api/session_middleware.c)
+    target_include_directories(cis_api_session PUBLIC include)
+    target_link_libraries(cis_api_session PUBLIC cis_runtime_authentication "${TONGSUO_CRYPTO_LIBRARY}")
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_session PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis_http_inbound PUBLIC
+        cis_api_authentication cis_api_audit cis_api_session
+    )
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
     target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
     target_link_libraries(http_router_smoke PRIVATE cis_password_hash_tongsuo)

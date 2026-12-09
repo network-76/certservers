@@ -3,7 +3,7 @@
  * 目录访问必须在数据库事务外完成，快照替换必须在单个事务内原子提交。
  */
 
-#include "certservers/repository/directory.h"
+#include "certservers/modules/directory/ports/directory.h"
 
 #include "certservers/platform/database/statement.h"
 

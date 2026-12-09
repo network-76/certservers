@@ -214,3 +214,51 @@ cis_status_t cis_key_service_verify(
     key_operation_wipe(&record, sizeof(record));
     return status;
 }
+
+
+/* 完成销毁前置核验后清除软件私钥密文；授权与审计由调用方事务统一承担。 */
+cis_status_t cis_key_service_destroy_software(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_repository_find_fn find_record,
+    cis_key_destroy_precondition_fn check_preconditions,
+    cis_key_repository_destroy_fn destroy_material,
+    cis_error_t *error)
+{
+    cis_key_record_buffer_t record;
+    cis_status_t status;
+    memset(&record, 0, sizeof(record));
+    if (txn == NULL || key_id.data == NULL || key_id.len != 36U ||
+        find_record == NULL || check_preconditions == NULL ||
+        destroy_material == NULL) {
+        key_operation_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "key.destroy.invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = find_record(txn, key_id, &record, error);
+    if (status == CIS_OK &&
+        (record.record.key_id.data == NULL ||
+         record.record.key_id.len != key_id.len ||
+         memcmp(record.record.key_id.data, key_id.data, key_id.len) != 0 ||
+         record.record.lifecycle_state.data == NULL ||
+         record.record.lifecycle_state.len != 6U ||
+         memcmp(record.record.lifecycle_state.data, "ACTIVE", 6U) != 0)) {
+        status = CIS_ERR_INVALID_STATE;
+        key_operation_error(error, status, "key.destroy.key_not_active");
+    }
+    if (status == CIS_OK &&
+        (record.record.storage_kind.data == NULL ||
+         record.record.storage_kind.len != 8U ||
+         memcmp(record.record.storage_kind.data, "SOFTWARE", 8U) != 0)) {
+        status = CIS_ERR_UNSUPPORTED;
+        key_operation_error(error, status, "key.destroy.hardware_requires_device");
+    }
+    if (status == CIS_OK)
+        status = check_preconditions(txn, key_id, error);
+    if (status == CIS_OK)
+        status = destroy_material(txn, key_id,
+                                  (cis_str_view_t){"ACTIVE", 6U}, error);
+    if (status != CIS_OK && error != NULL && error->code == CIS_OK)
+        key_operation_error(error, status, "key.destroy.failed");
+    key_operation_wipe(&record, sizeof(record));
+    return status;
+}

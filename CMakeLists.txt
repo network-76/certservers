@@ -176,24 +176,38 @@ add_library(cis_platform_database STATIC
 target_include_directories(cis_platform_database PUBLIC include)
 add_library(cis_db ALIAS cis_platform_database)
 
-add_library(cis_repository STATIC
-    src/repository/network_authorization.c
-    src/repository/authorization.c
-    src/repository/auth.c
-    src/repository/auth_query.c
-    src/repository/auth_management.c
-    src/repository/auth_session.c
-    src/repository/auth_credential.c
-    src/repository/admin_bootstrap.c
-    src/repository/directory.c
-    src/repository/audit.c
-    src/repository/audit_query.c
+# MariaDB 持久化适配器按业务数据所有权拆分；Repository 接口由各模块 ports 定义。
+function(cis_add_mariadb_adapter target)
+    add_library(${target} STATIC ${ARGN})
+    target_include_directories(${target} PUBLIC include)
+    target_link_libraries(${target} PUBLIC cis_platform_database)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+cis_add_mariadb_adapter(cis_mariadb_identity
+    src/adapters/outbound/mariadb/identity/auth.c
+    src/adapters/outbound/mariadb/identity/auth_query.c
+    src/adapters/outbound/mariadb/identity/auth_credential.c
+    src/adapters/outbound/mariadb/identity/auth_session.c
 )
-target_include_directories(cis_repository PUBLIC include)
-target_link_libraries(cis_repository PUBLIC cis_db)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_repository PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+cis_add_mariadb_adapter(cis_mariadb_authorization
+    src/adapters/outbound/mariadb/authorization/authorization.c
+    src/adapters/outbound/mariadb/authorization/auth_management.c
+    src/adapters/outbound/mariadb/authorization/admin_bootstrap.c
+)
+cis_add_mariadb_adapter(cis_mariadb_directory src/adapters/outbound/mariadb/directory/directory.c)
+cis_add_mariadb_adapter(cis_mariadb_network src/adapters/outbound/mariadb/network/network_authorization.c)
+cis_add_mariadb_adapter(cis_mariadb_audit
+    src/adapters/outbound/mariadb/audit/audit.c
+    src/adapters/outbound/mariadb/audit/audit_query.c
+)
+# 过渡聚合目标仅供尚未完成迁移的应用层调用方链接。
+add_library(cis_repository INTERFACE)
+target_link_libraries(cis_repository INTERFACE
+    cis_mariadb_identity cis_mariadb_authorization cis_mariadb_directory
+    cis_mariadb_network cis_mariadb_audit
+)
 
 # 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
 # 身份句柄独立于数据库 Repository；仅认证模块内部拥有创建能力。

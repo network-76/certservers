@@ -1,5 +1,6 @@
 /* 中文模块说明：密码服务端口的统一参数校验与调用分发，不依赖第三方密码库。 */
 #include "certservers/modules/crypto/ports/crypto_engine.h"
+#include <stdio.h>
 #include <string.h>
 
 /* 写入密码服务统一错误对象，避免向调用方泄漏底层 SDK 错误细节。 */

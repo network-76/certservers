@@ -1,5 +1,6 @@
 /* 中文模块说明：MariaDB 签发实例与签发配置版本 Repository；签发私钥只通过 KEY-ID 引用。 */
 #include "certservers/modules/issuance/ports/issuer_repository.h"
+#include "certservers/modules/issuance/domain/issuer_state.h"
 #include "certservers/platform/database/statement.h"
 #include <stdio.h>
 #include <string.h>
@@ -99,19 +100,29 @@ static cis_status_t issuer_repository_read_u64(
 }
 
 /* 检查签发实例允许的状态迁移，禁止普通 Repository 调用跳过初始化阶段。 */
+static cis_issuer_state_t issuer_repository_parse_state(cis_str_view_t state)
+{
+    if (state.data == NULL) return 0;
+    if (state.len == 5U && memcmp(state.data, "DRAFT", 5U) == 0)
+        return CIS_ISSUER_STATE_DRAFT;
+    if (state.len == 9U && memcmp(state.data, "KEY_READY", 9U) == 0)
+        return CIS_ISSUER_STATE_KEY_READY;
+    if (state.len == 6U && memcmp(state.data, "ACTIVE", 6U) == 0)
+        return CIS_ISSUER_STATE_ACTIVE;
+    if (state.len == 9U && memcmp(state.data, "SUSPENDED", 9U) == 0)
+        return CIS_ISSUER_STATE_SUSPENDED;
+    if (state.len == 7U && memcmp(state.data, "RETIRED", 7U) == 0)
+        return CIS_ISSUER_STATE_RETIRED;
+    return 0;
+}
+/* Repository 与领域状态机共用迁移规则，SQL 仍以 expected_state 做并发 CAS。 */
 static int issuer_repository_instance_transition_allowed(
     cis_str_view_t expected, cis_str_view_t next)
 {
-    return (expected.len == 5U && memcmp(expected.data, "DRAFT", 5U) == 0 &&
-            next.len == 9U && memcmp(next.data, "KEY_READY", 9U) == 0) ||
-           (expected.len == 9U && memcmp(expected.data, "KEY_READY", 9U) == 0 &&
-            next.len == 6U && memcmp(next.data, "ACTIVE", 6U) == 0) ||
-           (expected.len == 6U && memcmp(expected.data, "ACTIVE", 6U) == 0 &&
-            ((next.len == 9U && memcmp(next.data, "SUSPENDED", 9U) == 0) ||
-             (next.len == 7U && memcmp(next.data, "RETIRED", 7U) == 0))) ||
-           (expected.len == 9U && memcmp(expected.data, "SUSPENDED", 9U) == 0 &&
-            ((next.len == 6U && memcmp(next.data, "ACTIVE", 6U) == 0) ||
-             (next.len == 7U && memcmp(next.data, "RETIRED", 7U) == 0)));
+    cis_issuer_state_t current_state = issuer_repository_parse_state(expected);
+    cis_issuer_state_t next_state = issuer_repository_parse_state(next);
+    return current_state != 0 && next_state != 0 &&
+        cis_issuer_state_transition(current_state, next_state, NULL) == CIS_OK;
 }
 
 /* 插入根/下级签发实例；签发密钥必须已由密钥模块生成并登记。 */

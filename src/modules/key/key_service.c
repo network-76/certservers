@@ -44,7 +44,8 @@ cis_status_t cis_key_service_generate_software_sm2(
     cis_status_t status;
 
     if (service == NULL || service->crypto == NULL ||
-        service->online_protector == NULL || txn == NULL || insert_record == NULL ||
+        service->online_protector == NULL || service->online_protection_key_id.data == NULL ||
+        service->online_protection_key_id.len == 0U || txn == NULL || insert_record == NULL ||
         key_id.data == NULL || key_id.len == 0U ||
         (usage != CIS_CRYPTO_KEY_USAGE_SIGN && usage != CIS_CRYPTO_KEY_USAGE_ENCRYPT) ||
         owner_object_type.data == NULL || owner_object_type.len == 0U ||
@@ -91,6 +92,7 @@ cis_status_t cis_key_service_generate_software_sm2(
                                                       sealed.nonce.len};
     record.private_material_tag = (cis_str_view_t){(const char *)sealed.tag.data,
                                                     sealed.tag.len};
+    record.protection_key_id = service->online_protection_key_id;
     status = insert_record(txn, &record, error);
 
 cleanup:

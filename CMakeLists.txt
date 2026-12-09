@@ -75,6 +75,20 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME key_service_smoke COMMAND key_service_smoke)
 
+add_library(cis_key_recovery STATIC src/modules/key/key_recovery.c)
+target_include_directories(cis_key_recovery PUBLIC include)
+target_link_libraries(cis_key_recovery PUBLIC cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_recovery PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(key_recovery_smoke tests/unit/key_recovery_smoke.c)
+target_link_libraries(key_recovery_smoke PRIVATE cis_key_recovery)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_recovery_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_recovery_smoke COMMAND key_recovery_smoke)
+
+
 
 
 add_test(NAME runtime_smoke COMMAND cis --self-test)
@@ -131,6 +145,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_key_protection.c
     tests/unit/public_header_sdf_provider.c
     tests/unit/public_header_key_service.c
+    tests/unit/public_header_key_recovery.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

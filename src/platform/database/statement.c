@@ -6,7 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "db_internal.h"
-#include "certservers/db/statement.h"
+#include "certservers/platform/database/statement.h"
 
 #include <errno.h>
 #include <inttypes.h>

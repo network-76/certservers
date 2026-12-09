@@ -6,7 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "db_internal.h"
-#include "certservers/db/migration.h"
+#include "certservers/platform/database/migration.h"
 
 #include <dirent.h>
 #include <errno.h>

@@ -87,14 +87,15 @@ endif()
 add_test(NAME public_headers_compile COMMAND public_header_smoke)
 
 # 配置解析独立于数据库和认证逻辑，便于启动早期执行严格配置校验。
-add_library(cis_config STATIC
-    src/config/config.c
+add_library(cis_platform_config STATIC
+    src/platform/config/config.c
     src/config/password_hash.c
 )
-target_include_directories(cis_config PUBLIC include)
+target_include_directories(cis_platform_config PUBLIC include)
+add_library(cis_config ALIAS cis_platform_config)
 target_link_libraries(cis PRIVATE cis_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_config PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(cis_platform_config PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 add_executable(config_parser_smoke
@@ -122,13 +123,14 @@ pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
 find_package(Threads REQUIRED)
 
 # HTTP 接入层仅依赖 POSIX Unix 域套接字与 pthread，不引入额外 Web 框架依赖。
-add_library(cis_http STATIC
-    src/http/server.c
+add_library(cis_platform_http STATIC
+    src/platform/http/server.c
 )
-target_include_directories(cis_http PUBLIC include)
-target_link_libraries(cis_http PUBLIC Threads::Threads)
+target_include_directories(cis_platform_http PUBLIC include)
+add_library(cis_http ALIAS cis_platform_http)
+target_link_libraries(cis_platform_http PUBLIC Threads::Threads)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_http PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(cis_platform_http PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 add_library(cis_api STATIC
@@ -152,10 +154,10 @@ add_test(NAME http_server_integration COMMAND http_server_integration)
 set_tests_properties(http_server_integration PROPERTIES TIMEOUT 15)
 
 # 数据库访问实现是独立静态库；MariaDB 与 pthread 依赖不泄漏到公共头文件。
-add_library(cis_db STATIC
-    src/db/db.c
-    src/db/statement.c
-    src/db/migration.c
+add_library(cis_platform_database STATIC
+    src/platform/database/db.c
+    src/platform/database/statement.c
+    src/platform/database/migration.c
 )
 
 add_library(cis_repository STATIC
@@ -231,10 +233,11 @@ target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-target_include_directories(cis_db PUBLIC include)
-target_link_libraries(cis_db PUBLIC PkgConfig::MARIADB Threads::Threads)
+target_include_directories(cis_platform_database PUBLIC include)
+add_library(cis_db ALIAS cis_platform_database)
+target_link_libraries(cis_platform_database PUBLIC PkgConfig::MARIADB Threads::Threads)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_db PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(cis_platform_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # 运行时数据库配置与连接池生命周期适配；不将密码或 Connector/C 类型暴露给 HTTP 层。

@@ -1,4 +1,4 @@
-#include "certservers/config/config.h"
+#include "certservers/platform/config/config.h"
 
 #include <stdio.h>
 #include <stdlib.h>

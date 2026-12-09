@@ -1,7 +1,7 @@
 #ifndef CIS_DB_INTERNAL_H
 #define CIS_DB_INTERNAL_H
 
-#include "certservers/db/db.h"
+#include "certservers/platform/database/db.h"
 
 #include <pthread.h>
 #include <stdint.h>

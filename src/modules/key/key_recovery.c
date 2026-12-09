@@ -127,6 +127,7 @@ cis_status_t cis_key_recovery_reconstruct(
         return CIS_ERR_INVALID_ARGUMENT;
     }
     secret->len = 0U;
+    recovery_wipe(secret->data, secret->capacity);
     if (shares[0].len < CIS_RECOVERY_HEADER_SIZE + 16U ||
         memcmp(shares[0].data, "CISR", 4U) != 0 ||
         shares[0].data[4] != CIS_RECOVERY_VERSION ||

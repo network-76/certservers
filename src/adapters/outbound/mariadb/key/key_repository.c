@@ -344,6 +344,64 @@ static cis_status_t key_repository_bind_u64(
     return cis_db_stmt_bind(stmt, index, &value, error);
 }
 
+/* 按 KEY-ID 查询非敏感摘要；SQL 不选择私钥密文、保护密钥 ID 或硬件句柄。 */
+cis_status_t cis_key_repository_find_summary(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_list_record_t *out_record, cis_error_t *error)
+{
+    static const char sql[] =
+        "SELECT key_id,algorithm,key_usage,protection_mode,storage_kind,"
+        "lifecycle_state,owner_object_type,owner_object_id "
+        "FROM cis_key_object WHERE key_id=?";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    if (out_record != NULL) memset(out_record, 0, sizeof(*out_record));
+    if (txn == NULL || out_record == NULL ||
+        !key_repository_text_valid(key_id, 36U) || key_id.len != 36U) {
+        key_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
+                             "key.repository.find_summary.invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U},
+                                 &stmt, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 0U, key_id, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_fetch(stmt, &fetched, error);
+    if (status == CIS_OK && fetched == CIS_DB_FETCH_DONE) {
+        status = CIS_ERR_NOT_FOUND;
+        key_repository_error(error, status, "key.repository.not_found");
+    }
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 0U, out_record->key_id_buffer,
+            sizeof(out_record->key_id_buffer), &out_record->key_id, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 1U, out_record->algorithm_buffer,
+            sizeof(out_record->algorithm_buffer), &out_record->algorithm, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 2U, out_record->key_usage_buffer,
+            sizeof(out_record->key_usage_buffer), &out_record->key_usage, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 3U, out_record->protection_mode_buffer,
+            sizeof(out_record->protection_mode_buffer), &out_record->protection_mode, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 4U, out_record->storage_kind_buffer,
+            sizeof(out_record->storage_kind_buffer), &out_record->storage_kind, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 5U, out_record->lifecycle_state_buffer,
+            sizeof(out_record->lifecycle_state_buffer), &out_record->lifecycle_state, 0, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 6U, out_record->owner_object_type_buffer,
+            sizeof(out_record->owner_object_type_buffer), &out_record->owner_object_type, 1, error);
+    if (status == CIS_OK)
+        status = key_repository_read_text(stmt, 7U, out_record->owner_object_id_buffer,
+            sizeof(out_record->owner_object_id_buffer), &out_record->owner_object_id, 1, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK) memset(out_record, 0, sizeof(*out_record));
+    else key_repository_error(error, CIS_OK, "ok");
+    return status;
+}
+
 /* 分页列出不含密钥材料的摘要投影；列表查询永不读取私钥密文或硬件句柄。 */
 cis_status_t cis_key_repository_list(
     cis_db_txn_t *txn, cis_str_view_t key_usage, cis_str_view_t lifecycle_state,

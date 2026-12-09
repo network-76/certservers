@@ -15,8 +15,9 @@ int main(void)
     uint8_t restored[32] = {0};
     cis_mut_bytes_t output = {restored, sizeof(restored), 0U};
     cis_error_t error = {0};
+    cis_certificate_file_storage_context_t storage = {directory};
     if (mkdtemp(directory) == NULL || chmod(directory, 0700) != 0) return 1;
-    if (cis_certificate_file_store(directory, id,
+    if (cis_certificate_file_storage_store_callback(&storage, (cis_str_view_t){id, 36U},
         (cis_bytes_view_t){der, sizeof(der)}, &error) != CIS_OK) return 2;
     if (cis_certificate_file_store(directory, id,
         (cis_bytes_view_t){der, sizeof(der)}, &error) != CIS_OK) return 3;
@@ -24,7 +25,7 @@ int main(void)
         (cis_bytes_view_t){different, sizeof(different)}, &error) != CIS_ERR_CONFLICT) return 4;
     if (cis_certificate_file_load(directory, id, &output, &error) != CIS_OK) return 5;
     if (output.len != sizeof(der) || memcmp(output.data, der, sizeof(der)) != 0) return 6;
-    if (cis_certificate_file_remove(directory, id, &error) != CIS_OK) return 7;
+    if (cis_certificate_file_storage_remove_callback(&storage, (cis_str_view_t){id, 36U}, &error) != CIS_OK) return 7;
     if (cis_certificate_file_remove(directory, id, &error) != CIS_OK) return 8;
     if (rmdir(directory) != 0) return 9;
     return 0;

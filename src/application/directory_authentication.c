@@ -10,17 +10,15 @@
 #include "certservers/repository/auth.h"
 #include "certservers/repository/auth_query.h"
 #include "principal_internal.h"
+#include "certservers/modules/identity/ports/directory_authenticator.h"
 
-#include <ldap.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <lber.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
 
 #define DIR_AUTH_MAX_URL 255U
 #define DIR_AUTH_MAX_SOURCE 64U
@@ -119,164 +117,6 @@ static int directory_auth_source_valid(cis_str_view_t source)
             return 0;
     }
     return 1;
-}
-
-/* 按 RFC 4515 转义登录名中的过滤器特殊字符。 */
-static int directory_auth_escape_filter(cis_str_view_t input, char *output,
-                                        size_t capacity)
-{
-    static const char hex[] = "0123456789abcdef";
-    size_t i, used = 0U;
-    if (input.data == NULL || input.len == 0U || output == NULL) return 0;
-    for (i = 0U; i < input.len; ++i) {
-        unsigned char ch = (unsigned char)input.data[i];
-        if (ch == '\0' || ch < 0x20U || ch == 0x7fU) return 0;
-        if (ch == '*' || ch == '(' || ch == ')' || ch == '\\' || ch == 0U) {
-            if (used + 3U >= capacity) return 0;
-            output[used++] = '\\';
-            output[used++] = hex[ch >> 4U];
-            output[used++] = hex[ch & 0x0fU];
-        } else {
-            if (used + 1U >= capacity) return 0;
-            output[used++] = (char)ch;
-        }
-    }
-    output[used] = '\0';
-    return 1;
-}
-
-/* 读取 LDAP 属性的唯一值并复制到有界缓冲区；多值或超长值均拒绝。 */
-static int directory_auth_read_single(LDAP *ld, LDAPMessage *entry,
-                                      const char *attribute, char *output,
-                                      size_t capacity, int required)
-{
-    struct berval **values = ldap_get_values_len(ld, entry, attribute);
-    size_t length;
-    if (values == NULL) return required == 0;
-    if (ldap_count_values_len(values) != 1 || values[0] == NULL ||
-        values[0]->bv_val == NULL || values[0]->bv_len == 0U ||
-        values[0]->bv_len >= capacity ||
-        memchr(values[0]->bv_val, '\0', values[0]->bv_len) != NULL) {
-        ldap_value_free_len(values);
-        return 0;
-    }
-    length = values[0]->bv_len;
-    memcpy(output, values[0]->bv_val, length);
-    output[length] = '\0';
-    ldap_value_free_len(values);
-    return 1;
-}
-
-/* 判断目录条目是否明确处于正常员工状态；未知状态、锁定或缺失均失败关闭。 */
-static int directory_auth_user_is_active(LDAP *ld, LDAPMessage *entry)
-{
-    char employee_type[64] = {0};
-    char shadow_expire[32] = {0};
-    char locked_time[128] = {0};
-    if (!directory_auth_read_single(ld, entry, "employeeType",
-                                    employee_type, sizeof(employee_type), 1))
-        return 0;
-    if (strcmp(employee_type, "NORMAL") != 0) return 0;
-    if (!directory_auth_read_single(ld, entry, "shadowExpire",
-                                    shadow_expire, sizeof(shadow_expire), 0))
-        return 0;
-    if (strcmp(shadow_expire, "1") == 0) return 0;
-    if (!directory_auth_read_single(ld, entry, "pwdAccountLockedTime",
-                                    locked_time, sizeof(locked_time), 0))
-        return 0;
-    if (locked_time[0] != '\0') return 0;
-    return 1;
-}
-
-/* 设置 LDAPv3、超时和强制证书校验，并在需要时完成 StartTLS。 */
-static int directory_auth_connect(cis_directory_auth_service_t *service,
-                                  LDAP **out_ldap)
-{
-    LDAP *ld = NULL;
-    struct timeval timeout;
-    int version = LDAP_VERSION3;
-    int require_cert = LDAP_OPT_X_TLS_DEMAND;
-    int rc;
-    timeout.tv_sec = (time_t)service->connect_timeout_seconds;
-    timeout.tv_usec = 0;
-    rc = ldap_initialize(&ld, service->url);
-    if (rc != LDAP_SUCCESS || ld == NULL) return 0;
-    if (ldap_set_option(ld, LDAP_OPT_PROTOCOL_VERSION, &version) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(ld, LDAP_OPT_NETWORK_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(ld, LDAP_OPT_TIMEOUT, &timeout) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(ld, LDAP_OPT_REFERRALS, LDAP_OPT_OFF) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(ld, LDAP_OPT_X_TLS_CACERTFILE,
-                        service->tls_trust_bundle_file) != LDAP_OPT_SUCCESS ||
-        ldap_set_option(ld, LDAP_OPT_X_TLS_REQUIRE_CERT,
-                        &require_cert) != LDAP_OPT_SUCCESS) {
-        ldap_unbind_ext_s(ld, NULL, NULL);
-        return 0;
-    }
-    if (service->use_starttls != 0U) {
-        rc = ldap_start_tls_s(ld, NULL, NULL);
-        if (rc != LDAP_SUCCESS) {
-            ldap_unbind_ext_s(ld, NULL, NULL);
-            return 0;
-        }
-    }
-    *out_ldap = ld;
-    return 1;
-}
-
-/* 使用 LDAP Simple Bind 执行服务账号或员工账号认证，不在日志中输出 Bind 结果细节。 */
-static int directory_auth_bind(LDAP *ld, const char *dn,
-                               const unsigned char *password, size_t length)
-{
-    struct berval credential;
-    credential.bv_val = (char *)password;
-    credential.bv_len = length;
-    return ldap_sasl_bind_s(ld, dn, LDAP_SASL_SIMPLE, &credential,
-                            NULL, NULL, NULL);
-}
-
-/* 检索唯一员工条目，读取稳定 ID、显示名和 DN，再验证目录状态。 */
-static int directory_auth_find_user(cis_directory_auth_service_t *service,
-                                    LDAP *ld, cis_str_view_t login_name,
-                                    char *out_id, size_t id_capacity,
-                                    char *out_display, size_t display_capacity,
-                                    char **out_dn)
-{
-    char escaped[DIR_AUTH_MAX_LOGIN * 3U + 1U];
-    char filter[DIR_AUTH_MAX_LOGIN * 3U + DIR_AUTH_MAX_ATTRIBUTE + 32U];
-    char *attributes[5];
-    LDAPMessage *result = NULL;
-    LDAPMessage *entry;
-    struct timeval timeout;
-    int count, rc, found = 0;
-    if (!directory_auth_escape_filter(login_name, escaped, sizeof(escaped))) return 0;
-    (void)snprintf(filter, sizeof(filter), "(&(objectClass=person)(%s=%s))",
-                   service->login_attribute, escaped);
-    attributes[0] = service->unique_id_attribute;
-    attributes[1] = service->display_name_attribute;
-    attributes[2] = "employeeType";
-    attributes[3] = "shadowExpire";
-    attributes[4] = "pwdAccountLockedTime";
-    timeout.tv_sec = (time_t)service->search_timeout_seconds;
-    timeout.tv_usec = 0;
-    rc = ldap_search_ext_s(ld, service->user_base_dn, LDAP_SCOPE_SUBTREE,
-                           filter, attributes, 0, NULL, NULL, &timeout, 2, &result);
-    if (rc != LDAP_SUCCESS || result == NULL) goto cleanup;
-    count = ldap_count_entries(ld, result);
-    if (count != 1) goto cleanup;
-    entry = ldap_first_entry(ld, result);
-    if (entry == NULL || !directory_auth_user_is_active(ld, entry) ||
-        !directory_auth_read_single(ld, entry, service->unique_id_attribute,
-                                    out_id, id_capacity, 1)) goto cleanup;
-    (void)directory_auth_read_single(ld, entry, service->display_name_attribute, out_display,
-                                     display_capacity, 0);
-    *out_dn = ldap_get_dn(ld, entry);
-    if (*out_dn == NULL) goto cleanup;
-    found = 1;
-cleanup:
-    if (result != NULL) ldap_msgfree(result);
-    directory_auth_wipe(escaped, sizeof(escaped));
-    directory_auth_wipe(filter, sizeof(filter));
-    return found;
 }
 
 /* 复制主体状态；只有启用的目录人员主体允许创建认证句柄。 */
@@ -518,17 +358,17 @@ cis_status_t cis_directory_authenticate(
     cis_error_t *out_error)
 {
     const cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_READ_COMMITTED};
-    LDAP *ld = NULL;
     char external_id[DIR_AUTH_MAX_ID + 1U] = {0};
     char display_name[DIR_AUTH_MAX_DISPLAY + 1U] = {0};
     char identity_namespace[DIR_AUTH_MAX_SOURCE + 16U] = {0};
-    char *user_dn = NULL;
     cis_auth_principal_input_t input;
     cis_db_txn_t *txn = NULL;
     directory_principal_state_t state = {0U, 0U, 0U};
     cis_auth_principal_t *principal = NULL;
     uint64_t principal_id = 0U;
     cis_status_t status;
+    cis_directory_authenticator_config_t ldap_config;
+    cis_directory_identity_t directory_identity;
     status = CIS_ERR_PERMISSION_DENIED;
     if (out_principal != NULL) *out_principal = NULL;
     if (service == NULL || out_principal == NULL || login_name.data == NULL ||
@@ -539,39 +379,23 @@ cis_status_t cis_directory_authenticate(
                              "auth.directory_login_arguments_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    if (!directory_auth_connect(service, &ld)) {
-        directory_auth_error(out_error, CIS_ERR_DEPENDENCY_UNAVAILABLE,
-                             "auth.directory_unavailable");
-        return CIS_ERR_DEPENDENCY_UNAVAILABLE;
-    }
-    if (directory_auth_bind(ld, service->bind_dn,
-            (const unsigned char *)service->bind_password,
-            service->bind_password_length) != LDAP_SUCCESS) {
-        status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
-        directory_auth_error(out_error, status, "auth.directory.service_bind_failed");
-        goto cleanup;
-    }
-    if (!directory_auth_find_user(service, ld, login_name, external_id,
-            sizeof(external_id), display_name, sizeof(display_name), &user_dn)) {
-        status = CIS_ERR_PERMISSION_DENIED;
-        directory_auth_error(out_error, status, "auth.directory.invalid_credentials");
-        goto cleanup;
-    }
-    /* 先完成服务账号搜索，再使用用户 DN 执行真实用户密码 Bind。 */
-    {
-        int bind_result = directory_auth_bind(ld, user_dn, password.data, password.len);
-        if (bind_result != LDAP_SUCCESS) {
-            status = (bind_result == LDAP_SERVER_DOWN ||
-                      bind_result == LDAP_TIMEOUT ||
-                      bind_result == LDAP_CONNECT_ERROR)
-                ? CIS_ERR_DEPENDENCY_UNAVAILABLE : CIS_ERR_PERMISSION_DENIED;
-            directory_auth_error(out_error, status,
-                status == CIS_ERR_PERMISSION_DENIED
-                    ? "auth.directory.invalid_credentials"
-                    : "auth.directory.unavailable");
-            goto cleanup;
-        }
-    }
+    memset(&ldap_config, 0, sizeof(ldap_config));
+    ldap_config.url = (cis_str_view_t){service->url, strlen(service->url)};
+    ldap_config.bind_dn = (cis_str_view_t){service->bind_dn, strlen(service->bind_dn)};
+    ldap_config.bind_password = (cis_bytes_view_t){(const uint8_t *)service->bind_password, service->bind_password_length};
+    ldap_config.tls_trust_bundle_file = (cis_str_view_t){service->tls_trust_bundle_file, strlen(service->tls_trust_bundle_file)};
+    ldap_config.user_base_dn = (cis_str_view_t){service->user_base_dn, strlen(service->user_base_dn)};
+    ldap_config.login_attribute = (cis_str_view_t){service->login_attribute, strlen(service->login_attribute)};
+    ldap_config.display_name_attribute = (cis_str_view_t){service->display_name_attribute, strlen(service->display_name_attribute)};
+    ldap_config.unique_id_attribute = (cis_str_view_t){service->unique_id_attribute, strlen(service->unique_id_attribute)};
+    ldap_config.connect_timeout_seconds = service->connect_timeout_seconds;
+    ldap_config.search_timeout_seconds = service->search_timeout_seconds;
+    ldap_config.use_starttls = service->use_starttls;
+    status = cis_ldap_directory_authenticate(&ldap_config, login_name, password,
+                                              &directory_identity, out_error);
+    if (status != CIS_OK) goto cleanup;
+    memcpy(external_id, directory_identity.external_id, sizeof(external_id));
+    memcpy(display_name, directory_identity.display_name, sizeof(display_name));
     (void)snprintf(identity_namespace, sizeof(identity_namespace),
                    "directory:%s", service->source_code);
     if (display_name[0] == '\0') {
@@ -614,8 +438,6 @@ rollback:
 cleanup:
     if (principal != NULL) cis_auth_principal_release(principal);
     if (txn != NULL) cis_db_txn_destroy(txn);
-    if (user_dn != NULL) ldap_memfree(user_dn);
-    if (ld != NULL) ldap_unbind_ext_s(ld, NULL, NULL);
     directory_auth_wipe(external_id, sizeof(external_id));
     directory_auth_wipe(display_name, sizeof(display_name));
     directory_auth_wipe(identity_namespace, sizeof(identity_namespace));

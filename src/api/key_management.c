@@ -101,11 +101,11 @@ static int key_api_json_record(key_api_writer_t *writer,
         key_api_json_string(writer, record->algorithm) &&
         key_api_append(writer, ",\"key_usage\":", 13U) &&
         key_api_json_string(writer, record->key_usage) &&
-        key_api_append(writer, ",\"protection_mode\":", 18U) &&
+        key_api_append(writer, ",\"protection_mode\":", 19U) &&
         key_api_json_string(writer, record->protection_mode) &&
-        key_api_append(writer, ",\"storage_kind\":", 15U) &&
+        key_api_append(writer, ",\"storage_kind\":", 16U) &&
         key_api_json_string(writer, record->storage_kind) &&
-        key_api_append(writer, ",\"lifecycle_state\":", 18U) &&
+        key_api_append(writer, ",\"lifecycle_state\":", 19U) &&
         key_api_json_string(writer, record->lifecycle_state) &&
         key_api_append(writer, ",\"owner_object_type\":", 21U) &&
         key_api_json_string(writer, record->owner_object_type) &&

@@ -60,8 +60,9 @@ int main(void)
     cis_key_list_record_t rows[8];
     cis_key_backup_record_t backup_input;
     cis_key_backup_list_record_t backup_rows[8];
+    cis_key_backup_record_buffer_t full_backup_rows[8];
     cis_error_t error = {0};
-    size_t count = 0U, backup_count = 0U, i;
+    size_t count = 0U, backup_count = 0U, full_backup_count = 0U, i;
     int found = 0, backup_found = 0, result = 1;
     cis_status_t status;
 
@@ -117,6 +118,15 @@ int main(void)
                 (int)status, error.message_key);
         goto cleanup;
     }
+    memset(&detail, 0, sizeof(detail));
+    status = cis_key_repository_find_summary_for_update(
+        txn, (cis_str_view_t){key_id, 36U}, &detail, &error);
+    if (status != CIS_OK || !key_test_summary_valid(&detail,
+            (cis_str_view_t){key_id, 36U})) {
+        fprintf(stderr, "row-locked summary query failed: status=%d key=%s\n",
+                (int)status, error.message_key);
+        goto cleanup;
+    }
     memset(&backup_input, 0, sizeof(backup_input));
     backup_input.backup_id = (cis_str_view_t){backup_id, 36U};
     backup_input.key_id = (cis_str_view_t){key_id, 36U};
@@ -128,7 +138,7 @@ int main(void)
     backup_input.lifecycle_state = (cis_str_view_t){"CREATING", 8U};
     status = cis_key_backup_repository_insert(txn, &backup_input, &error);
     if (status != CIS_OK) {
-        fprintf(stderr, "backup insert failed: status=%d key=%s\\n",
+        fprintf(stderr, "backup insert failed: status=%d key=%s\n",
                 (int)status, error.message_key);
         goto cleanup;
     }
@@ -151,7 +161,18 @@ int main(void)
             backup_found = 1;
     }
     if (!backup_found) {
-        fputs("backup summary projection did not return inserted copy\\n", stderr);
+        fputs("backup summary projection did not return inserted copy\n", stderr);
+        goto cleanup;
+    }
+    memset(full_backup_rows, 0, sizeof(full_backup_rows));
+    status = cis_key_backup_repository_list_by_key(
+        txn, (cis_str_view_t){key_id, 36U}, 0U, full_backup_rows, 8U,
+        &full_backup_count, &error);
+    if (status != CIS_OK || full_backup_count != 1U ||
+        full_backup_rows[0].record.storage_locator.len != 36U ||
+        full_backup_rows[0].record.wrapped_data_key.len != sizeof(wrapped_dek)) {
+        fprintf(stderr, "internal backup metadata query failed: status=%d key=%s\n",
+                (int)status, error.message_key);
         goto cleanup;
     }
     memset(rows, 0, sizeof(rows));

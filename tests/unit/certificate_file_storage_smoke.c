@@ -24,12 +24,13 @@ int main(void)
     cis_error_t error = {0};
     cis_certificate_file_storage_context_t storage = {directory};
     int target_fd = -1;
+    struct stat file_info;
     if (mkdtemp(directory) == NULL || chmod(directory, 0700) != 0) return 1;
-    if (mkstemp(target) < 0) return 2;
-    target_fd = open(target, O_WRONLY | O_CLOEXEC);
+    target_fd = mkstemp(target);
     if (target_fd < 0 || write(target_fd, der, sizeof(der)) != (ssize_t)sizeof(der))
-        return 3;
-    close(target_fd);
+        return 2;
+    if (close(target_fd) != 0) return 3;
+    target_fd = -1;
     if (cis_certificate_file_storage_store_callback(&storage, (cis_str_view_t){id, 36U},
         (cis_bytes_view_t){der, sizeof(der)}, &error) != CIS_OK) return 4;
     if (cis_certificate_file_store(directory, id,
@@ -38,12 +39,17 @@ int main(void)
         (cis_bytes_view_t){different, sizeof(different)}, &error) != CIS_ERR_CONFLICT) return 6;
     if (cis_certificate_file_load(directory, id, &output, &error) != CIS_OK) return 7;
     if (output.len != sizeof(der) || memcmp(output.data, der, sizeof(der)) != 0) return 8;
+    (void)snprintf(link_path, sizeof(link_path), "%s/%s.der", directory, id);
+    if (stat(link_path, &file_info) != 0 || (file_info.st_mode & 0777) != 0600) return 19;
 
     /* 最终文件名是符号链接时不得跟随链接或覆盖链接目标。 */
     (void)snprintf(link_path, sizeof(link_path), "%s/%s.der", directory, link_id);
     if (symlink(target, link_path) != 0) return 9;
     if (cis_certificate_file_store(directory, link_id,
         (cis_bytes_view_t){different, sizeof(different)}, &error) != CIS_ERR_CONFLICT) return 10;
+    output.len = 99U;
+    if (cis_certificate_file_load(directory, link_id, &output, &error) != CIS_ERR_INTEGRITY ||
+        output.len != 0U) return 20;
     memset(restored, 0, sizeof(restored));
     output.len = 99U;
     if (cis_certificate_file_load(directory, missing_id, &output, &error) != CIS_ERR_INTEGRITY ||

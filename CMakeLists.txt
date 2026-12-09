@@ -50,13 +50,6 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME crypto_engine_smoke COMMAND crypto_engine_smoke)
 
-add_executable(key_service_smoke tests/unit/key_service_smoke.c)
-target_link_libraries(key_service_smoke PRIVATE cis_key_service)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(key_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
-endif()
-add_test(NAME key_service_smoke COMMAND key_service_smoke)
-
 # 密钥管理应用层：软件私钥在线保护、生成编排及 MariaDB 元数据持久化。
 add_library(cis_key_protection STATIC
     src/modules/key/key_protection.c
@@ -74,6 +67,14 @@ target_link_libraries(cis_key_service PUBLIC cis_crypto_engine cis_key_protectio
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_service PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+add_executable(key_service_smoke tests/unit/key_service_smoke.c)
+target_link_libraries(key_service_smoke PRIVATE cis_key_service)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_service_smoke COMMAND key_service_smoke)
+
 
 
 add_test(NAME runtime_smoke COMMAND cis --self-test)
@@ -186,15 +187,6 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
 find_package(Threads REQUIRED)
 
-
-add_library(cis_key_repository_mariadb STATIC
-    src/adapters/outbound/mariadb/key/key_repository.c
-)
-target_include_directories(cis_key_repository_mariadb PUBLIC include)
-target_link_libraries(cis_key_repository_mariadb PUBLIC cis_platform_database)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_key_repository_mariadb PRIVATE -Wall -Wextra -Wpedantic)
-endif()
 
 # HTTP 接入层仅依赖 POSIX Unix 域套接字与 pthread，不引入额外 Web 框架依赖。
 add_library(cis_platform_http STATIC
@@ -320,6 +312,16 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 target_link_libraries(cis_platform_database PUBLIC PkgConfig::MARIADB Threads::Threads)
+
+add_library(cis_key_repository_mariadb STATIC
+    src/adapters/outbound/mariadb/key/key_repository.c
+)
+target_include_directories(cis_key_repository_mariadb PUBLIC include)
+target_link_libraries(cis_key_repository_mariadb PUBLIC cis_platform_database)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_repository_mariadb PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()

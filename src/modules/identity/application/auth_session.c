@@ -7,9 +7,9 @@
  */
 #include "certservers/modules/identity/application/auth_session.h"
 
-#include "certservers/repository/auth_session.h"
-#include "certservers/repository/audit.h"
-#include "certservers/repository/auth_query.h"
+#include "certservers/modules/identity/ports/auth_session.h"
+#include "certservers/modules/audit/ports/audit.h"
+#include "certservers/modules/identity/ports/auth_query.h"
 #include "principal_internal.h"
 
 #include "certservers/modules/crypto/ports/crypto_provider.h"

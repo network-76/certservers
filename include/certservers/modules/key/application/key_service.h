@@ -12,6 +12,11 @@ extern "C" {
 typedef cis_status_t (*cis_key_repository_find_fn)(
     cis_db_txn_t *txn, cis_str_view_t key_id,
     cis_key_record_buffer_t *out_record, cis_error_t *error);
+typedef cis_status_t (*cis_key_destroy_precondition_fn)(
+    cis_db_txn_t *txn, cis_str_view_t key_id, cis_error_t *error);
+typedef cis_status_t (*cis_key_repository_destroy_fn)(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t expected_state, cis_error_t *error);
 
 typedef struct {
     cis_crypto_engine_t *crypto;
@@ -46,6 +51,15 @@ cis_status_t cis_key_service_verify(
     cis_key_service_t *service, cis_db_txn_t *txn,
     cis_str_view_t key_id, cis_key_repository_find_fn find_record,
     cis_bytes_view_t message, cis_bytes_view_t signature, cis_error_t *error);
+
+/* 执行软件密钥销毁前置检查并清除私钥密文；检查必须覆盖证书、任务、全部备份和恢复路径。
+ * 授权、二次验证及审计由调用方在同一事务中完成。 */
+cis_status_t cis_key_service_destroy_software(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_repository_find_fn find_record,
+    cis_key_destroy_precondition_fn check_preconditions,
+    cis_key_repository_destroy_fn destroy_material,
+    cis_error_t *error);
 
 #ifdef __cplusplus
 }

@@ -27,6 +27,8 @@ struct cis_bootstrap_runtime {
     cis_systemd_credential_provider_t credential_provider;
     cis_online_protector_t online_protector;
     cis_key_service_t key_service;
+    cis_filesystem_backup_storage_t backup_storage_provider;
+    cis_key_backup_storage_t backup_storage;
     uint8_t key_management_enabled;
 };
 
@@ -104,6 +106,7 @@ static cis_status_t bootstrap_key_management(cis_bootstrap_runtime_t *runtime,
     const char *enabled_text = cis_config_get(runtime->config, "crypto", "key_management_enabled");
     const char *credential_name = cis_config_get(runtime->config, "crypto", "online_protection_credential");
     const char *protection_key_id = cis_config_get(runtime->config, "crypto", "online_protection_key_id");
+    const char *backup_directory = cis_config_get(runtime->config, "crypto", "key_backup_directory");
     int enabled = 0;
     cis_status_t status;
     uint8_t online_key_data[16] = {0};
@@ -141,6 +144,7 @@ static cis_status_t bootstrap_key_management(cis_bootstrap_runtime_t *runtime,
 #else
     if (credential_name == NULL) credential_name = "cis-online-protection-key";
     if (protection_key_id == NULL) protection_key_id = "online-primary";
+    if (backup_directory == NULL) backup_directory = "/var/lib/certservers/key-backups";
     status = cis_tongsuo_crypto_engine_init(&runtime->crypto_engine, error);
     if (status != CIS_OK) goto cleanup;
     status = cis_systemd_credential_provider_init(
@@ -178,6 +182,10 @@ static cis_status_t bootstrap_key_management(cis_bootstrap_runtime_t *runtime,
         message, (cis_bytes_view_t){signature.data, signature.len}, error);
     if (status != CIS_OK) goto cleanup;
 
+    status = cis_filesystem_backup_storage_init(
+        &runtime->backup_storage_provider, &runtime->backup_storage,
+        backup_directory, error);
+    if (status != CIS_OK) goto cleanup;
     runtime->key_service.crypto = &runtime->crypto_engine;
     runtime->key_service.online_protector = &runtime->online_protector;
     runtime->key_service.online_protection_key_id =
@@ -331,4 +339,11 @@ cis_key_service_t *cis_bootstrap_key_service(cis_bootstrap_runtime_t *runtime)
 {
     return runtime != NULL && runtime->key_management_enabled != 0U
         ? &runtime->key_service : NULL;
+}
+
+/* 返回已初始化的密钥备份存储端口；未启用密钥服务时返回 NULL。 */
+cis_key_backup_storage_t *cis_bootstrap_key_backup_storage(cis_bootstrap_runtime_t *runtime)
+{
+    return runtime != NULL && runtime->key_management_enabled != 0U
+        ? &runtime->backup_storage : NULL;
 }

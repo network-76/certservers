@@ -438,3 +438,43 @@ cis_status_t cis_key_repository_list(
     }
     return status;
 }
+
+
+/* 清除软件私钥密文及在线保护元数据；KEY-ID 和业务关联历史永久保留。 */
+cis_status_t cis_key_repository_destroy_software_material(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t expected_state, cis_error_t *error)
+{
+    static const char sql[] =
+        "UPDATE cis_key_object SET lifecycle_state='DESTROYED',"
+        "encrypted_private_material=NULL,private_material_nonce=NULL,"
+        "private_material_tag=NULL,protection_key_id=NULL,"
+        "destroyed_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) "
+        "WHERE key_id=? AND lifecycle_state=? AND storage_kind='SOFTWARE' "
+        "AND encrypted_private_material IS NOT NULL";
+    cis_db_stmt_t *stmt = NULL;
+    cis_status_t status;
+    uint64_t affected = 0U;
+    if (txn == NULL || !key_repository_text_valid(key_id, 36U) ||
+        !key_repository_text_valid(expected_state, 24U) ||
+        (expected_state.len == 9U &&
+         memcmp(expected_state.data, "DESTROYED", 9U) == 0)) {
+        key_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
+                             "key.repository.destroy.invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    key_repository_error(error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U},
+                                 &stmt, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 0U, key_id, error);
+    if (status == CIS_OK) status = key_repository_bind_text(stmt, 1U, expected_state, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    if (status == CIS_OK) status = cis_db_stmt_rows_affected(stmt, &affected, error);
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status == CIS_OK && affected != 1U) {
+        key_repository_error(error, CIS_ERR_CONFLICT,
+                             "key.repository.destroy.state_conflict");
+        return CIS_ERR_CONFLICT;
+    }
+    return status;
+}

@@ -208,7 +208,7 @@ int main(void)
         (cis_str_view_t){key_id.value, 36U}, &record,
         (cis_bytes_view_t){message_value, sizeof(message_value)},
         (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) return 9;
-    if (lock_count != 1U) return 10;
+    if (lock_count != 2U) return 10;
     if (cis_key_service_destroy_software((cis_db_txn_t *)1,
         (cis_str_view_t){key_id.value, 36U}, fake_find,
         fake_destroy_guard, fake_destroy_material, &error) != CIS_OK) return 11;

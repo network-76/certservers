@@ -126,6 +126,7 @@ message 是可展示的简要说明；details 仅包含可安全披露的字段�
 | 审计事件 | GET /api/v1/audit/events | 按权限分页查询审计事件 |
 | 密钥集合 | GET /api/v1/admin/keys | 管理员分页查询密钥非敏感摘要 |
 | 密钥详情 | GET /api/v1/admin/keys/{key_id} | 查询指定密钥的非敏感摘要 |
+| 密钥备份副本 | GET /api/v1/admin/keys/{key_id}/backups | 查询指定密钥的备份副本摘要 |
 | 当前会话 | GET /api/v1/auth/session | 查询当前会话主体展示信息和角色分配摘要 |
 | 目录人员 | GET /api/v1/directory/persons | 查询同步人员 |
 | 目录设备 | GET /api/v1/directory/devices | 查询当前用户可见设备 |

@@ -40,7 +40,7 @@ cis_status_t cis_online_protector_unlock(cis_online_protector_t *protector,
         out_key->len = 0U;
         return status;
     }
-    if (out_key->len != 16U && out_key->len != 32U) {
+    if out_key->len != 16U {
         online_protector_wipe(out_key->data, out_key->capacity);
         out_key->len = 0U;
         online_protector_set_error(error, CIS_ERR_INTEGRITY,

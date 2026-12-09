@@ -120,6 +120,11 @@ cis_status_t cis_issuance_service_issue_sm2(
         request->issuer_subject_dn_der.len > CIS_CRYPTO_X509_SUBJECT_DER_MAX ||
         (request->issuer_certificate_der.data == NULL &&
          request->issuer_certificate_der.len != 0U) ||
+        (request->issuer_certificate_chain == NULL &&
+         request->issuer_certificate_chain_count != 0U) ||
+        (request->issuer_certificate_chain != NULL &&
+         (request->issuer_certificate_chain_count == 0U ||
+          request->issuer_certificate_chain_count > 16U)) ||
         request->not_before_unix == 0U ||
         request->not_after_unix <= request->not_before_unix ||
         request->not_before_unix > (uint64_t)INT64_MAX ||
@@ -138,7 +143,8 @@ cis_status_t cis_issuance_service_issue_sm2(
     }
     self_signed_root = request->issuer_certificate_der.len == 0U;
     if (self_signed_root) {
-        if (request->certificate_kind.len != 11U ||
+        if (request->issuer_certificate_chain_count != 0U ||
+            request->certificate_kind.len != 11U ||
             memcmp(request->certificate_kind.data, "ISSUER_ROOT", 11U) != 0 ||
             request->subject_key_id.data == NULL ||
             request->subject_key_id.len != request->issuer_key_id.len ||
@@ -148,6 +154,16 @@ cis_status_t cis_issuance_service_issue_sm2(
                                    "issuance.service.self_signed_root_only");
             return CIS_ERR_PERMISSION_DENIED;
         }
+    } else if (request->issuer_certificate_chain == NULL ||
+        request->issuer_certificate_chain_count == 0U ||
+        request->issuer_certificate_chain[0].data == NULL ||
+        request->issuer_certificate_chain[0].len != request->issuer_certificate_der.len ||
+        memcmp(request->issuer_certificate_chain[0].data,
+               request->issuer_certificate_der.data,
+               request->issuer_certificate_der.len) != 0) {
+        issuance_service_error(error, CIS_ERR_INVALID_ARGUMENT,
+                               "issuance.service.issuer_chain_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
     }
 
     /* 第一阶段：短只读事务校验签发实例并加载签发密钥记录。 */
@@ -173,7 +189,15 @@ cis_status_t cis_issuance_service_issue_sm2(
     txn = NULL;
     if (status != CIS_OK) goto cleanup;
 
-    /* 第二阶段：验证 CSR 签名、公钥算法及 Subject/SAN 策略。 */
+    /* 第二阶段：验证签发者证书链；策略回调确认链根属于当前受信签发层级。 */
+    if (!self_signed_root) {
+        status = cis_crypto_engine_verify_x509_chain(crypto,
+            request->issuer_certificate_chain,
+            request->issuer_certificate_chain_count, error);
+        if (status != CIS_OK) goto cleanup;
+    }
+
+    /* 第三阶段：验证 CSR 签名、公钥算法及 Subject/SAN 策略。 */
     status = cis_crypto_engine_inspect_sm2_csr(
         crypto, request->csr_der, &csr_info, error);
     if (status == CIS_OK)

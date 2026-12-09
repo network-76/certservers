@@ -24,7 +24,9 @@ static cis_status_t am_emit(cis_db_stmt_t *s,am_kind_t k,am_callback_t cb,void *
 static cis_status_t am_page(cis_db_txn_t *t,const char *sql,am_kind_t k,uint64_t filter,uint64_t after,uint32_t page,int filter_on,am_callback_t cb,void *ctx,uint8_t *more,uint64_t *next,cis_error_t *e){
  cis_db_stmt_t *s=NULL;cis_db_fetch_result_t f=CIS_DB_FETCH_DONE;cis_status_t z;uint32_t n=0U;uint64_t last=0U;
  if(more)*more=0U;if(next)*next=0U;
- if(t==NULL||(cb.account==NULL && cb.role==NULL && cb.permission==NULL && cb.assignment==NULL)||more==NULL||next==NULL||page==0U||page>CIS_AUTH_MANAGEMENT_PAGE_MAX){am_error(e,CIS_ERR_INVALID_ARGUMENT,"auth_management.invalid_page_arguments");return CIS_ERR_INVALID_ARGUMENT;}
+ if(t==NULL||more==NULL||next==NULL||page==0U||page>CIS_AUTH_MANAGEMENT_PAGE_MAX||
+    (k==AM_ACCOUNT&&cb.account==NULL)||(k==AM_ROLE&&cb.role==NULL)||
+    (k==AM_PERMISSION&&cb.permission==NULL)||(k==AM_ASSIGNMENT&&cb.assignment==NULL)){am_error(e,CIS_ERR_INVALID_ARGUMENT,"auth_management.invalid_page_arguments");return CIS_ERR_INVALID_ARGUMENT;}
  z=cis_db_stmt_prepare(t,(cis_str_view_t){sql,strlen(sql)},&s,e);
  if(z==CIS_OK&&filter_on)z=am_bind(s,0U,filter,e);
  if(z==CIS_OK&&filter_on)z=am_bind(s,1U,after,e);

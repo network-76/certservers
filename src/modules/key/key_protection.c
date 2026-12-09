@@ -1,8 +1,15 @@
 /* 中文模块说明：软件密钥私钥在线加密与解封；不负责持久化或在线保护材料来源。 */
 #include "certservers/modules/key/ports/key_protection.h"
-#include "certservers/modules/crypto/ports/crypto_provider.h"
 #include <stdio.h>
 #include <string.h>
+
+/* 使用 volatile 写入擦除密钥和明文缓冲区。 */
+static void key_protection_wipe(void *buffer, size_t length)
+{
+    volatile uint8_t *bytes = (volatile uint8_t *)buffer;
+    size_t i;
+    for (i = 0U; i < length; ++i) bytes[i] = 0U;
+}
 
 /* 设置不包含密钥材料的稳定错误。 */
 static void key_protection_error(cis_error_t *error, cis_status_t status,
@@ -65,7 +72,7 @@ cis_status_t cis_key_protection_seal_private(
     nonce_view.len = 0U;
     status = cis_crypto_engine_random_bytes(engine, &nonce_view, error);
     if (status != CIS_OK || nonce_view.len != CIS_CRYPTO_GCM_NONCE_SIZE) {
-        cis_crypto_secure_clear(aad_buffer, sizeof(aad_buffer));
+        key_protection_wipe(aad_buffer, sizeof(aad_buffer));
         key_protection_error(error, status == CIS_OK ? CIS_ERR_INTEGRITY : status,
                              "key.protection.nonce.failed");
         return status == CIS_OK ? CIS_ERR_INTEGRITY : status;

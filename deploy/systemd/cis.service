@@ -12,6 +12,9 @@ RuntimeDirectoryMode=0750
 ExecStart=/usr/sbin/cis --config /etc/cis/cis.conf
 Restart=on-failure
 RestartSec=3
+# 启用软件密钥管理时，需预先配置 systemd 加密凭据（systemd >= 247）。
+# 凭据明文只进入 systemd 运行时凭据目录，不写入 CIS 配置或数据库。
+# LoadCredentialEncrypted=cis-online-protection-key:/etc/cis/credentials/online-protection-key.cred
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

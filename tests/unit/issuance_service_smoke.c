@@ -2,6 +2,7 @@
 #include "certservers/modules/issuance/application/issuance_service.h"
 #include <stdio.h>
 
+/* 验证缺少关键依赖时签发应用服务拒绝执行。 */
 int main(void)
 {
     cis_mut_bytes_t certificate = {NULL, 0U, 0U};

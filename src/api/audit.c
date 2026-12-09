@@ -285,7 +285,7 @@ static int audit_client_address(const cis_http_request_t *request,
     return 1;
 }
 
-/* 处理 GET 审计事件：先认证请求，再由应用服务统一授权并查询。 */
+/* 处理 GET 审计事件：使用 Router 提供的请求主体句柄，由应用服务统一授权并查询。 */
 static cis_status_t audit_events(const cis_http_request_t *request,
                                  cis_http_response_t *response,
                                  cis_runtime_authentication_t *runtime,

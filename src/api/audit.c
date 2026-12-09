@@ -5,6 +5,7 @@
  */
 #include "certservers/api/audit.h"
 #include "certservers/auth/principal.h"
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
@@ -299,6 +300,32 @@ static int audit_json_result(cis_http_response_t *response,
     return 1;
 }
 
+/* 校验 Nginx 传入的单一客户端 IP；Unix Socket 对端本身不是浏览器地址。 */
+static int audit_client_address(const cis_http_request_t *request,
+                                char output[CIS_AUDIT_SOURCE_ADDRESS_MAX + 1U],
+                                cis_str_view_t *view)
+{
+    const char *value = NULL;
+    size_t i, count = 0U, length;
+    unsigned char address[16];
+    for (i = 0U; i < request->header_count; ++i) {
+        if (strcasecmp(request->headers[i].name, "X-Real-IP") == 0) {
+            value = request->headers[i].value;
+            ++count;
+        }
+    }
+    *view = (cis_str_view_t){NULL, 0U};
+    if (count == 0U) return 1;
+    if (count != 1U || value == NULL) return 0;
+    length = strlen(value);
+    if (length == 0U || length > CIS_AUDIT_SOURCE_ADDRESS_MAX) return 0;
+    if (inet_pton(AF_INET, value, address) != 1 &&
+        inet_pton(AF_INET6, value, address) != 1) return 0;
+    memcpy(output, value, length + 1U);
+    *view = (cis_str_view_t){output, length};
+    return 1;
+}
+
 /* 处理 GET 审计事件：先认证请求，再由应用服务统一授权并查询。 */
 static cis_status_t audit_events(const cis_http_request_t *request,
                                  cis_http_response_t *response,
@@ -312,6 +339,7 @@ static cis_status_t audit_events(const cis_http_request_t *request,
     cis_audit_query_result_t result = {0};
     cis_error_t error = {0};
     char values[4][AUDIT_QUERY_TEXT_MAX] = {{0}};
+    char source_address[CIS_AUDIT_SOURCE_ADDRESS_MAX + 1U] = {0};
     cis_status_t status;
     filter.page_size = AUDIT_QUERY_DEFAULT_PAGE;
     if (!audit_cookie(request, "cis_session", &token, &token_length) ||
@@ -331,8 +359,11 @@ static cis_status_t audit_events(const cis_http_request_t *request,
         audit_http_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
     }
-    context.source_address = (cis_str_view_t){request->peer_address,
-                                              strlen(request->peer_address)};
+    if (!audit_client_address(request, source_address, &context.source_address)) {
+        cis_auth_principal_release(principal);
+        audit_http_error(response, 400U, "INVALID_ARGUMENT");
+        return CIS_OK;
+    }
     status = cis_audit_query_execute(
         cis_runtime_authentication_audit_service(runtime), principal,
         &filter, &context, &result, &error);

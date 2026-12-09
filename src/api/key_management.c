@@ -180,7 +180,7 @@ static int key_api_parse_query(const char *target, uint64_t *offset,
 /* 解析密钥详情路径并严格校验 UUIDv4 风格 KEY-ID 字符。 */
 static int key_api_path_id(const char *path, cis_str_view_t *key_id)
 {
-    static const char prefix[] = "/api/v1/keys/";
+    static const char prefix[] = "/api/v1/admin/keys/";
     const char *value;
     size_t i;
     if (strncmp(path, prefix, sizeof(prefix) - 1U) != 0) return 0;
@@ -322,7 +322,7 @@ cis_status_t cis_api_key_management_handle(
     }
     memcpy(path, request->target, length); path[length] = '\0';
     if (strcmp(request->method, "GET") != 0) return CIS_ERR_NOT_FOUND;
-    if (strcmp(path, "/api/v1/keys") == 0)
+    if (strcmp(path, "/api/v1/admin/keys") == 0)
         return key_api_list(request, response, runtime, principal);
     if (key_api_path_id(path, &key_id))
         return key_api_detail(request, response, runtime, principal, key_id);

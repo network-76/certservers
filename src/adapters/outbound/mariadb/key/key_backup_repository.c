@@ -225,3 +225,91 @@ cis_status_t cis_key_backup_repository_find(
     }
     return status;
 }
+
+
+/* 绑定分页使用的无符号整数参数。 */
+static cis_status_t key_backup_repository_bind_u64(
+    cis_db_stmt_t *stmt, size_t index, uint64_t number, cis_error_t *error)
+{
+    cis_db_value_t value;
+    memset(&value, 0, sizeof(value));
+    value.type = CIS_DB_VALUE_U64;
+    value.as.u64 = number;
+    return cis_db_stmt_bind(stmt, index, &value, error);
+}
+
+/* 分页列出同一密钥的备份副本，最多读取调用方缓冲区容量条记录。 */
+cis_status_t cis_key_backup_repository_list_by_key(
+    cis_db_txn_t *txn, cis_str_view_t key_id, uint64_t offset,
+    cis_key_backup_record_buffer_t *records, size_t capacity,
+    size_t *out_count, cis_error_t *error)
+{
+    static const char sql[] =
+        "SELECT backup_id,key_id,storage_locator,wrapped_data_key,content_nonce,"
+        "content_tag,integrity_digest,lifecycle_state "
+        "FROM cis_key_backup_copy WHERE key_id=? "
+        "ORDER BY created_at DESC,backup_id ASC LIMIT ? OFFSET ?";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    size_t count = 0U;
+    size_t i;
+    if (out_count != NULL) *out_count = 0U;
+    if (records != NULL)
+        for (i = 0U; i < capacity; ++i) memset(&records[i], 0, sizeof(records[i]));
+    if (txn == NULL || records == NULL || capacity == 0U ||
+        capacity > 100U || out_count == NULL ||
+        !key_backup_repository_text(key_id, 36U)) {
+        key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
+                                    "key.backup.repository.list_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_db_stmt_prepare(txn, (cis_str_view_t){sql, sizeof(sql) - 1U},
+                                 &stmt, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_text(stmt, 0U, key_id, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_u64(stmt, 1U, (uint64_t)capacity, error);
+    if (status == CIS_OK)
+        status = key_backup_repository_bind_u64(stmt, 2U, offset, error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, error);
+    while (status == CIS_OK && count < capacity) {
+        status = cis_db_stmt_fetch(stmt, &fetched, error);
+        if (status != CIS_OK || fetched == CIS_DB_FETCH_DONE) break;
+        status = key_backup_repository_read_text(stmt, 0U, records[count].backup_id,
+            sizeof(records[count].backup_id), &records[count].record.backup_id, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_text(stmt, 1U, records[count].key_id,
+                sizeof(records[count].key_id), &records[count].record.key_id, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_text(stmt, 2U, records[count].storage_locator,
+                sizeof(records[count].storage_locator), &records[count].record.storage_locator, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_bytes(stmt, 3U, records[count].wrapped_data_key,
+                sizeof(records[count].wrapped_data_key), &records[count].record.wrapped_data_key, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_bytes(stmt, 4U, records[count].content_nonce,
+                sizeof(records[count].content_nonce), &records[count].record.content_nonce, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_bytes(stmt, 5U, records[count].content_tag,
+                sizeof(records[count].content_tag), &records[count].record.content_tag, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_bytes(stmt, 6U, records[count].integrity_digest,
+                sizeof(records[count].integrity_digest), &records[count].record.integrity_digest, error);
+        if (status == CIS_OK)
+            status = key_backup_repository_read_text(stmt, 7U, records[count].lifecycle_state,
+                sizeof(records[count].lifecycle_state), &records[count].record.lifecycle_state, error);
+        if (status == CIS_OK) ++count;
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status == CIS_OK) {
+        *out_count = count;
+        key_backup_repository_error(error, CIS_OK, "ok");
+    } else {
+        for (i = 0U; i < capacity; ++i) memset(&records[i], 0, sizeof(records[i]));
+        if (error != NULL && error->code == CIS_OK)
+            key_backup_repository_error(error, status,
+                                         "key.backup.repository.list_failed");
+    }
+    return status;
+}

@@ -68,6 +68,16 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_service PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+
+add_library(cis_systemd_credential_protector STATIC
+    src/adapters/outbound/secrets/systemd_credential.c
+)
+target_include_directories(cis_systemd_credential_protector PUBLIC include)
+target_link_libraries(cis_systemd_credential_protector PUBLIC cis_key_protection)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_systemd_credential_protector PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_executable(key_service_smoke tests/unit/key_service_smoke.c)
 target_link_libraries(key_service_smoke PRIVATE cis_key_service)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -161,6 +171,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_key_service.c
     tests/unit/public_header_key_recovery.c
     tests/unit/public_header_key_identifier.c
+    tests/unit/public_header_systemd_credential.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

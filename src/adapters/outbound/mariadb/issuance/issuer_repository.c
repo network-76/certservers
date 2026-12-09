@@ -100,6 +100,7 @@ static cis_status_t issuer_repository_read_u64(
 }
 
 /* 检查签发实例允许的状态迁移，禁止普通 Repository 调用跳过初始化阶段。 */
+/* 将数据库状态文本严格映射为领域枚举，拒绝未知状态。 */
 static cis_issuer_state_t issuer_repository_parse_state(cis_str_view_t state)
 {
     if (state.data == NULL) return 0;

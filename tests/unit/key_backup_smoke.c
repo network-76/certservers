@@ -8,6 +8,7 @@ static size_t object_length;
 static uint8_t wrapped_data[1024], nonce_data[12], tag_data[16], digest_data[32];
 static char backup_state[24] = "NONE";
 static cis_key_backup_record_t stored_record;
+static cis_key_id_text_t generated_backup_id;
 
 /* 模拟密码学随机数；仅供测试，不得用于生产。 */
 static cis_status_t fake_random(void *ctx, cis_mut_bytes_t *out, cis_error_t *error)
@@ -134,6 +135,19 @@ static cis_status_t repository_update(cis_db_txn_t *txn, cis_str_view_t backup_i
     return CIS_OK;
 }
 
+
+/* 模拟备份元数据查询，验证按备份 ID 恢复路径。 */
+static cis_status_t repository_find(cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_key_backup_record_buffer_t *out, cis_error_t *error)
+{
+    (void)txn; (void)error;
+    if (backup_id.len != stored_record.backup_id.len ||
+        memcmp(backup_id.data, stored_record.backup_id.data, backup_id.len) != 0)
+        return CIS_ERR_NOT_FOUND;
+    out->record = stored_record;
+    return CIS_OK;
+}
+
 /* 验证创建、恢复和销毁三个步骤均按状态机执行。 */
 int main(void)
 {
@@ -151,12 +165,13 @@ int main(void)
     engine.sm2_wrap = fake_wrap;
     engine.sm2_unwrap = fake_unwrap;
     engine.sm3_digest = fake_digest;
-    if (cis_key_backup_create(&engine, &storage, (cis_db_txn_t *)1,
-        repository_insert, (cis_str_view_t){"backup-0001", 11U},
-        (cis_str_view_t){"key-0001", 8U}, (cis_str_view_t){"backup/key-0001", 15U},
+    if (cis_key_backup_create_auto(&engine, &storage, (cis_db_txn_t *)1,
+        repository_insert, (cis_str_view_t){"00000000-0000-4000-8000-000000000001", 36U},
         (cis_bytes_view_t){public_key, sizeof(public_key)},
-        (cis_bytes_view_t){private_key, sizeof(private_key) - 1U}, &error) != CIS_OK) return 1;
-    if (cis_key_backup_restore(&engine, &storage, &stored_record,
+        (cis_bytes_view_t){private_key, sizeof(private_key) - 1U},
+        &generated_backup_id, &error) != CIS_OK) return 1;
+    if (cis_key_backup_restore_by_id(&engine, &storage, (cis_db_txn_t *)1,
+        repository_find, (cis_str_view_t){generated_backup_id.value, 36U},
         (cis_bytes_view_t){private_key, sizeof(private_key)},
         &output, &error) != CIS_OK) return 2;
     if (output.len != sizeof(private_key) - 1U ||

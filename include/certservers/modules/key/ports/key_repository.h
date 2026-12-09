@@ -49,10 +49,29 @@ typedef struct {
 cis_status_t cis_key_repository_find(cis_db_txn_t *txn, cis_str_view_t key_id,
                                      cis_key_record_buffer_t *out_record,
                                      cis_error_t *error);
-/* 分页列出密钥元数据；筛选视图为空时表示不过滤。 */
+typedef struct {
+    cis_str_view_t key_id;
+    cis_str_view_t algorithm;
+    cis_str_view_t key_usage;
+    cis_str_view_t protection_mode;
+    cis_str_view_t storage_kind;
+    cis_str_view_t lifecycle_state;
+    cis_str_view_t owner_object_type;
+    cis_str_view_t owner_object_id;
+    char key_id_buffer[37];
+    char algorithm_buffer[33];
+    char key_usage_buffer[33];
+    char protection_mode_buffer[17];
+    char storage_kind_buffer[17];
+    char lifecycle_state_buffer[25];
+    char owner_object_type_buffer[49];
+    char owner_object_id_buffer[129];
+} cis_key_list_record_t;
+
+/* 分页列出密钥管理摘要；不读取或返回私钥密文、保护密钥 ID 和硬件句柄。 */
 cis_status_t cis_key_repository_list(
     cis_db_txn_t *txn, cis_str_view_t key_usage, cis_str_view_t lifecycle_state,
-    uint64_t offset, cis_key_record_buffer_t *records, size_t capacity,
+    uint64_t offset, cis_key_list_record_t *records, size_t capacity,
     size_t *out_count, cis_error_t *error);
 
 /* 插入密钥元数据；key_id 必须为新生成且从未使用的标识。 */

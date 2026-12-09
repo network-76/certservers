@@ -35,6 +35,21 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 enable_testing()
+
+# 密码服务公共接口与提供者无关的分发逻辑。
+add_library(cis_crypto_engine STATIC src/modules/crypto/crypto_engine.c)
+target_include_directories(cis_crypto_engine PUBLIC include)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_crypto_engine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(crypto_engine_smoke tests/unit/crypto_engine_smoke.c)
+target_link_libraries(crypto_engine_smoke PRIVATE cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(crypto_engine_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME crypto_engine_smoke COMMAND crypto_engine_smoke)
+
 add_test(NAME runtime_smoke COMMAND cis --self-test)
 set_tests_properties(runtime_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "cis runtime foundation ready"
@@ -83,6 +98,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_api_authorization.c
     tests/unit/public_header_auth_management.c
     tests/unit/public_header_admin_access.c
+    tests/unit/public_header_crypto_engine.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -686,6 +702,18 @@ if(CERTSERVERS_WITH_TONGSUO)
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_password_hash_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+
+    # 证书业务密码提供者：铜锁 SM2 密钥生成及 SM2/SM3 签名验签。
+    add_library(cis_crypto_tongsuo STATIC src/adapters/outbound/tongsuo/crypto_engine.c)
+    target_include_directories(cis_crypto_tongsuo PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis_crypto_tongsuo PUBLIC cis_crypto_engine "${TONGSUO_CRYPTO_LIBRARY}")
+    set_target_properties(cis_crypto_tongsuo PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_crypto_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
     # 启用铜锁时，将适配器接入已独立构建的身份认证模块。

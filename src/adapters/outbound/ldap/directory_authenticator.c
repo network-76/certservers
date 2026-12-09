@@ -129,14 +129,14 @@ static int ldap_adapter_find_user(LDAP *ld, const cis_directory_authenticator_co
 {
     char escaped[LDAP_LOGIN_MAX * 3U + 1U];
     char filter[LDAP_LOGIN_MAX * 3U + LDAP_ATTR_MAX + 32U];
-    char *attributes[5];
+    char *attributes[6];
     LDAPMessage *result = NULL, *entry;
     struct timeval timeout;
     int rc, count, found = 0;
     if (!ldap_adapter_escape(login, escaped, sizeof(escaped))) return 0;
     (void)snprintf(filter, sizeof(filter), "(&(objectClass=person)(%s=%s))", login_attr, escaped);
     attributes[0] = (char *)id_attr; attributes[1] = (char *)display_attr;
-    attributes[2] = "employeeType"; attributes[3] = "shadowExpire"; attributes[4] = "pwdAccountLockedTime";
+    attributes[2] = "employeeType"; attributes[3] = "shadowExpire"; attributes[4] = "pwdAccountLockedTime"; attributes[5] = NULL;
     timeout.tv_sec = (time_t)config->search_timeout_seconds; timeout.tv_usec = 0;
     rc = ldap_search_ext_s(ld, base_dn, LDAP_SCOPE_SUBTREE, filter, attributes, 0,
                            NULL, NULL, &timeout, 2, &result);

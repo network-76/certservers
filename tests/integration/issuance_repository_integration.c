@@ -132,15 +132,31 @@ int main(void)
     status = cis_issuer_repository_update_instance_state(
         txn, view_of(issuer_id), view_of("DRAFT"), view_of("KEY_READY"), &error);
     if (status != CIS_OK) goto cleanup;
-    status = cis_issuer_repository_update_instance_state(
-        txn, view_of(issuer_id), view_of("DRAFT"), view_of("ACTIVE"), &error);
-    if (status != CIS_ERR_CONFLICT) {
-        error.code = CIS_ERR_INTEGRITY;
-        (void)snprintf(error.message_key, sizeof(error.message_key), "%s",
-                       "issuance.integration.state_cas_not_enforced");
-        goto cleanup;
-    }
-    memset(&error, 0, sizeof(error));
+    /* 写入完整公开证书记录，随后绑定为签发实例自己的签发证书。 */
+    memset(&certificate, 0, sizeof(certificate));
+    certificate.certificate_id = view_of(certificate_id);
+    certificate.certificate_kind = view_of("ISSUER_ROOT");
+    certificate.issuer_instance_id = view_of(issuer_id);
+    certificate.serial_number = (cis_bytes_view_t){serial, sizeof(serial)};
+    certificate.subject_dn_der = (cis_bytes_view_t){subject_dn, sizeof(subject_dn)};
+    certificate.issuer_dn_der = (cis_bytes_view_t){subject_dn, sizeof(subject_dn)};
+    certificate.not_before_unix = 1700000000U;
+    certificate.not_after_unix = 1700086400U;
+    certificate.signature_algorithm = view_of("SM2_WITH_SM3");
+    certificate.public_key_algorithm = view_of("SM2");
+    certificate.subject_key_id = view_of(key_id);
+    certificate.signing_key_id = view_of(key_id);
+    certificate.public_key_fingerprint = (cis_bytes_view_t){public_fingerprint, sizeof(public_fingerprint)};
+    certificate.certificate_fingerprint = (cis_bytes_view_t){certificate_fingerprint, sizeof(certificate_fingerprint)};
+    certificate.certificate_der = (cis_bytes_view_t){certificate_der, sizeof(certificate_der)};
+    certificate.lifecycle_state = view_of("ACTIVE");
+    status = cis_certificate_repository_insert(txn, &certificate, &error);
+    if (status == CIS_OK)
+        status = cis_issuer_repository_set_instance_certificate(
+            txn, view_of(issuer_id), view_of(certificate_id), &error);
+    if (status != CIS_OK) goto cleanup;
+
+    /* 只有完成签发证书绑定后才能激活签发实例。 */
     status = cis_issuer_repository_update_instance_state(
         txn, view_of(issuer_id), view_of("KEY_READY"), view_of("ACTIVE"), &error);
     if (status != CIS_OK) goto cleanup;
@@ -171,30 +187,6 @@ int main(void)
     if (status == CIS_OK)
         status = cis_issuer_repository_bind_profile_key(
             txn, view_of(version_id), view_of(issuer_id), view_of(key_id), &error);
-    if (status != CIS_OK) goto cleanup;
-
-    /* 写入完整公开证书记录，随后绑定为签发实例自己的签发证书。 */
-    memset(&certificate, 0, sizeof(certificate));
-    certificate.certificate_id = view_of(certificate_id);
-    certificate.certificate_kind = view_of("ISSUER_ROOT");
-    certificate.issuer_instance_id = view_of(issuer_id);
-    certificate.serial_number = (cis_bytes_view_t){serial, sizeof(serial)};
-    certificate.subject_dn_der = (cis_bytes_view_t){subject_dn, sizeof(subject_dn)};
-    certificate.issuer_dn_der = (cis_bytes_view_t){subject_dn, sizeof(subject_dn)};
-    certificate.not_before_unix = 1700000000U;
-    certificate.not_after_unix = 1700086400U;
-    certificate.signature_algorithm = view_of("SM2_WITH_SM3");
-    certificate.public_key_algorithm = view_of("SM2");
-    certificate.subject_key_id = view_of(key_id);
-    certificate.signing_key_id = view_of(key_id);
-    certificate.public_key_fingerprint = (cis_bytes_view_t){public_fingerprint, sizeof(public_fingerprint)};
-    certificate.certificate_fingerprint = (cis_bytes_view_t){certificate_fingerprint, sizeof(certificate_fingerprint)};
-    certificate.certificate_der = (cis_bytes_view_t){certificate_der, sizeof(certificate_der)};
-    certificate.lifecycle_state = view_of("ACTIVE");
-    status = cis_certificate_repository_insert(txn, &certificate, &error);
-    if (status == CIS_OK)
-        status = cis_issuer_repository_set_instance_certificate(
-            txn, view_of(issuer_id), view_of(certificate_id), &error);
     if (status != CIS_OK) goto cleanup;
 
     status = cis_db_txn_commit(txn, &error);

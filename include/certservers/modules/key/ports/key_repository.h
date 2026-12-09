@@ -68,6 +68,10 @@ typedef struct {
     char owner_object_id_buffer[129];
 } cis_key_list_record_t;
 
+/* 按 KEY-ID 查询非敏感摘要；不读取私钥密文、保护密钥 ID 和硬件句柄。 */
+cis_status_t cis_key_repository_find_summary(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_list_record_t *out_record, cis_error_t *error);
 /* 分页列出密钥管理摘要；不读取或返回私钥密文、保护密钥 ID 和硬件句柄。 */
 cis_status_t cis_key_repository_list(
     cis_db_txn_t *txn, cis_str_view_t key_usage, cis_str_view_t lifecycle_state,

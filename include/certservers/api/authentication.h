@@ -5,7 +5,7 @@
 #ifndef CERTSERVERS_API_AUTHENTICATION_H
 #define CERTSERVERS_API_AUTHENTICATION_H
 
-#include "certservers/http/server.h"
+#include "certservers/platform/http/server.h"
 #include "certservers/runtime/authentication.h"
 
 #ifdef __cplusplus

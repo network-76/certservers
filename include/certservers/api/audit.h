@@ -4,7 +4,7 @@
  */
 #ifndef CERTSERVERS_API_AUDIT_H
 #define CERTSERVERS_API_AUDIT_H
-#include "certservers/http/server.h"
+#include "certservers/platform/http/server.h"
 #include "certservers/runtime/authentication.h"
 #ifdef __cplusplus
 extern "C" {

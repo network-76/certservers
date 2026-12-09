@@ -7,8 +7,8 @@
 #include <stdint.h>
 #include "certservers/common/error.h"
 #include "certservers/common/status.h"
-#include "certservers/config/config.h"
-#include "certservers/db/db.h"
+#include "certservers/platform/config/config.h"
+#include "certservers/platform/database/db.h"
 #ifdef __cplusplus
 extern "C" {
 #endif

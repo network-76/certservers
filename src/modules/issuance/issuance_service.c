@@ -74,6 +74,8 @@ cis_status_t cis_issuance_service_issue_sm2(
         0
     };
     cis_key_record_buffer_t issuer_key_record;
+    cis_key_record_buffer_t subject_key_record;
+    cis_key_record_buffer_t *effective_subject_key_record = NULL;
     cis_crypto_x509_issue_request_t crypto_request;
     cis_certificate_record_t certificate_record;
     cis_mut_bytes_t public_digest = {
@@ -86,6 +88,7 @@ cis_status_t cis_issuance_service_issue_sm2(
     cis_status_t status;
     int self_signed_root;
     memset(&issuer_key_record, 0, sizeof(issuer_key_record));
+    memset(&subject_key_record, 0, sizeof(subject_key_record));
     memset(&crypto_request, 0, sizeof(crypto_request));
     memset(&certificate_record, 0, sizeof(certificate_record));
     if (out_certificate_der != NULL) out_certificate_der->len = 0U;
@@ -127,8 +130,8 @@ cis_status_t cis_issuance_service_issue_sm2(
     }
     self_signed_root = request->issuer_certificate_der.len == 0U;
     if (self_signed_root) {
-        if (request->certificate_kind.len != 10U ||
-            memcmp(request->certificate_kind.data, "ISSUER_ROOT", 10U) != 0 ||
+        if (request->certificate_kind.len != 11U ||
+            memcmp(request->certificate_kind.data, "ISSUER_ROOT", 11U) != 0 ||
             request->subject_key_id.data == NULL ||
             request->subject_key_id.len != request->issuer_key_id.len ||
             memcmp(request->subject_key_id.data, request->issuer_key_id.data,
@@ -146,6 +149,12 @@ cis_status_t cis_issuance_service_issue_sm2(
     if (status == CIS_OK)
         status = cis_key_service_load_record(txn, request->issuer_key_id,
             find_key_record, &issuer_key_record, error);
+    if (status == CIS_OK && request->subject_key_id.data != NULL &&
+        (request->subject_key_id.len != request->issuer_key_id.len ||
+         memcmp(request->subject_key_id.data, request->issuer_key_id.data,
+                request->issuer_key_id.len) != 0))
+        status = cis_key_service_load_record(txn, request->subject_key_id,
+            find_key_record, &subject_key_record, error);
     if (status != CIS_OK) {
         issuance_service_rollback(txn);
         txn = NULL;
@@ -161,6 +170,30 @@ cis_status_t cis_issuance_service_issue_sm2(
     if (status == CIS_OK)
         status = validate_csr(callback_context, &csr_info, error);
     if (status != CIS_OK) goto cleanup;
+    if (request->subject_key_id.data != NULL) {
+        effective_subject_key_record =
+            (request->subject_key_id.len == request->issuer_key_id.len &&
+             memcmp(request->subject_key_id.data, request->issuer_key_id.data,
+                    request->issuer_key_id.len) == 0)
+                ? &issuer_key_record : &subject_key_record;
+        if (effective_subject_key_record->record.lifecycle_state.data == NULL ||
+            effective_subject_key_record->record.lifecycle_state.len != 6U ||
+            memcmp(effective_subject_key_record->record.lifecycle_state.data,
+                   "ACTIVE", 6U) != 0 ||
+            effective_subject_key_record->record.algorithm.data == NULL ||
+            effective_subject_key_record->record.algorithm.len != 3U ||
+            memcmp(effective_subject_key_record->record.algorithm.data, "SM2", 3U) != 0 ||
+            effective_subject_key_record->record.public_material.data == NULL ||
+            effective_subject_key_record->record.public_material.len !=
+                csr_info.public_key_der.len ||
+            memcmp(effective_subject_key_record->record.public_material.data,
+                   csr_info.public_key_der.data, csr_info.public_key_der.len) != 0) {
+            status = CIS_ERR_PERMISSION_DENIED;
+            issuance_service_error(error, status,
+                                   "issuance.service.subject_key_csr_mismatch");
+            goto cleanup;
+        }
+    }
     if (self_signed_root &&
         (request->issuer_subject_dn_der.len != csr_info.subject_der.len ||
          memcmp(request->issuer_subject_dn_der.data, csr_info.subject_der.data,
@@ -249,6 +282,7 @@ cleanup:
         out_certificate_der->len = 0U;
     }
     issuance_service_wipe(&issuer_key_record, sizeof(issuer_key_record));
+    issuance_service_wipe(&subject_key_record, sizeof(subject_key_record));
     issuance_service_wipe(subject_der, sizeof(subject_der));
     issuance_service_wipe(public_key_der, sizeof(public_key_der));
     issuance_service_wipe(san_der, sizeof(san_der));

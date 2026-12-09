@@ -5,7 +5,7 @@
  * 本模块负责令牌随机生成、十六进制编码、SHA-256 摘要、会话验证/续期和撤销。
  * Repository 仅保存摘要；主体句柄只在会话验证成功后由服务端内部工厂创建。
  */
-#include "certservers/application/auth_session.h"
+#include "certservers/modules/identity/application/auth_session.h"
 
 #include "certservers/repository/auth_session.h"
 #include "certservers/repository/audit.h"

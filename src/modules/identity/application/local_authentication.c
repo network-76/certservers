@@ -3,7 +3,7 @@
  * 登录用例拥有 READ COMMITTED 事务；凭据查询锁定账号/主体行，所有状态更新在同一事务完成。
  * 未知账号执行虚拟密码记录验证，失败计数提交后才向调用方返回统一认证失败。
  */
-#include "certservers/application/local_authentication.h"
+#include "certservers/modules/identity/application/local_authentication.h"
 
 #include "certservers/auth/password_hash.h"
 #include "certservers/repository/auth_credential.h"

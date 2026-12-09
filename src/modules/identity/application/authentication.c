@@ -2,7 +2,7 @@
  * 中文模块说明：统一登录与会话签发应用服务。
  * 先完成所选身份源认证，再使用返回的服务端主体句柄创建持久化会话；任何一步失败均不返回令牌。
  */
-#include "certservers/application/authentication.h"
+#include "certservers/modules/identity/application/authentication.h"
 
 #include <stdio.h>
 #include <stdlib.h>

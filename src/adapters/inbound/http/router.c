@@ -6,18 +6,21 @@
 #include "certservers/api/audit.h"
 #include "certservers/api/session_middleware.h"
 #include "certservers/api/admin_access.h"
+#include "certservers/api/key_management.h"
 #endif
 #include <stdlib.h>
 #include <string.h>
 
 struct cis_http_router {
     cis_runtime_authentication_t *authentication;
+    cis_key_service_t *key_service;
     cis_api_health_state_t health;
 };
 
 /* 创建路由上下文并复制健康状态；认证服务由 bootstrap 持有。 */
 cis_status_t cis_http_router_create(
     cis_runtime_authentication_t *authentication,
+    cis_key_service_t *key_service,
     const cis_api_health_state_t *health,
     cis_http_router_t **out_router)
 {
@@ -27,6 +30,7 @@ cis_status_t cis_http_router_create(
     router = (cis_http_router_t *)calloc(1U, sizeof(*router));
     if (router == NULL) return CIS_ERR_RESOURCE_EXHAUSTED;
     router->authentication = authentication;
+    router->key_service = key_service;
     router->health = *health;
     *out_router = router;
     return CIS_OK;
@@ -55,6 +59,10 @@ cis_status_t cis_http_router_handle(
         if (status == CIS_ERR_NOT_FOUND)
             status = cis_api_admin_access_handle(
                 request, response, router->authentication, context.principal);
+        if (status == CIS_ERR_NOT_FOUND && router->key_service != NULL)
+            status = cis_api_key_management_handle(
+                request, response, router->authentication,
+                router->key_service, context.principal);
         cis_api_session_context_destroy(&context);
         if (status != CIS_ERR_NOT_FOUND) return status;
     }

@@ -438,6 +438,8 @@ rollback:
 cleanup:
     if (principal != NULL) cis_auth_principal_release(principal);
     if (txn != NULL) cis_db_txn_destroy(txn);
+    directory_auth_wipe(&directory_identity, sizeof(directory_identity));
+    directory_auth_wipe(&ldap_config, sizeof(ldap_config));
     directory_auth_wipe(external_id, sizeof(external_id));
     directory_auth_wipe(display_name, sizeof(display_name));
     directory_auth_wipe(identity_namespace, sizeof(identity_namespace));

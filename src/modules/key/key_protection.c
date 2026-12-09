@@ -85,7 +85,7 @@ cis_status_t cis_key_protection_seal_private(
         aad_view, private_der, &sealed->ciphertext, &sealed->tag, error);
     key_protection_wipe(aad_buffer, sizeof(aad_buffer));
     if (status != CIS_OK) {
-        cis_crypto_secure_clear(sealed->ciphertext.data, sealed->ciphertext.capacity);
+        key_protection_wipe(sealed->ciphertext.data, sealed->ciphertext.capacity);
         sealed->ciphertext.len = 0U;
         sealed->nonce.len = 0U;
         sealed->tag.len = 0U;
@@ -120,9 +120,9 @@ cis_status_t cis_key_protection_unseal_private(
     status = cis_crypto_engine_sm4_gcm_decrypt(
         engine, online_key, nonce, (cis_bytes_view_t){aad_buffer, aad_length},
         ciphertext, tag, private_der, error);
-    cis_crypto_secure_clear(aad_buffer, sizeof(aad_buffer));
+    key_protection_wipe(aad_buffer, sizeof(aad_buffer));
     if (status != CIS_OK) {
-        cis_crypto_secure_clear(private_der->data, private_der->capacity);
+        key_protection_wipe(private_der->data, private_der->capacity);
         private_der->len = 0U;
     }
     return status;

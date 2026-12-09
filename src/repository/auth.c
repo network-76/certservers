@@ -417,12 +417,18 @@ cis_status_t cis_auth_repository_create_role(
             return CIS_ERR_INVALID_ARGUMENT;
         }
     }
-    return auth_exec(txn,
-        "INSERT INTO cis_auth_role (role_code,role_name,description,is_builtin,enabled) "
-        "VALUES (?,?,?,0,1)",
-        (cis_db_value_t[]){auth_text(role_code),auth_text(role_name),
-                           auth_text(description)},
-        3U, out_role_id, NULL, out_error);
+    {
+        cis_db_value_t values[3];
+        values[0] = auth_text(role_code);
+        values[1] = auth_text(role_name);
+        if (description.data == NULL) {
+            memset(&values[2], 0, sizeof(values[2]));
+            values[2].type = CIS_DB_VALUE_NULL;
+        } else values[2] = auth_text(description);
+        return auth_exec(txn,
+            "INSERT INTO cis_auth_role (role_code,role_name,description,is_builtin,enabled) "
+            "VALUES (?,?,?,0,1)", values, 3U, out_role_id, NULL, out_error);
+    }
 }
 
 /* 更新自定义角色展示信息；角色代码和内置角色保持不可变。 */
@@ -457,12 +463,19 @@ cis_status_t cis_auth_repository_update_role(
                         "auth_repository.builtin_role_immutable");
         return CIS_ERR_INVALID_STATE;
     }
-    status = auth_exec(txn,
-        "UPDATE cis_auth_role SET role_name=?,description=?,"
-        "updated_at=UTC_TIMESTAMP(6) WHERE id=? AND is_builtin=0",
-        (cis_db_value_t[]){auth_text(role_name),auth_text(description),
-                           auth_u64(role_id)},
-        3U, NULL, &affected, out_error);
+    {
+        cis_db_value_t values[3];
+        values[0] = auth_text(role_name);
+        if (description.data == NULL) {
+            memset(&values[1], 0, sizeof(values[1]));
+            values[1].type = CIS_DB_VALUE_NULL;
+        } else values[1] = auth_text(description);
+        values[2] = auth_u64(role_id);
+        status = auth_exec(txn,
+            "UPDATE cis_auth_role SET role_name=?,description=?,"
+            "updated_at=UTC_TIMESTAMP(6) WHERE id=? AND is_builtin=0",
+            values, 3U, NULL, &affected, out_error);
+    }
     return status;
 }
 

@@ -30,6 +30,9 @@ const cis_api_health_state_t *cis_bootstrap_health_state(
 /* 返回认证服务集合的借用指针；未启用完整认证构建时返回 NULL。 */
 cis_runtime_authentication_t *cis_bootstrap_authentication(
     cis_bootstrap_runtime_t *runtime);
+/* 返回已完成启动自检的密钥服务借用指针；未启用时返回 NULL。 */
+struct cis_key_service;
+struct cis_key_service *cis_bootstrap_key_service(cis_bootstrap_runtime_t *runtime);
 #ifdef __cplusplus
 }
 #endif

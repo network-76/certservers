@@ -149,8 +149,9 @@ cis_status_t cis_api_session_middleware_authenticate(
             cis_auth_principal_release(out_context->principal);
             out_context->principal = NULL;
         }
-        if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
-            status == CIS_ERR_TIMEOUT || status == CIS_ERR_RETRYABLE) {
+        if (status != CIS_ERR_PERMISSION_DENIED &&
+            status != CIS_ERR_INVALID_STATE && status != CIS_ERR_NOT_FOUND &&
+            status != CIS_ERR_INVALID_ARGUMENT) {
             session_http_error(response, 503U, "SERVICE_UNAVAILABLE");
             return status;
         }

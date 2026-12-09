@@ -92,6 +92,21 @@ add_library(cis_platform_config STATIC
 )
 target_include_directories(cis_platform_config PUBLIC include)
 add_library(cis_config ALIAS cis_platform_config)
+# 身份模块的密码策略解析属于身份业务配置，不属于通用平台配置。
+add_library(cis_identity_config STATIC src/modules/identity/password_hash_config.c)
+target_include_directories(cis_identity_config PUBLIC include)
+target_link_libraries(cis_identity_config PUBLIC cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_identity_config PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# 密码记录格式属于身份模块；算法派生通过端口调用可替换的出站适配器。
+add_library(cis_identity_password_records STATIC src/modules/identity/password_hash_record.c)
+target_include_directories(cis_identity_password_records PUBLIC include)
+target_link_libraries(cis_identity_password_records PUBLIC cis_identity_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_identity_password_records PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 target_link_libraries(cis PRIVATE cis_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_config PRIVATE -Wall -Wextra -Wpedantic)
@@ -114,22 +129,6 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(password_hash_config_smoke PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_test(NAME password_hash_config_smoke COMMAND password_hash_config_smoke)
-
-# 身份模块的密码策略解析属于身份业务配置，不属于通用平台配置。
-add_library(cis_identity_config STATIC src/modules/identity/password_hash_config.c)
-target_include_directories(cis_identity_config PUBLIC include)
-target_link_libraries(cis_identity_config PUBLIC cis_config)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_identity_config PRIVATE -Wall -Wextra -Wpedantic)
-endif()
-
-# 密码记录格式属于身份模块；算法派生通过端口调用可替换的出站适配器。
-add_library(cis_identity_password_records STATIC src/modules/identity/password_hash_record.c)
-target_include_directories(cis_identity_password_records PUBLIC include)
-target_link_libraries(cis_identity_password_records PUBLIC cis_identity_config)
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_identity_password_records PRIVATE -Wall -Wextra -Wpedantic)
-endif()
 
 # MariaDB Server 与 Connector/C 是两个独立组件。
 # 本目标只验证客户端开发依赖和基础 API，不要求 CI 启动数据库服务。
@@ -668,7 +667,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     # 首次管理员初始化命令仅在铜锁可用时构建，避免链接系统 OpenSSL。
     add_executable(cis-admin-init src/tools/admin_init.c)
     target_include_directories(cis-admin-init PRIVATE include "${TONGSUO_INCLUDE_DIR}")
-    target_link_libraries(cis-admin-init PRIVATE cis_config cis_authentication)
+    target_link_libraries(cis-admin-init PRIVATE cis_config cis_identity_config cis_authentication cis_password_hash_tongsuo)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis-admin-init PRIVATE -Wall -Wextra -Wpedantic)
     endif()

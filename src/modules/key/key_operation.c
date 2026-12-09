@@ -23,10 +23,12 @@ static void key_operation_error(cis_error_t *error, cis_status_t status,
 
 /* 检查查询结果是否为可用的软件 SM2 签名密钥。 */
 static cis_status_t key_operation_validate_signing_record(
-    const cis_key_record_t *record, cis_str_view_t expected_protection_key_id,
-    cis_error_t *error)
+    const cis_key_record_t *record, cis_str_view_t expected_key_id,
+    cis_str_view_t expected_protection_key_id, cis_error_t *error)
 {
     if (record == NULL || record->key_id.data == NULL ||
+        record->key_id.len != expected_key_id.len ||
+        memcmp(record->key_id.data, expected_key_id.data, expected_key_id.len) != 0 ||
         record->algorithm.data == NULL || record->key_usage.data == NULL ||
         record->lifecycle_state.data == NULL ||
         record->storage_kind.data == NULL) {
@@ -47,6 +49,9 @@ static cis_status_t key_operation_validate_signing_record(
     }
     if (record->storage_kind.len != 8U ||
         memcmp(record->storage_kind.data, "SOFTWARE", 8U) != 0 ||
+        record->protection_mode.data == NULL ||
+        record->protection_mode.len != 8U ||
+        memcmp(record->protection_mode.data, "SOFTWARE", 8U) != 0 ||
         record->encrypted_private_material.data == NULL ||
         record->private_material_nonce.data == NULL ||
         record->private_material_tag.data == NULL ||
@@ -118,7 +123,7 @@ cis_status_t cis_key_service_sign(
     status = find_record(txn, key_id, &record, error);
     if (status == CIS_OK)
         status = key_operation_validate_signing_record(
-            &record.record, service->online_protection_key_id, error);
+            &record.record, key_id, service->online_protection_key_id, error);
     if (status == CIS_OK)
         status = cis_online_protector_unlock(service->online_protector,
                                              &online_key, error);
@@ -176,7 +181,10 @@ cis_status_t cis_key_service_verify(
     }
     status = find_record(txn, key_id, &record, error);
     if (status == CIS_OK &&
-        (record.record.lifecycle_state.data == NULL ||
+        (record.record.key_id.data == NULL ||
+         record.record.key_id.len != key_id.len ||
+         memcmp(record.record.key_id.data, key_id.data, key_id.len) != 0 ||
+         record.record.lifecycle_state.data == NULL ||
          record.record.lifecycle_state.len != 6U ||
          memcmp(record.record.lifecycle_state.data, "ACTIVE", 6U) != 0)) {
         status = CIS_ERR_INVALID_STATE;

@@ -67,8 +67,10 @@ typedef cis_status_t (*cis_key_backup_update_state_fn)(
     cis_str_view_t expected_state, cis_str_view_t new_state,
     cis_error_t *error);
 
+/* 准备对象内部视图指向自身缓冲区；创建后不得按值复制，使用完必须 clear。 */
 typedef struct {
     cis_key_id_text_t backup_id;
+    char key_id[37];
     uint8_t ciphertext[4096];
     size_t ciphertext_length;
     uint8_t wrapped_data_key[1024];

@@ -562,7 +562,7 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
         src/modules/identity/application/auth_session.c
         src/modules/identity/application/authentication.c
     )
-    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity)
+    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity src/modules/authorization/application)
     target_link_libraries(cis_authentication PUBLIC
         cis_mariadb_identity cis_mariadb_authorization cis_mariadb_audit cis_auth cis_identity_password_records cis_identity_config cis_directory_authentication
     )

@@ -797,6 +797,7 @@ install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
     target_include_directories(cis_bootstrap PUBLIC include)
     target_link_libraries(cis_bootstrap PUBLIC
         cis_runtime_database cis_identity_config cis_directory_authentication cis_ldap_adapter
+        cis_key_protection
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_bootstrap PRIVATE -Wall -Wextra -Wpedantic)

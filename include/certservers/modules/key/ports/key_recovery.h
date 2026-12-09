@@ -21,6 +21,8 @@ cis_status_t cis_key_recovery_split(
     cis_error_t *error);
 
 /* 使用 3 份不同索引的离线材料恢复在线保护密钥；失败时清除输出。 */
+/* 安全清理一份离线恢复材料；清理后长度归零。 */
+void cis_key_recovery_share_clear(cis_key_recovery_share_t *share);
 cis_status_t cis_key_recovery_reconstruct(
     const cis_key_recovery_share_t shares[CIS_KEY_RECOVERY_THRESHOLD],
     cis_mut_bytes_t *secret, cis_error_t *error);

@@ -108,12 +108,14 @@ cis_status_t cis_key_backup_begin_destroy(
     cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
     cis_str_view_t backup_id, cis_error_t *error);
 
-/* 幂等删除外部密文对象并将副本状态置为已销毁；失败时保留销毁处理中。 */
-cis_status_t cis_key_backup_finish_destroy(
-    cis_db_txn_t *txn, cis_key_backup_storage_t *storage,
-    cis_key_backup_update_state_fn update_state,
-    cis_str_view_t backup_id, cis_str_view_t storage_locator,
+/* 在数据库事务之外幂等删除外部密文对象；调用前必须已提交 DESTROYING 状态。 */
+cis_status_t cis_key_backup_remove_storage(
+    cis_key_backup_storage_t *storage, cis_str_view_t storage_locator,
     cis_error_t *error);
+/* 删除成功后在新事务中将副本状态置为已销毁，并清除封装 DEK 元数据。 */
+cis_status_t cis_key_backup_finish_destroy(
+    cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error);
 
 #ifdef __cplusplus
 }

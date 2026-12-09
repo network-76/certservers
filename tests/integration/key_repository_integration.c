@@ -89,7 +89,7 @@ int main(void)
     input.storage_kind = (cis_str_view_t){"SOFTWARE", 8U};
     input.lifecycle_state = (cis_str_view_t){"ACTIVE", 6U};
     input.owner_object_type = (cis_str_view_t){"TEST", 4U};
-    input.owner_object_id = (cis_str_view_t){"key-repository-integration", 27U};
+    input.owner_object_id = (cis_str_view_t){"key-repository-integration", 26U};
     input.public_material = (cis_str_view_t){(const char *)public_material, sizeof(public_material)};
     input.encrypted_private_material = (cis_str_view_t){
         (const char *)encrypted_material, sizeof(encrypted_material)};

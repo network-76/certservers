@@ -220,9 +220,9 @@ LDAP、密码服务等依赖故障应返回稳定错误码和可重试提示，�
 
 - 路径：`GET /api/v1/audit/events`；必须携带有效的 `cis_session` Cookie。
 - 查询参数：`page_size`（1–200，缺省 50）、`from_utc_ms`、`to_utc_ms`、`actor_type`、`actor_id`、`action_code`、`object_type`、`object_id`、`result_code`、`before_utc_ms`、`before_event_id`。
-- 时间值为 UTC Unix 毫秒；游标时间和事件 ID 必须同时提供。分页顺序为发生时间倒序、事件 ID 倒序。
+- 时间值为 UTC Unix 毫秒；游标时间和事件 ID 必须同时提供。分页顺序为发生时间倒序、事件 ID 倒序。`actor_type`：1 用户、2 系统任务、3 内部服务；`result_code`：1 成功、2 失败、3 拒绝。
 - 参数解析拒绝未知参数、重复参数、空值、非法百分号编码、控制字符、数值溢出和不完整游标。
 - 每个请求重新验证会话并创建请求级主体句柄；主体句柄不跨请求缓存，也不暴露主体数据库主键。
 - `audit.event.read` 全局权限由审计查询应用服务检查；HTTP 层不得根据角色名称自行放行。权限拒绝返回 403，未认证返回 401。
 - 查询成功后，应用服务在独立事务记录 `audit.query`；拒绝时尽力记录 `audit.query.denied`。查询访问审计写入失败时应用服务失败关闭。
-- 响应只包含事件 DTO 字段，不返回数据库内部列、主体内部句柄或敏感凭据。metadata 作为 JSON 值输出，不进行二次字符串化。
+- 响应只包含事件 DTO 字段，不返回数据库内部列、主体内部句柄或敏感凭据。metadata 作为 JSON 值输出，不进行二次字符串化；无 metadata 时返回 `null`。响应受 HTTP 64 KiB 上限约束，客户端可减小 page_size 避免单页响应过大。

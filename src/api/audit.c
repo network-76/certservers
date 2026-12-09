@@ -344,7 +344,11 @@ static cis_status_t audit_events(const cis_http_request_t *request,
         else if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
                  status == CIS_ERR_TIMEOUT || status == CIS_ERR_RETRYABLE)
             audit_http_error(response, 503U, "SERVICE_UNAVAILABLE");
-        else audit_http_error(response, 400U, "INVALID_ARGUMENT");
+        else if (status == CIS_ERR_INVALID_ARGUMENT)
+            audit_http_error(response, 400U, "INVALID_ARGUMENT");
+        else if (status == CIS_ERR_RESOURCE_EXHAUSTED)
+            audit_http_error(response, 503U, "SERVICE_UNAVAILABLE");
+        else audit_http_error(response, 500U, "INTERNAL_ERROR");
         return CIS_OK;
     }
     if (!audit_json_result(response, &result)) {

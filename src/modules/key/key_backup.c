@@ -308,22 +308,32 @@ cis_status_t cis_key_backup_begin_destroy(
                         (cis_str_view_t){"DESTROYING", 10U}, error);
 }
 
-/* 幂等删除副本密文并更新状态；存储删除成功但数据库更新失败时保持可重试。 */
-cis_status_t cis_key_backup_finish_destroy(
-    cis_db_txn_t *txn, cis_key_backup_storage_t *storage,
-    cis_key_backup_update_state_fn update_state,
-    cis_str_view_t backup_id, cis_str_view_t storage_locator,
+/* 在数据库事务之外幂等删除备份密文；调用前必须已提交 DESTROYING 状态。 */
+cis_status_t cis_key_backup_remove_storage(
+    cis_key_backup_storage_t *storage, cis_str_view_t storage_locator,
     cis_error_t *error)
 {
-    cis_status_t status;
-    if (txn == NULL || storage == NULL || storage->remove == NULL ||
-        update_state == NULL || !key_backup_text_valid(backup_id, 36U) ||
+    if (storage == NULL || storage->remove == NULL ||
         !key_backup_text_valid(storage_locator, 512U)) {
-        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT, "key.backup.destroy.finish_invalid");
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.destroy.remove_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    status = storage->remove(storage->context, storage_locator, error);
-    if (status != CIS_OK) return status;
+    return storage->remove(storage->context, storage_locator, error);
+}
+
+/* 删除成功后在独立新事务中登记 DESTROYED；数据库失败时保留可重试状态。 */
+cis_status_t cis_key_backup_finish_destroy(
+    cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error)
+{
+    cis_status_t status;
+    if (txn == NULL || update_state == NULL ||
+        !key_backup_text_valid(backup_id, 36U)) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.destroy.finish_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
     status = update_state(txn, backup_id, (cis_str_view_t){"DESTROYING", 10U},
                           (cis_str_view_t){"DESTROYED", 9U}, error);
     if (status != CIS_OK) {

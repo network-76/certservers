@@ -19,6 +19,18 @@ typedef struct {
 } cis_key_backup_record_t;
 
 typedef struct {
+    cis_key_backup_record_t record;
+    char backup_id[37];
+    char key_id[37];
+    char storage_locator[513];
+    uint8_t wrapped_data_key[1024];
+    uint8_t content_nonce[12];
+    uint8_t content_tag[16];
+    uint8_t integrity_digest[32];
+    char lifecycle_state[25];
+} cis_key_backup_record_buffer_t;
+
+typedef struct {
     void *context;
     /* 将密文写入受控存储；locator 由存储层验证并绑定到指定命名空间。 */
     cis_status_t (*write)(void *context, cis_str_view_t locator,
@@ -36,6 +48,10 @@ typedef cis_status_t (*cis_key_backup_insert_fn)(
 cis_status_t cis_key_backup_repository_insert(cis_db_txn_t *txn,
                                                const cis_key_backup_record_t *record,
                                                cis_error_t *error);
+/* 按备份 ID 查询副本元数据并复制到调用方缓冲区；不读取密文文件或解封 DEK。 */
+cis_status_t cis_key_backup_repository_find(
+    cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
 
 typedef cis_status_t (*cis_key_backup_update_state_fn)(
     cis_db_txn_t *txn, cis_str_view_t backup_id,

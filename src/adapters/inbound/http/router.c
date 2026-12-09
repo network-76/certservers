@@ -4,6 +4,7 @@
 #ifdef CIS_WITH_TONGSUO
 #include "certservers/api/authentication.h"
 #include "certservers/api/audit.h"
+#include "certservers/api/session_middleware.h"
 #endif
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +31,7 @@ cis_status_t cis_http_router_create(
     return CIS_OK;
 }
 
-/* 先分派认证和审计路由，最后处理健康探针；未知路径统一返回 404。 */
+/* 先处理公开认证端点，再对其余管理 API 执行统一会话与 CSRF 中间件。 */
 cis_status_t cis_http_router_handle(
     const cis_http_request_t *request, cis_http_response_t *response,
     void *user_data)
@@ -41,9 +42,15 @@ cis_status_t cis_http_router_handle(
         return CIS_ERR_INVALID_ARGUMENT;
 #ifdef CIS_WITH_TONGSUO
     if (router->authentication != NULL) {
+        cis_api_session_context_t context = {NULL};
         status = cis_api_authentication_handle(request, response, router->authentication);
         if (status != CIS_ERR_NOT_FOUND) return status;
-        status = cis_api_audit_handle(request, response, router->authentication);
+        status = cis_api_session_middleware_authenticate(
+            request, response, router->authentication, &context);
+        if (status != CIS_OK) return CIS_OK;
+        status = cis_api_audit_handle(request, response,
+                                      router->authentication, context.principal);
+        cis_api_session_context_destroy(&context);
         if (status != CIS_ERR_NOT_FOUND) return status;
     }
 #endif
@@ -51,11 +58,10 @@ cis_status_t cis_http_router_handle(
     if (status != CIS_OK) return status;
     if (response->status_code == 404U) {
         (void)snprintf(response->body, sizeof(response->body),
-                       "{\"error\":\"not_found\"}");
+                       "{\\"error\\":\\"not_found\\"}");
         response->body_length = strlen(response->body);
     }
     return CIS_OK;
-}
 
 /* 释放路由上下文，不销毁 bootstrap 所有的认证服务。 */
 void cis_http_router_destroy(cis_http_router_t *router)

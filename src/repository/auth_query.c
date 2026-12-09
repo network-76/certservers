@@ -193,3 +193,63 @@ cis_status_t cis_auth_repository_get_principal_for_update(
         auth_query_error(out_error, status, "auth_query.get_for_update_failed");
     return status;
 }
+
+
+/* 查询主体当前有效的角色分配；只返回角色公开代码、名称和授权范围。 */
+cis_status_t cis_auth_repository_list_principal_roles(
+    cis_db_txn_t *txn, uint64_t principal_id,
+    cis_auth_role_callback_t callback, void *user_data,
+    cis_error_t *out_error)
+{
+    static const char sql[] =
+        "SELECT r.role_code,r.role_name,pr.scope_type,pr.scope_object_id "
+        "FROM cis_auth_principal_role pr "
+        "JOIN cis_auth_role r ON r.id=pr.role_id "
+        "WHERE pr.principal_id=? AND pr.enabled=1 AND r.enabled=1 "
+        "AND (pr.valid_from IS NULL OR pr.valid_from<=UTC_TIMESTAMP(6)) "
+        "AND (pr.valid_until IS NULL OR pr.valid_until>UTC_TIMESTAMP(6)) "
+        "ORDER BY r.role_code,pr.scope_type,pr.scope_object_id LIMIT 33";
+    cis_db_stmt_t *stmt = NULL;
+    cis_db_fetch_result_t fetched = CIS_DB_FETCH_DONE;
+    cis_status_t status;
+    if (txn == NULL || principal_id == 0U || callback == NULL) {
+        auth_query_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                         "auth_query.invalid_role_list_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    auth_query_error(out_error, CIS_OK, "ok");
+    status = cis_db_stmt_prepare(txn,
+        (cis_str_view_t){sql, sizeof(sql) - 1U}, &stmt, out_error);
+    if (status == CIS_OK)
+        status = auth_query_bind_u64(stmt, 0U, principal_id, out_error);
+    if (status == CIS_OK) status = cis_db_stmt_execute(stmt, out_error);
+    while (status == CIS_OK) {
+        cis_auth_role_assignment_record_t record;
+        uint64_t scope = 0U;
+        memset(&record, 0, sizeof(record));
+        status = cis_db_stmt_fetch(stmt, &fetched, out_error);
+        if (status != CIS_OK || fetched == CIS_DB_FETCH_DONE) break;
+        status = auth_query_column_text(stmt, 0U, &record.role_code, out_error);
+        if (status == CIS_OK)
+            status = auth_query_column_text(stmt, 1U, &record.role_name, out_error);
+        if (status == CIS_OK)
+            status = auth_query_column_u64(stmt, 2U, &scope, out_error);
+        if (status == CIS_OK)
+            status = auth_query_column_text(stmt, 3U, &record.scope_object_id,
+                                            out_error);
+        if (status != CIS_OK) break;
+        if (record.role_code.data == NULL || record.role_name.data == NULL ||
+            record.scope_object_id.data == NULL || scope < 1U || scope > 3U) {
+            auth_query_error(out_error, CIS_ERR_INTEGRITY,
+                             "auth_query.invalid_role_assignment");
+            status = CIS_ERR_INTEGRITY;
+            break;
+        }
+        record.scope_type = (uint8_t)scope;
+        status = callback(&record, user_data, out_error);
+    }
+    if (stmt != NULL) cis_db_stmt_destroy(stmt);
+    if (status != CIS_OK && out_error != NULL && out_error->code == CIS_OK)
+        auth_query_error(out_error, status, "auth_query.role_list_failed");
+    return status;
+}

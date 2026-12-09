@@ -25,6 +25,19 @@ typedef struct {
 } cis_auth_principal_record_t;
 
 /* 回调仅在当前数据库行有效期间执行；返回非 CIS_OK 可中止查询。 */
+typedef struct {
+    cis_str_view_t role_code;
+    cis_str_view_t role_name;
+    uint8_t scope_type;
+    cis_str_view_t scope_object_id;
+} cis_auth_role_assignment_record_t;
+
+/* 角色分配回调中的字符串视图仅在回调期间有效。 */
+typedef cis_status_t (*cis_auth_role_callback_t)(
+    const cis_auth_role_assignment_record_t *record,
+    void *user_data,
+    cis_error_t *out_error);
+
 typedef cis_status_t (*cis_auth_principal_callback_t)(
     const cis_auth_principal_record_t *record,
     void *user_data,
@@ -36,6 +49,12 @@ cis_status_t cis_auth_repository_get_principal(
     uint64_t principal_id,
     cis_auth_principal_callback_t callback,
     void *user_data,
+    cis_error_t *out_error);
+
+/* 列出主体当前有效且启用的角色分配；不返回主体 ID 或权限内部主键。 */
+cis_status_t cis_auth_repository_list_principal_roles(
+    cis_db_txn_t *txn, uint64_t principal_id,
+    cis_auth_role_callback_t callback, void *user_data,
     cis_error_t *out_error);
 
 /* 在当前事务中锁定主体行并读取最新已提交状态，用于认证/会话撤销一致性。 */

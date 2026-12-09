@@ -82,8 +82,11 @@ cis_status_t cis_admin_access_list_admin_accounts(
 {
     cis_db_txn_t *txn = NULL;
     cis_status_t status;
-    if (!aaq_page_valid(page, result, error) || callback == NULL)
+    if (!aaq_page_valid(page, result, error)) return CIS_ERR_INVALID_ARGUMENT;
+    if (callback == NULL) {
+        aaq_error(error, CIS_ERR_INVALID_ARGUMENT, "admin_access_query.callback_missing");
         return CIS_ERR_INVALID_ARGUMENT;
+    }
     status = aaq_begin(service, actor, "admin.account.manage", "admin_account", &txn, error);
     if (status == CIS_OK)
         status = cis_auth_management_list_admin_accounts(txn, page->after_id,
@@ -100,8 +103,11 @@ cis_status_t cis_admin_access_list_roles(
 {
     cis_db_txn_t *txn = NULL;
     cis_status_t status;
-    if (!aaq_page_valid(page, result, error) || callback == NULL)
+    if (!aaq_page_valid(page, result, error)) return CIS_ERR_INVALID_ARGUMENT;
+    if (callback == NULL) {
+        aaq_error(error, CIS_ERR_INVALID_ARGUMENT, "admin_access_query.callback_missing");
         return CIS_ERR_INVALID_ARGUMENT;
+    }
     status = aaq_begin(service, actor, "auth.role.manage", "auth_role", &txn, error);
     if (status == CIS_OK)
         status = cis_auth_management_list_roles(txn, page->after_id,
@@ -119,8 +125,11 @@ cis_status_t cis_admin_access_list_permissions(
 {
     cis_db_txn_t *txn = NULL;
     cis_status_t status;
-    if (!aaq_page_valid(page, result, error) || callback == NULL)
+    if (!aaq_page_valid(page, result, error)) return CIS_ERR_INVALID_ARGUMENT;
+    if (callback == NULL) {
+        aaq_error(error, CIS_ERR_INVALID_ARGUMENT, "admin_access_query.callback_missing");
         return CIS_ERR_INVALID_ARGUMENT;
+    }
     status = aaq_begin(service, actor, "auth.role.manage", "auth_role", &txn, error);
     if (status == CIS_OK)
         status = cis_auth_management_list_permissions(txn, page->after_id,
@@ -157,8 +166,11 @@ cis_status_t cis_admin_access_list_assignments(
 {
     cis_db_txn_t *txn = NULL;
     cis_status_t status;
-    if (!aaq_page_valid(page, result, error) || callback == NULL)
+    if (!aaq_page_valid(page, result, error)) return CIS_ERR_INVALID_ARGUMENT;
+    if (callback == NULL) {
+        aaq_error(error, CIS_ERR_INVALID_ARGUMENT, "admin_access_query.callback_missing");
         return CIS_ERR_INVALID_ARGUMENT;
+    }
     status = aaq_begin(service, actor, "auth.assignment.manage",
                        "auth_assignment", &txn, error);
     if (status == CIS_OK)

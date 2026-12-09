@@ -2,7 +2,7 @@
  * 中文模块说明：管理员权限管理只读查询 Repository。
  * 所有查询借用调用方事务；回调字符串仅在回调期间有效，不读取密码哈希。
  */
-#include "certservers/repository/auth_management.h"
+#include "certservers/modules/authorization/ports/auth_management.h"
 #include "certservers/platform/database/statement.h"
 #include <stdio.h>
 #include <string.h>

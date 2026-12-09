@@ -161,6 +161,7 @@ add_library(cis_repository STATIC
     src/repository/authorization.c
     src/repository/auth.c
     src/repository/auth_query.c
+    src/repository/auth_management.c
     src/repository/auth_session.c
     src/repository/auth_credential.c
     src/repository/admin_bootstrap.c

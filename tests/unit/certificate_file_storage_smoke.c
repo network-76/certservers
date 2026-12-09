@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 /* 中文单元测试：验证证书文件原子写入、幂等写入、冲突拒绝和安全读取。 */
 #include "certservers/modules/certificate/ports/certificate_file_storage.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -23,7 +24,6 @@ int main(void)
         (cis_bytes_view_t){different, sizeof(different)}, &error) != CIS_ERR_CONFLICT) return 4;
     if (cis_certificate_file_load(directory, id, &output, &error) != CIS_OK) return 5;
     if (output.len != sizeof(der) || memcmp(output.data, der, sizeof(der)) != 0) return 6;
-    if (unlinkat(AT_FDCWD, "/tmp/nonexistent-cis-cert", 0) == 0) return 7;
     {
         char file_path[256];
         (void)snprintf(file_path, sizeof(file_path), "%s/%s.der", directory, id);

@@ -707,6 +707,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
 endif()
 
 install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
+install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
 
     # 身份认证应用服务通过密码派生端口调用适配器，不受铜锁构建选项控制。
     add_library(cis_authentication STATIC

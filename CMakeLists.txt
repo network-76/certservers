@@ -941,6 +941,13 @@ if(CERTSERVERS_WITH_TONGSUO)
         cis_api_authentication cis_api_audit cis_api_session
         cis_api_admin_access cis_api_key_management
     )
+    add_executable(key_management_api_smoke tests/unit/key_management_api_smoke.c)
+    target_link_libraries(key_management_api_smoke PRIVATE cis_api_key_management)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(key_management_api_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME key_management_api_smoke COMMAND key_management_api_smoke)
+
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
     target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
     target_link_libraries(http_router_smoke PRIVATE cis_password_hash_tongsuo)

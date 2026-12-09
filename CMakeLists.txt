@@ -563,7 +563,7 @@ endif()
 
 install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
 
-    # 本地账号认证应用服务依赖密码 KDF，故仅在显式启用铜锁构建时生成。
+    # 身份认证应用服务通过密码派生端口调用适配器，不受铜锁构建选项控制。
     add_library(cis_authentication STATIC
         src/modules/identity/application/local_authentication.c
         src/application/admin_bootstrap.c

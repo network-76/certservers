@@ -392,6 +392,80 @@ cis_status_t cis_auth_repository_set_admin_account_status(
     return status;
 }
 
+/* 创建自定义角色；只允许稳定的小写代码，避免权限标识歧义。 */
+cis_status_t cis_auth_repository_create_role(
+    cis_db_txn_t *txn, cis_str_view_t role_code, cis_str_view_t role_name,
+    cis_str_view_t description, uint64_t *out_role_id,
+    cis_error_t *out_error)
+{
+    size_t i;
+    if (out_role_id != NULL) *out_role_id = 0U;
+    if (txn == NULL || out_role_id == NULL ||
+        !auth_text_valid(role_code, 64U, 0) ||
+        !auth_text_valid(role_name, 128U, 0) ||
+        !auth_text_valid(description, 512U, 1)) {
+        auth_repo_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                        "auth_repository.invalid_role");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    for (i = 0U; i < role_code.len; ++i) {
+        unsigned char ch = (unsigned char)role_code.data[i];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
+              ch == '.' || ch == '_' || ch == '-')) {
+            auth_repo_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                            "auth_repository.invalid_role_code");
+            return CIS_ERR_INVALID_ARGUMENT;
+        }
+    }
+    return auth_exec(txn,
+        "INSERT INTO cis_auth_role (role_code,role_name,description,is_builtin,enabled) "
+        "VALUES (?,?,?,0,1)",
+        (cis_db_value_t[]){auth_text(role_code),auth_text(role_name),
+                           auth_text(description)},
+        3U, out_role_id, NULL, out_error);
+}
+
+/* 更新自定义角色展示信息；角色代码和内置角色保持不可变。 */
+cis_status_t cis_auth_repository_update_role(
+    cis_db_txn_t *txn, uint64_t role_id, cis_str_view_t role_name,
+    cis_str_view_t description, cis_error_t *out_error)
+{
+    uint64_t affected = 0U, builtin = 0U, exists = 0U;
+    cis_status_t status;
+    if (txn == NULL || role_id == 0U ||
+        !auth_text_valid(role_name, 128U, 0) ||
+        !auth_text_valid(description, 512U, 1)) {
+        auth_repo_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                        "auth_repository.invalid_role_update");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = auth_query_u64(txn,
+        "SELECT COALESCE(MAX(is_builtin),0) FROM cis_auth_role WHERE id=?",
+        (cis_db_value_t[]){auth_u64(role_id)}, 1U, &builtin, out_error);
+    if (status != CIS_OK) return status;
+    status = auth_query_u64(txn,
+        "SELECT EXISTS(SELECT 1 FROM cis_auth_role WHERE id=?)",
+        (cis_db_value_t[]){auth_u64(role_id)}, 1U, &exists, out_error);
+    if (status != CIS_OK) return status;
+    if (exists == 0U) {
+        auth_repo_error(out_error, CIS_ERR_NOT_FOUND,
+                        "auth_repository.role_not_found");
+        return CIS_ERR_NOT_FOUND;
+    }
+    if (builtin != 0U) {
+        auth_repo_error(out_error, CIS_ERR_INVALID_STATE,
+                        "auth_repository.builtin_role_immutable");
+        return CIS_ERR_INVALID_STATE;
+    }
+    status = auth_exec(txn,
+        "UPDATE cis_auth_role SET role_name=?,description=?,"
+        "updated_at=UTC_TIMESTAMP(6) WHERE id=? AND is_builtin=0",
+        (cis_db_value_t[]){auth_text(role_name),auth_text(description),
+                           auth_u64(role_id)},
+        3U, NULL, &affected, out_error);
+    return status;
+}
+
 cis_status_t cis_auth_repository_set_role_enabled(
     cis_db_txn_t *txn, uint64_t role_id, uint8_t enabled,
     cis_error_t *out_error)

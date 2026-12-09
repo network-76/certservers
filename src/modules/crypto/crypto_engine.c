@@ -185,3 +185,119 @@ cis_status_t cis_crypto_engine_sm2_unwrap(
     }
     return status;
 }
+
+
+/* 使用密码提供者创建 SM2 CSR；Subject/SAN DER 由上层模板策略生成。 */
+cis_status_t cis_crypto_engine_create_sm2_csr(
+    cis_crypto_engine_t *engine, cis_bytes_view_t private_der,
+    cis_bytes_view_t subject_der, cis_bytes_view_t subject_alt_name_extension_der,
+    cis_mut_bytes_t *csr_der, cis_error_t *error)
+{
+    if (engine == NULL || engine->create_sm2_csr == NULL ||
+        private_der.data == NULL || private_der.len == 0U ||
+        subject_der.data == NULL || subject_der.len == 0U ||
+        (subject_alt_name_extension_der.data == NULL &&
+         subject_alt_name_extension_der.len != 0U) ||
+        csr_der == NULL || csr_der->data == NULL || csr_der->capacity == 0U) {
+        crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "crypto.csr.create.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    csr_der->len = 0U;
+    return engine->create_sm2_csr(engine->context, private_der, subject_der,
+        subject_alt_name_extension_der, csr_der, error);
+}
+
+/* 验证 CSR 自签名并提取 Subject、公钥和 SAN；输出长度由提供者设置。 */
+cis_status_t cis_crypto_engine_inspect_sm2_csr(
+    cis_crypto_engine_t *engine, cis_bytes_view_t csr_der,
+    cis_crypto_csr_info_t *out_info, cis_error_t *error)
+{
+    if (engine == NULL || engine->inspect_sm2_csr == NULL ||
+        csr_der.data == NULL || csr_der.len == 0U ||
+        out_info == NULL || out_info->subject_der.data == NULL ||
+        out_info->subject_der.capacity == 0U ||
+        out_info->public_key_der.data == NULL ||
+        out_info->public_key_der.capacity == 0U ||
+        out_info->subject_alt_name_extension_der.data == NULL ||
+        out_info->subject_alt_name_extension_der.capacity == 0U) {
+        crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "crypto.csr.inspect.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    out_info->subject_der.len = 0U;
+    out_info->public_key_der.len = 0U;
+    out_info->subject_alt_name_extension_der.len = 0U;
+    out_info->public_key_algorithm = 0;
+    return engine->inspect_sm2_csr(engine->context, csr_der, out_info, error);
+}
+
+/* 校验 X.509 v3 签发参数后调用密码提供者；序列号采用非空大端正整数。 */
+cis_status_t cis_crypto_engine_issue_x509_sm2(
+    cis_crypto_engine_t *engine, cis_bytes_view_t issuer_private_der,
+    const cis_crypto_x509_issue_request_t *request,
+    cis_mut_bytes_t *certificate_der, cis_error_t *error)
+{
+    const uint32_t key_usage_allowed =
+        CIS_CRYPTO_X509_KU_DIGITAL_SIGNATURE |
+        CIS_CRYPTO_X509_KU_CONTENT_COMMITMENT |
+        CIS_CRYPTO_X509_KU_KEY_ENCIPHERMENT |
+        CIS_CRYPTO_X509_KU_DATA_ENCIPHERMENT |
+        CIS_CRYPTO_X509_KU_KEY_AGREEMENT |
+        CIS_CRYPTO_X509_KU_KEY_CERT_SIGN |
+        CIS_CRYPTO_X509_KU_CRL_SIGN;
+    const uint32_t eku_allowed =
+        CIS_CRYPTO_X509_EKU_SERVER_AUTH |
+        CIS_CRYPTO_X509_EKU_CLIENT_AUTH |
+        CIS_CRYPTO_X509_EKU_CODE_SIGNING |
+        CIS_CRYPTO_X509_EKU_EMAIL_PROTECTION |
+        CIS_CRYPTO_X509_EKU_TIME_STAMPING |
+        CIS_CRYPTO_X509_EKU_OCSP_SIGNING;
+    if (engine == NULL || engine->issue_x509_sm2 == NULL ||
+        issuer_private_der.data == NULL || issuer_private_der.len == 0U ||
+        request == NULL || request->subject_der.data == NULL ||
+        request->subject_der.len == 0U ||
+        request->public_key_der.data == NULL || request->public_key_der.len == 0U ||
+        (request->subject_alt_name_extension_der.data == NULL &&
+         request->subject_alt_name_extension_der.len != 0U) ||
+        (request->issuer_certificate_der.data == NULL &&
+         request->issuer_certificate_der.len != 0U) ||
+        request->serial_number.data == NULL || request->serial_number.len == 0U ||
+        request->serial_number.len > 20U ||
+        request->not_before_unix <= 0 ||
+        request->not_after_unix <= request->not_before_unix ||
+        (request->key_usage_flags & ~key_usage_allowed) != 0U ||
+        (request->extended_key_usage_flags & ~eku_allowed) != 0U ||
+        request->is_ca > 1U || request->path_length < -1 ||
+        (request->is_ca == 0U &&
+         (request->path_length != -1 ||
+          (request->key_usage_flags & CIS_CRYPTO_X509_KU_KEY_CERT_SIGN) != 0U)) ||
+        (request->is_ca != 0U &&
+         (request->key_usage_flags & CIS_CRYPTO_X509_KU_KEY_CERT_SIGN) == 0U) ||
+        certificate_der == NULL || certificate_der->data == NULL ||
+        certificate_der->capacity == 0U) {
+        crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "crypto.x509.issue.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    certificate_der->len = 0U;
+    return engine->issue_x509_sm2(engine->context, issuer_private_der,
+                                  request, certificate_der, error);
+}
+
+/* 验证叶证书由指定签发者证书签名；信任链和用途策略由上层校验。 */
+cis_status_t cis_crypto_engine_verify_x509_signature(
+    cis_crypto_engine_t *engine, cis_bytes_view_t certificate_der,
+    cis_bytes_view_t issuer_certificate_der, cis_error_t *error)
+{
+    if (engine == NULL || engine->verify_x509_signature == NULL ||
+        certificate_der.data == NULL || certificate_der.len == 0U ||
+        issuer_certificate_der.data == NULL || issuer_certificate_der.len == 0U) {
+        crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "crypto.x509.verify.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return engine->verify_x509_signature(engine->context, certificate_der,
+                                         issuer_certificate_der, error);
+}
+

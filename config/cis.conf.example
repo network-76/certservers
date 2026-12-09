@@ -29,9 +29,9 @@ read_timeout_ms = 5000
 write_timeout_ms = 5000
 
 [storage]
-certificate_dir = /var/lib/certservers/certificates
-crl_dir = /var/lib/certservers/crl
-private_key_dir = /var/lib/certservers/private
+certificate_dir = /var/lib/cis/certificates
+crl_dir = /var/lib/cis/crl
+private_key_dir = /var/lib/cis/private
 
 [crypto]
 provider = tongsuo
@@ -39,7 +39,7 @@ provider = tongsuo
 key_management_enabled = false
 online_protection_credential = cis-online-protection-key
 online_protection_key_id = online-primary
-key_backup_directory = /var/lib/certservers/key-backups
+key_backup_directory = /var/lib/cis/key-backups
 # 不得在配置文件中放置明文私钥、在线保护密钥或恢复份额。
 
 [ldap]

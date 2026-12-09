@@ -9,6 +9,7 @@
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
+#include <openssl/x509_vfy.h>
 #include <openssl/bn.h>
 #include <openssl/objects.h>
 
@@ -593,3 +594,94 @@ cleanup:
     return status;
 }
 
+
+/* 使用铜锁验证完整叶到根证书链；由 X509_STORE 检查签名、有效期和约束。 */
+cis_status_t cis_tongsuo_verify_x509_chain(
+    void *context, const cis_bytes_view_t *chain_der, size_t chain_count,
+    cis_error_t *error)
+{
+    X509 *certificates[16] = {0};
+    STACK_OF(X509) *untrusted = NULL;
+    X509_STORE *store = NULL;
+    X509_STORE_CTX *verify_context = NULL;
+    EVP_PKEY *root_key = NULL;
+    ASN1_BIT_STRING *root_usage = NULL;
+    size_t i;
+    cis_status_t status = CIS_ERR_INTEGRITY;
+    (void)context;
+    if (chain_der == NULL || chain_count == 0U || chain_count > 16U) {
+        tongsuo_x509_error(error, CIS_ERR_INVALID_ARGUMENT,
+                           "crypto.tongsuo.x509.chain_arguments_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    for (i = 0U; i < chain_count; ++i) {
+        const unsigned char *cursor;
+        if (chain_der[i].data == NULL || chain_der[i].len == 0U ||
+            chain_der[i].len > (size_t)LONG_MAX) {
+            status = CIS_ERR_INVALID_ARGUMENT;
+            tongsuo_x509_error(error, status,
+                               "crypto.tongsuo.x509.chain_der_invalid");
+            goto cleanup;
+        }
+        cursor = chain_der[i].data;
+        certificates[i] = d2i_X509(NULL, &cursor, (long)chain_der[i].len);
+        if (certificates[i] == NULL ||
+            cursor != chain_der[i].data + chain_der[i].len) {
+            tongsuo_x509_error(error, status,
+                               "crypto.tongsuo.x509.chain_der_invalid");
+            goto cleanup;
+        }
+    }
+    /* 根证书必须自签名且具备 CA 与 keyCertSign 能力，避免把任意叶证书当信任锚。 */
+    root_key = X509_get_pubkey(certificates[chain_count - 1U]);
+    root_usage = (ASN1_BIT_STRING *)X509_get_ext_d2i(
+        certificates[chain_count - 1U], NID_key_usage, NULL, NULL);
+    if (X509_NAME_cmp(X509_get_subject_name(certificates[chain_count - 1U]),
+                      X509_get_issuer_name(certificates[chain_count - 1U])) != 0 ||
+        X509_check_ca(certificates[chain_count - 1U]) <= 0 ||
+        root_usage == NULL || ASN1_BIT_STRING_get_bit(root_usage, 5) != 1 ||
+        root_key == NULL ||
+        X509_verify(certificates[chain_count - 1U], root_key) != 1) {
+        status = CIS_ERR_PERMISSION_DENIED;
+        tongsuo_x509_error(error, status,
+                           "crypto.tongsuo.x509.root_trust_anchor_invalid");
+        goto cleanup;
+    }
+    store = X509_STORE_new();
+    verify_context = X509_STORE_CTX_new();
+    untrusted = sk_X509_new_null();
+    if (store == NULL || verify_context == NULL || untrusted == NULL ||
+        X509_STORE_add_cert(store, certificates[chain_count - 1U]) != 1) {
+        status = CIS_ERR_RESOURCE_EXHAUSTED;
+        tongsuo_x509_error(error, status,
+                           "crypto.tongsuo.x509.chain_context_failed");
+        goto cleanup;
+    }
+    for (i = 1U; i + 1U < chain_count; ++i) {
+        if (sk_X509_push(untrusted, certificates[i]) == 0) {
+            status = CIS_ERR_RESOURCE_EXHAUSTED;
+            tongsuo_x509_error(error, status,
+                               "crypto.tongsuo.x509.chain_stack_failed");
+            goto cleanup;
+        }
+    }
+    if (X509_STORE_CTX_init(verify_context, store, certificates[0], untrusted) != 1 ||
+        X509_verify_cert(verify_context) != 1) {
+        tongsuo_x509_error(error, status,
+                           "crypto.tongsuo.x509.chain_validation_failed");
+        goto cleanup;
+    }
+    status = CIS_OK;
+    tongsuo_x509_error(error, CIS_OK, "ok");
+cleanup:
+    /* untrusted 栈只借用证书对象，释放栈时不释放证书本身。 */
+    sk_X509_free(untrusted);
+    X509_STORE_CTX_free(verify_context);
+    X509_STORE_free(store);
+    ASN1_BIT_STRING_free(root_usage);
+    EVP_PKEY_free(root_key);
+    for (i = 0U; i < chain_count && i < 16U; ++i)
+        X509_free(certificates[i]);
+    ERR_clear_error();
+    return status;
+}

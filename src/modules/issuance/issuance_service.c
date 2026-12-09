@@ -55,6 +55,8 @@ cis_status_t cis_issuance_service_issue_sm2(
     cis_key_service_t *key_service,
     cis_key_repository_find_fn find_key_record,
     cis_certificate_repository_insert_fn insert_certificate,
+    cis_issuance_certificate_store_fn store_certificate,
+    cis_issuance_certificate_remove_fn remove_certificate,
     cis_issuance_issuer_check_fn check_issuer,
     cis_issuance_csr_policy_fn validate_csr,
     cis_issuance_after_insert_fn after_insert,
@@ -87,6 +89,7 @@ cis_status_t cis_issuance_service_issue_sm2(
     cis_db_txn_t *txn = NULL;
     cis_status_t status;
     int self_signed_root;
+    int certificate_file_stored = 0;
     memset(&issuer_key_record, 0, sizeof(issuer_key_record));
     memset(&subject_key_record, 0, sizeof(subject_key_record));
     memset(&crypto_request, 0, sizeof(crypto_request));
@@ -94,6 +97,7 @@ cis_status_t cis_issuance_service_issue_sm2(
     if (out_certificate_der != NULL) out_certificate_der->len = 0U;
     if (database == NULL || crypto == NULL || key_service == NULL ||
         find_key_record == NULL || insert_certificate == NULL ||
+        store_certificate == NULL || remove_certificate == NULL ||
         check_issuer == NULL || validate_csr == NULL ||
         after_insert == NULL || record_audit == NULL || request == NULL ||
         out_certificate_der == NULL || out_certificate_der->data == NULL ||
@@ -233,6 +237,11 @@ cis_status_t cis_issuance_service_issue_sm2(
             (cis_bytes_view_t){out_certificate_der->data, out_certificate_der->len},
             &certificate_digest, error);
     if (status != CIS_OK) goto cleanup;
+    /* 先原子落盘公开 DER，再登记数据库；未知提交时保留文件供恢复核对。 */
+    status = store_certificate(callback_context, request->certificate_id,
+        (cis_bytes_view_t){out_certificate_der->data, out_certificate_der->len}, error);
+    if (status != CIS_OK) goto cleanup;
+    certificate_file_stored = 1;
     certificate_record.certificate_id = request->certificate_id;
     certificate_record.certificate_kind = request->certificate_kind;
     certificate_record.issuer_instance_id = request->issuer_instance_id;
@@ -277,6 +286,13 @@ cis_status_t cis_issuance_service_issue_sm2(
     /* 提交结果未知时保留公开 DER 和 certificate_id，供 Repository 幂等核对。 */
 cleanup:
     if (txn != NULL) issuance_service_rollback(txn);
+    /* 只有确定失败才删除文件；CIS_ERR_OUTCOME_UNKNOWN 必须保留供对账恢复。 */
+    if (certificate_file_stored && status != CIS_OK &&
+        status != CIS_ERR_OUTCOME_UNKNOWN) {
+        cis_error_t cleanup_error = {0};
+        (void)remove_certificate(callback_context, request->certificate_id,
+                                 &cleanup_error);
+    }
     if (status != CIS_OK && status != CIS_ERR_OUTCOME_UNKNOWN) {
         issuance_service_wipe(out_certificate_der->data, out_certificate_der->capacity);
         out_certificate_der->len = 0U;

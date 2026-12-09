@@ -307,7 +307,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         static const char *const allowed[] = {"account_status"};
         uint64_t account_status = 0U;
         if (!admin_only_fields(&object, allowed, 1U) ||
-            !admin_number_field(&object, "account_status", 3U,
+            !admin_number_field(&object, "account_status", 2U,
                                 &account_status, 1) || account_status == 0U) goto invalid;
         command.operation = CIS_ADMIN_ACCESS_SET_ACCOUNT_STATUS;
         command.principal_id = id;

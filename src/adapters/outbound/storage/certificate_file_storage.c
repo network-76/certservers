@@ -37,9 +37,9 @@ static int certificate_file_id_valid(const char *id)
 static int certificate_file_copy_id(cis_str_view_t view, char output[37])
 {
     if (view.data == NULL || view.len != 36U ||
-        memchr(view.data, '\\0', view.len) != NULL) return 0;
+        memchr(view.data, '\0', view.len) != NULL) return 0;
     memcpy(output, view.data, 36U);
-    output[36] = '\\0';
+    output[36] = '\0';
     return certificate_file_id_valid(output);
 }
 /* 将签发应用的存储回调映射到本地安全目录适配器。 */

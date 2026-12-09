@@ -2,6 +2,7 @@
 #ifndef CERTSERVERS_MODULES_KEY_PORTS_KEY_BACKUP_H
 #define CERTSERVERS_MODULES_KEY_PORTS_KEY_BACKUP_H
 #include "certservers/modules/crypto/ports/crypto_engine.h"
+#include "certservers/modules/key/ports/key_identifier.h"
 #include "certservers/platform/database/db.h"
 #ifdef __cplusplus
 extern "C" {
@@ -52,6 +53,9 @@ cis_status_t cis_key_backup_repository_insert(cis_db_txn_t *txn,
 cis_status_t cis_key_backup_repository_find(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
     cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
+typedef cis_status_t (*cis_key_backup_find_fn)(
+    cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
 
 typedef cis_status_t (*cis_key_backup_update_state_fn)(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
@@ -66,11 +70,26 @@ cis_status_t cis_key_backup_create(
     cis_str_view_t storage_locator, cis_bytes_view_t backup_public_der,
     cis_bytes_view_t private_der, cis_error_t *error);
 
+/* 自动生成 UUIDv4 备份 ID，并将同一 ID 用作受控存储定位符。 */
+cis_status_t cis_key_backup_create_auto(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    cis_db_txn_t *txn, cis_key_backup_insert_fn insert_record,
+    cis_str_view_t key_id, cis_bytes_view_t backup_public_der,
+    cis_bytes_view_t private_der, cis_key_id_text_t *out_backup_id,
+    cis_error_t *error);
+
 /* 验证备份摘要、SM2 解封 DEK 和 SM4-GCM 标签后恢复原私钥 DER。 */
 cis_status_t cis_key_backup_restore(
     cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
     const cis_key_backup_record_t *record,
     cis_bytes_view_t backup_private_der,
+    cis_mut_bytes_t *private_der, cis_error_t *error);
+
+/* 按备份 ID 查询元数据、读取密文并恢复私钥 DER。 */
+cis_status_t cis_key_backup_restore_by_id(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    cis_db_txn_t *txn, cis_key_backup_find_fn find_record,
+    cis_str_view_t backup_id, cis_bytes_view_t backup_private_der,
     cis_mut_bytes_t *private_der, cis_error_t *error);
 
 /* 原子更新备份副本状态；比较期望状态，避免并发覆盖。 */

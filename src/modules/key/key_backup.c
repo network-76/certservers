@@ -486,3 +486,19 @@ cis_status_t cis_key_backup_restore_by_id(
     key_backup_wipe(&record, sizeof(record));
     return status;
 }
+
+
+/* 确认存储对象不存在后，将创建失败副本置为 FAILED 并清除可恢复材料。 */
+cis_status_t cis_key_backup_mark_creation_failed(
+    cis_db_txn_t *txn, cis_key_backup_update_state_fn update_state,
+    cis_str_view_t backup_id, cis_error_t *error)
+{
+    if (txn == NULL || update_state == NULL ||
+        !key_backup_text_valid(backup_id, 36U)) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.creation_failed.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return update_state(txn, backup_id, (cis_str_view_t){"CREATING", 8U},
+                        (cis_str_view_t){"FAILED", 6U}, error);
+}

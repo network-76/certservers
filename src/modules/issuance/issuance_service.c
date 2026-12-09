@@ -46,7 +46,10 @@ static cis_status_t issuance_service_begin(
 static void issuance_service_rollback(cis_db_txn_t *txn)
 {
     cis_error_t ignored = {0};
-    if (txn != NULL) (void)cis_db_txn_rollback(txn, &ignored);
+    if (txn != NULL) {
+        (void)cis_db_txn_rollback(txn, &ignored);
+        cis_db_txn_destroy(txn);
+    }
 }
 
 /* 执行单证书签发用例；密码运算和 DER 处理均不占用数据库事务。 */
@@ -166,6 +169,7 @@ cis_status_t cis_issuance_service_issue_sm2(
         goto cleanup;
     }
     status = cis_db_txn_commit(txn, error);
+    cis_db_txn_destroy(txn);
     txn = NULL;
     if (status != CIS_OK) goto cleanup;
 
@@ -281,6 +285,7 @@ cis_status_t cis_issuance_service_issue_sm2(
         goto cleanup;
     }
     status = cis_db_txn_commit(txn, error);
+    cis_db_txn_destroy(txn);
     txn = NULL;
     if (status == CIS_OK)
         issuance_service_error(error, CIS_OK, "ok");

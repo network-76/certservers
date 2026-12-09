@@ -49,17 +49,23 @@ cis_status_t cis_key_service_persist_prepared(
 /* 清除准备对象中的密文、公钥和所有内部视图。 */
 void cis_key_service_prepared_clear(cis_key_prepared_t *prepared);
 
-/* 对 ACTIVE 软件签名密钥执行受控解封和 SM2 签名；私钥只在调用期间驻留内存。 */
-cis_status_t cis_key_service_sign(
-    cis_key_service_t *service, cis_db_txn_t *txn,
-    cis_str_view_t key_id, cis_key_repository_find_fn find_record,
-    cis_bytes_view_t message, cis_mut_bytes_t *signature, cis_error_t *error);
-
-/* 使用密钥记录中的公开材料验证 SM2 签名，不解封私钥。 */
-cis_status_t cis_key_service_verify(
-    cis_key_service_t *service, cis_db_txn_t *txn,
-    cis_str_view_t key_id, cis_key_repository_find_fn find_record,
-    cis_bytes_view_t message, cis_bytes_view_t signature, cis_error_t *error);
+/* 在短只读事务中查询密钥记录；调用方结束事务后再执行密码操作。 */
+cis_status_t cis_key_service_load_record(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_repository_find_fn find_record,
+    cis_key_record_buffer_t *out_record, cis_error_t *error);
+/* 对已加载的 ACTIVE 软件签名密钥执行解封和 SM2 签名；完成后清理并清空记录缓冲区。 */
+cis_status_t cis_key_service_sign_loaded(
+    cis_key_service_t *service, cis_str_view_t key_id,
+    cis_key_record_buffer_t *record, cis_bytes_view_t message,
+    cis_mut_bytes_t *signature, cis_error_t *error);
+/* 使用已加载密钥记录中的公开材料验签；不需要数据库事务或解封私钥。 */
+cis_status_t cis_key_service_verify_loaded(
+    cis_key_service_t *service, cis_str_view_t key_id,
+    cis_key_record_buffer_t *record, cis_bytes_view_t message,
+    cis_bytes_view_t signature, cis_error_t *error);
+/* 清理密钥查询缓冲区中的加密私钥材料和元数据。 */
+void cis_key_service_record_clear(cis_key_record_buffer_t *record);
 
 /* 执行软件密钥销毁前置检查并清除私钥密文；检查必须覆盖证书、任务、全部备份和恢复路径。
  * 授权、二次验证及审计由调用方在同一事务中完成。 */

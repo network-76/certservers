@@ -173,6 +173,27 @@ cleanup:
 }
 
 
+
+/* 使用铜锁 SM3 计算摘要，失败时清理输出缓冲区。 */
+static cis_status_t tongsuo_sm3_digest(void *context, cis_bytes_view_t input,
+                                       cis_mut_bytes_t *digest, cis_error_t *error)
+{
+    unsigned int length = 0U;
+    (void)context;
+    if (EVP_Digest(input.data, input.len, digest->data, &length, EVP_sm3(), NULL) != 1 ||
+        length != 32U) {
+        OPENSSL_cleanse(digest->data, digest->capacity);
+        digest->len = 0U;
+        tongsuo_engine_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE,
+                             "crypto.tongsuo.sm3_failed");
+        ERR_clear_error();
+        return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+    }
+    digest->len = (size_t)length;
+    tongsuo_engine_error(error, CIS_OK, "ok");
+    return CIS_OK;
+}
+
 /* 使用铜锁随机数发生器填充输出缓冲区。 */
 static cis_status_t tongsuo_random_bytes(void *context, cis_mut_bytes_t *output,
                                          cis_error_t *error)
@@ -395,6 +416,7 @@ cis_status_t cis_tongsuo_crypto_engine_init(cis_crypto_engine_t *engine, cis_err
     engine->generate_sm2 = tongsuo_generate_sm2;
     engine->sign_sm2 = tongsuo_sign_sm2;
     engine->verify_sm2 = tongsuo_verify_sm2;
+    engine->sm3_digest = tongsuo_sm3_digest;
     engine->random_bytes = tongsuo_random_bytes;
     engine->sm4_gcm_encrypt = tongsuo_sm4_gcm_encrypt;
     engine->sm4_gcm_decrypt = tongsuo_sm4_gcm_decrypt;

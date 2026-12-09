@@ -4,7 +4,7 @@
  * HTTPS 同源与双提交 CSRF 校验。主体句柄只在请求上下文有效期内持有。
  */
 #include "certservers/api/session_middleware.h"
-#include "certservers/auth/principal.h"
+#include "certservers/modules/identity/principal.h"
 #include "certservers/modules/identity/application/auth_session.h"
 #include <openssl/crypto.h>
 #include <ctype.h>

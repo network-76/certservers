@@ -24,21 +24,30 @@ typedef struct {
     cis_str_view_t online_protection_key_id;
 } cis_key_service_t;
 
-/* 按调用方提供的唯一 KEY-ID 生成软件 SM2 密钥并加密私钥后写入事务。 */
-cis_status_t cis_key_service_generate_software_sm2(
-    cis_key_service_t *service, cis_db_txn_t *txn,
-    cis_str_view_t key_id, cis_crypto_key_usage_t usage,
-    cis_str_view_t owner_object_type, cis_str_view_t owner_object_id,
-    cis_key_repository_insert_fn insert_record,
-    cis_error_t *error);
+/* 密钥准备对象的内部视图指向自身缓冲区；不得按值复制，使用后必须 clear。 */
+typedef struct {
+    cis_key_id_text_t key_id;
+    char owner_object_type[49];
+    char owner_object_id[129];
+    char protection_key_id[65];
+    uint8_t public_material[1024];
+    uint8_t encrypted_private_material[4096];
+    uint8_t private_material_nonce[12];
+    uint8_t private_material_tag[16];
+    cis_key_record_t record;
+} cis_key_prepared_t;
 
-/* 由服务端生成 UUIDv4 KEY-ID，再执行软件 SM2 密钥创建；申请人不指定密钥编号。 */
-cis_status_t cis_key_service_generate_software_sm2_auto(
-    cis_key_service_t *service, cis_db_txn_t *txn,
-    cis_crypto_key_usage_t usage,
+/* 在无数据库事务状态下生成 KEY-ID、SM2 密钥并完成在线加密保护。 */
+cis_status_t cis_key_service_prepare_software_sm2(
+    cis_key_service_t *service, cis_crypto_key_usage_t usage,
     cis_str_view_t owner_object_type, cis_str_view_t owner_object_id,
-    cis_key_repository_insert_fn insert_record,
-    cis_key_id_text_t *out_key_id, cis_error_t *error);
+    cis_key_prepared_t *out_prepared, cis_error_t *error);
+/* 在调用方事务中仅登记已准备好的密钥元数据；不执行密码操作。 */
+cis_status_t cis_key_service_persist_prepared(
+    cis_db_txn_t *txn, cis_key_repository_insert_fn insert_record,
+    const cis_key_prepared_t *prepared, cis_error_t *error);
+/* 清除准备对象中的密文、公钥和所有内部视图。 */
+void cis_key_service_prepared_clear(cis_key_prepared_t *prepared);
 
 /* 对 ACTIVE 软件签名密钥执行受控解封和 SM2 签名；私钥只在调用期间驻留内存。 */
 cis_status_t cis_key_service_sign(

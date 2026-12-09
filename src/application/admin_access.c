@@ -20,17 +20,17 @@ static void aa_error(cis_error_t *e,cis_status_t s,const char *k)
  if(!e)return;memset(e,0,sizeof(*e));e->code=s;(void)snprintf(e->message_key,sizeof(e->message_key),"%s",k);
 }
 /* 将操作映射到最小权限点，避免所有管理动作都复用宽泛权限。 */
-static const char *aa_permission(cis_admin_access_operation_t op,const char **resource,const char **action)
+static const char *aa_permission(cis_admin_access_operation_t op,const char **resource)
 {
  switch(op){
  case CIS_ADMIN_ACCESS_CREATE_LOCAL_ACCOUNT:case CIS_ADMIN_ACCESS_SET_ACCOUNT_STATUS:
-  *resource="admin_account";*action="admin.account.manage";return "admin.account.manage";
+  *resource="admin_account";return "admin.account.manage";
  case CIS_ADMIN_ACCESS_SET_PRINCIPAL_ENABLED:
-  *resource="auth_principal";*action="auth.principal.manage";return "auth.principal.manage";
+  *resource="auth_principal";return "auth.principal.manage";
  case CIS_ADMIN_ACCESS_CREATE_ROLE:case CIS_ADMIN_ACCESS_UPDATE_ROLE:case CIS_ADMIN_ACCESS_SET_ROLE_ENABLED:case CIS_ADMIN_ACCESS_SET_ROLE_PERMISSION:
-  *resource="auth_role";*action="auth.role.manage";return "auth.role.manage";
+  *resource="auth_role";return "auth.role.manage";
  case CIS_ADMIN_ACCESS_ASSIGN_ROLE:case CIS_ADMIN_ACCESS_REVOKE_ROLE:
-  *resource="auth_assignment";*action="auth.assignment.manage";return "auth.assignment.manage";
+  *resource="auth_assignment";return "auth.assignment.manage";
  default:return NULL;
  }
 }
@@ -70,11 +70,11 @@ cis_status_t cis_admin_access_execute(cis_admin_access_service_t *service,
  const cis_db_txn_options_t options={0U,CIS_DB_ISOLATION_READ_COMMITTED};
  cis_db_txn_t *txn=NULL;cis_authz_scope_t scope={CIS_AUTH_SCOPE_GLOBAL,{NULL,0U}};
  cis_status_t st;uint64_t actor_id=0U,version=0U,result_id=0U;
- const char *permission,*resource=NULL,*action=NULL,*object_type="auth_role";
+ const char *permission,*resource=NULL,*object_type="auth_role";
  const char *audit_action=NULL;
  if(out_id)*out_id=0U;
  if(!service||!actor||!cmd||!out_id){aa_error(e,CIS_ERR_INVALID_ARGUMENT,"admin_access.invalid_arguments");return CIS_ERR_INVALID_ARGUMENT;}
- permission=aa_permission(cmd->operation,&resource,&action);
+ permission=aa_permission(cmd->operation,&resource);
  if(!permission){aa_error(e,CIS_ERR_INVALID_ARGUMENT,"admin_access.unsupported_operation");return CIS_ERR_INVALID_ARGUMENT;}
  st=cis_auth_principal_snapshot_internal(actor,&actor_id,&version,e);
  if(st!=CIS_OK)return st;

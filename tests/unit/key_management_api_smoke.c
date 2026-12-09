@@ -1,5 +1,6 @@
 /* 中文单元测试：验证密钥 API 的参数拒绝、方法白名单和未知路径处理。 */
 #include "certservers/api/key_management.h"
+#include <stdio.h>
 #include <string.h>
 
 /* 确认只读 API 不接受缺失运行时上下文、写方法或未知资源路径。 */

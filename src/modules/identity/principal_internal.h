@@ -2,11 +2,11 @@
  * 中文内部接口说明：仅认证/会话模块和权限组件内部使用。
  * 该头文件不安装、不放入公共 include 目录，禁止 API 适配层包含。
  */
-#ifndef CERTSERVERS_AUTH_PRINCIPAL_INTERNAL_H
-#define CERTSERVERS_AUTH_PRINCIPAL_INTERNAL_H
+#ifndef CERTSERVERS_MODULES_IDENTITY_PRINCIPAL_INTERNAL_H
+#define CERTSERVERS_MODULES_IDENTITY_PRINCIPAL_INTERNAL_H
 
 #include <stdint.h>
-#include "certservers/auth/principal.h"
+#include "certservers/modules/identity/principal.h"
 #include "certservers/common/error.h"
 #include "certservers/common/status.h"
 

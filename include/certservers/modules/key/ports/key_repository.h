@@ -34,24 +34,12 @@ typedef cis_status_t (*cis_key_repository_insert_fn)(
 cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
                                        const cis_key_record_t *record,
                                        cis_error_t *error);
-/* 按 KEY-ID 查询元数据；绝不解密或返回明文私钥。 */
-cis_status_t cis_key_repository_find(cis_db_txn_t *txn,
-                                     cis_str_view_t key_id,
-                                     cis_key_record_t *record,
-                                     cis_error_t *error);
 /* 原子更新密钥生命周期状态；调用方必须先执行授权与状态机校验。 */
 cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
                                               cis_str_view_t key_id,
                                               cis_str_view_t expected_state,
                                               cis_str_view_t new_state,
                                               cis_error_t *error);
-/* 列出密钥的备份副本元数据；结果缓冲区由调用方提供。 */
-cis_status_t cis_key_repository_list_backups(cis_db_txn_t *txn,
-                                             cis_str_view_t key_id,
-                                             void *out_items,
-                                             size_t capacity,
-                                             size_t *out_count,
-                                             cis_error_t *error);
 
 #ifdef __cplusplus
 }

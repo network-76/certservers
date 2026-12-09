@@ -5,6 +5,7 @@
 #include "certservers/api/authentication.h"
 #include "certservers/api/audit.h"
 #include "certservers/api/session_middleware.h"
+#include "certservers/api/admin_access.h"
 #endif
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +52,9 @@ cis_status_t cis_http_router_handle(
         if (status != CIS_OK) return CIS_OK;
         status = cis_api_audit_handle(request, response,
                                       router->authentication, context.principal);
+        if (status == CIS_ERR_NOT_FOUND)
+            status = cis_api_admin_access_handle(
+                request, response, router->authentication, context.principal);
         cis_api_session_context_destroy(&context);
         if (status != CIS_ERR_NOT_FOUND) return status;
     }

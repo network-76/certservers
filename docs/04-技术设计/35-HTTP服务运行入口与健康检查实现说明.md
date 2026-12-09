@@ -20,7 +20,7 @@
   v
 Nginx
   |
-  | /run/certservers/api.sock
+  | /run/cis/api.sock
   v
 /usr/sbin/cis
   |
@@ -75,7 +75,7 @@ CIS 只监听 Unix 域套接字，不创建公网 TCP 监听端口。外部 TLS 
 ## 5. Unix 套接字安全
 
 - 套接字路径必须是绝对路径，并且长度符合 `sockaddr_un.sun_path` 上限。
-- 服务不主动创建父目录；部署由 systemd 创建 `/run/certservers`。
+- 服务不主动创建父目录；部署由 systemd 创建 `/run/cis`。
 - 套接字权限由 `server.socket_mode` 配置，示例为 `0660`；禁止其他用户访问。
 - 服务进程以 `certservers:certservers` 运行，Nginx 工作进程应加入 `certservers` 组，才能访问该套接字。
 - 如果套接字路径已存在，bind 失败并停止启动；不得盲目删除可能属于另一个运行实例的套接字文件。
@@ -101,7 +101,7 @@ CIS 只监听 Unix 域套接字，不创建公网 TCP 监听端口。外部 TLS 
 
 ```ini
 [server]
-socket_path = /run/certservers/api.sock
+socket_path = /run/cis/api.sock
 socket_mode = 0660
 worker_count = 4
 queue_capacity = 32

@@ -4,7 +4,7 @@
  * 请求体、请求头和连接等待均有上限。业务路由由上层回调实现。
  */
 #ifndef CERTSERVERS_PLATFORM_HTTP_SERVER_H
-#define CERTSERVERS_HTTP_SERVER_H
+#define CERTSERVERS_PLATFORM_HTTP_SERVER_H
 
 #include <stddef.h>
 #include <stdint.h>

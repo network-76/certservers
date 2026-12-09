@@ -67,6 +67,18 @@ cis_status_t cis_key_service_sign_loaded(
     cis_key_service_t *service, cis_str_view_t key_id,
     cis_key_record_buffer_t *record, cis_bytes_view_t message,
     cis_mut_bytes_t *signature, cis_error_t *error);
+/* 使用已加载的软件签名密钥创建 SM2 CSR；Subject/SAN DER 必须由上层策略校验。 */
+cis_status_t cis_key_service_create_sm2_csr(
+    cis_key_service_t *service, cis_str_view_t key_id,
+    cis_key_record_buffer_t *record, cis_bytes_view_t subject_der,
+    cis_bytes_view_t subject_alt_name_extension_der,
+    cis_mut_bytes_t *csr_der, cis_error_t *error);
+/* 使用已加载的软件签发者密钥生成 X.509 v3 证书；私钥只在密钥模块受控内存中解封。 */
+cis_status_t cis_key_service_issue_sm2_certificate(
+    cis_key_service_t *service, cis_str_view_t issuer_key_id,
+    cis_key_record_buffer_t *issuer_record,
+    const cis_crypto_x509_issue_request_t *request,
+    cis_mut_bytes_t *certificate_der, cis_error_t *error);
 /* 使用已加载密钥记录中的公开材料验签；不需要数据库事务或解封私钥。 */
 cis_status_t cis_key_service_verify_loaded(
     cis_key_service_t *service, cis_str_view_t key_id,

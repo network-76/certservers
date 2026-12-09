@@ -160,6 +160,147 @@ cis_status_t cis_key_service_sign_loaded(
     return status;
 }
 
+
+
+/* 使用受控软件签名密钥创建 SM2 CSR；私钥不离开本函数的受控内存。 */
+cis_status_t cis_key_service_create_sm2_csr(
+    cis_key_service_t *service, cis_str_view_t key_id,
+    cis_key_record_buffer_t *record, cis_bytes_view_t subject_der,
+    cis_bytes_view_t subject_alt_name_extension_der,
+    cis_mut_bytes_t *csr_der, cis_error_t *error)
+{
+    uint8_t online_key_data[32] = {0};
+    uint8_t private_data[CIS_CRYPTO_SM2_PRIVATE_DER_MAX] = {0};
+    cis_mut_bytes_t online_key = {online_key_data, sizeof(online_key_data), 0U};
+    cis_mut_bytes_t private_der = {private_data, sizeof(private_data), 0U};
+    cis_status_t status;
+    int unlocked = 0;
+    if (csr_der != NULL) csr_der->len = 0U;
+    if (service == NULL || service->crypto == NULL ||
+        service->online_protector == NULL || record == NULL ||
+        key_id.data == NULL || key_id.len != 36U ||
+        subject_der.data == NULL || subject_der.len == 0U ||
+        (subject_alt_name_extension_der.data == NULL &&
+         subject_alt_name_extension_der.len != 0U) ||
+        csr_der == NULL || csr_der->data == NULL || csr_der->capacity == 0U ||
+        service->online_protection_key_id.data == NULL ||
+        service->online_protection_key_id.len == 0U) {
+        key_operation_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "key.create_csr.invalid_arguments");
+        if (record != NULL) cis_key_service_record_clear(record);
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = key_operation_validate_signing_record(
+        &record->record, key_id, service->online_protection_key_id, error);
+    if (status == CIS_OK) {
+        unlocked = 1;
+        status = cis_online_protector_unlock(service->online_protector,
+                                             &online_key, error);
+    }
+    if (status == CIS_OK && online_key.len != 16U) {
+        status = CIS_ERR_INTEGRITY;
+        key_operation_error(error, status, "key.create_csr.online_key_invalid");
+    }
+    if (status == CIS_OK)
+        status = cis_key_protection_unseal_private(
+            service->crypto, (cis_bytes_view_t){online_key.data, online_key.len},
+            record->record.key_id, record->record.algorithm,
+            (cis_bytes_view_t){
+                (const uint8_t *)record->record.encrypted_private_material.data,
+                record->record.encrypted_private_material.len},
+            (cis_bytes_view_t){
+                (const uint8_t *)record->record.private_material_nonce.data,
+                record->record.private_material_nonce.len},
+            (cis_bytes_view_t){
+                (const uint8_t *)record->record.private_material_tag.data,
+                record->record.private_material_tag.len},
+            &private_der, error);
+    if (status == CIS_OK)
+        status = cis_crypto_engine_create_sm2_csr(
+            service->crypto, (cis_bytes_view_t){private_der.data, private_der.len},
+            subject_der, subject_alt_name_extension_der, csr_der, error);
+    if (unlocked) cis_online_protector_lock(service->online_protector);
+    key_operation_wipe(online_key_data, sizeof(online_key_data));
+    key_operation_wipe(private_data, sizeof(private_data));
+    cis_key_service_record_clear(record);
+    if (status != CIS_OK) {
+        key_operation_wipe(csr_der->data, csr_der->capacity);
+        csr_der->len = 0U;
+        if (error != NULL && error->code == CIS_OK)
+            key_operation_error(error, status, "key.create_csr.failed");
+    }
+    return status;
+}
+
+/* 使用受控软件签发者密钥签发 SM2 X.509 v3 证书，不向调用方暴露私钥 DER。 */
+cis_status_t cis_key_service_issue_sm2_certificate(
+    cis_key_service_t *service, cis_str_view_t issuer_key_id,
+    cis_key_record_buffer_t *issuer_record,
+    const cis_crypto_x509_issue_request_t *request,
+    cis_mut_bytes_t *certificate_der, cis_error_t *error)
+{
+    uint8_t online_key_data[32] = {0};
+    uint8_t private_data[CIS_CRYPTO_SM2_PRIVATE_DER_MAX] = {0};
+    cis_mut_bytes_t online_key = {online_key_data, sizeof(online_key_data), 0U};
+    cis_mut_bytes_t private_der = {private_data, sizeof(private_data), 0U};
+    cis_status_t status;
+    int unlocked = 0;
+    if (certificate_der != NULL) certificate_der->len = 0U;
+    if (service == NULL || service->crypto == NULL ||
+        service->online_protector == NULL || issuer_record == NULL ||
+        issuer_key_id.data == NULL || issuer_key_id.len != 36U ||
+        request == NULL || certificate_der == NULL ||
+        certificate_der->data == NULL || certificate_der->capacity == 0U ||
+        service->online_protection_key_id.data == NULL ||
+        service->online_protection_key_id.len == 0U) {
+        key_operation_error(error, CIS_ERR_INVALID_ARGUMENT,
+                            "key.issue_certificate.invalid_arguments");
+        if (issuer_record != NULL) cis_key_service_record_clear(issuer_record);
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = key_operation_validate_signing_record(
+        &issuer_record->record, issuer_key_id,
+        service->online_protection_key_id, error);
+    if (status == CIS_OK) {
+        unlocked = 1;
+        status = cis_online_protector_unlock(service->online_protector,
+                                             &online_key, error);
+    }
+    if (status == CIS_OK && online_key.len != 16U) {
+        status = CIS_ERR_INTEGRITY;
+        key_operation_error(error, status, "key.issue_certificate.online_key_invalid");
+    }
+    if (status == CIS_OK)
+        status = cis_key_protection_unseal_private(
+            service->crypto, (cis_bytes_view_t){online_key.data, online_key.len},
+            issuer_record->record.key_id, issuer_record->record.algorithm,
+            (cis_bytes_view_t){
+                (const uint8_t *)issuer_record->record.encrypted_private_material.data,
+                issuer_record->record.encrypted_private_material.len},
+            (cis_bytes_view_t){
+                (const uint8_t *)issuer_record->record.private_material_nonce.data,
+                issuer_record->record.private_material_nonce.len},
+            (cis_bytes_view_t){
+                (const uint8_t *)issuer_record->record.private_material_tag.data,
+                issuer_record->record.private_material_tag.len},
+            &private_der, error);
+    if (status == CIS_OK)
+        status = cis_crypto_engine_issue_x509_sm2(
+            service->crypto, (cis_bytes_view_t){private_der.data, private_der.len},
+            request, certificate_der, error);
+    if (unlocked) cis_online_protector_lock(service->online_protector);
+    key_operation_wipe(online_key_data, sizeof(online_key_data));
+    key_operation_wipe(private_data, sizeof(private_data));
+    cis_key_service_record_clear(issuer_record);
+    if (status != CIS_OK) {
+        key_operation_wipe(certificate_der->data, certificate_der->capacity);
+        certificate_der->len = 0U;
+        if (error != NULL && error->code == CIS_OK)
+            key_operation_error(error, status, "key.issue_certificate.failed");
+    }
+    return status;
+}
+
 /* 使用已加载密钥记录中的公开材料验签；不需要在线保护密钥或数据库事务。 */
 cis_status_t cis_key_service_verify_loaded(
     cis_key_service_t *service, cis_str_view_t key_id,

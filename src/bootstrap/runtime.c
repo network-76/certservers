@@ -82,7 +82,7 @@ cis_status_t cis_bootstrap_runtime_create(
     size_t error_line = 0U;
     cis_status_t status;
     if (out_runtime != NULL) *out_runtime = NULL;
-    if (config_path == NULL || config_path[0] != '/' || out_runtime == NULL) {
+    if (config_path == NULL || config_path[0] == '\0' || out_runtime == NULL) {
         bootstrap_error(out_error, CIS_ERR_INVALID_ARGUMENT, "bootstrap.arguments.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
@@ -144,7 +144,9 @@ cis_status_t cis_bootstrap_runtime_destroy(
         bootstrap_error(out_error, CIS_ERR_INVALID_ARGUMENT, "bootstrap.handle.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
+#ifdef CIS_WITH_TONGSUO
     cis_runtime_authentication_destroy(runtime->authentication);
+#endif
     runtime->authentication = NULL;
     cis_directory_auth_service_destroy(runtime->directory_auth);
     runtime->directory_auth = NULL;

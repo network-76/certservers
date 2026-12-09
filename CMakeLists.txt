@@ -50,6 +50,13 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME crypto_engine_smoke COMMAND crypto_engine_smoke)
 
+add_executable(key_service_smoke tests/unit/key_service_smoke.c)
+target_link_libraries(key_service_smoke PRIVATE cis_key_service)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_service_smoke COMMAND key_service_smoke)
+
 # 密钥管理应用层：软件私钥在线保护、生成编排及 MariaDB 元数据持久化。
 add_library(cis_key_protection STATIC
     src/modules/key/key_protection.c
@@ -749,6 +756,15 @@ if(CERTSERVERS_WITH_TONGSUO)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_crypto_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+    add_executable(tongsuo_crypto_engine_smoke tests/tongsuo_crypto_engine_smoke.c)
+    target_link_libraries(tongsuo_crypto_engine_smoke PRIVATE cis_crypto_tongsuo)
+    set_target_properties(tongsuo_crypto_engine_smoke PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(tongsuo_crypto_engine_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME tongsuo_crypto_engine_smoke COMMAND tongsuo_crypto_engine_smoke)
 
     # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
     target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)

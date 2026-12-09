@@ -53,7 +53,21 @@ cis_status_t cis_key_backup_repository_insert(cis_db_txn_t *txn,
 cis_status_t cis_key_backup_repository_find(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
     cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
-/* 分页列出指定 KEY-ID 的全部备份副本，供备份盘点和销毁前影响检查使用。 */
+typedef struct {
+    cis_str_view_t backup_id;
+    cis_str_view_t key_id;
+    cis_str_view_t lifecycle_state;
+    char backup_id_buffer[37];
+    char key_id_buffer[37];
+    char lifecycle_state_buffer[25];
+} cis_key_backup_list_record_t;
+
+/* 分页列出非敏感备份摘要；不读取文件定位符、封装 DEK 或认证材料。 */
+cis_status_t cis_key_backup_repository_list_summary_by_key(
+    cis_db_txn_t *txn, cis_str_view_t key_id, uint64_t offset,
+    cis_key_backup_list_record_t *records, size_t capacity,
+    size_t *out_count, cis_error_t *error);
+/* 分页列出完整备份副本元数据，供内部销毁和恢复影响检查使用。 */
 cis_status_t cis_key_backup_repository_list_by_key(
     cis_db_txn_t *txn, cis_str_view_t key_id, uint64_t offset,
     cis_key_backup_record_buffer_t *records, size_t capacity,

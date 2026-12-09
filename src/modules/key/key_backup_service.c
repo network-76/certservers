@@ -335,7 +335,7 @@ cis_status_t cis_key_backup_service_destroy_all_for_key(
         memset(&key_record, 0, sizeof(key_record));
         memset(backup_ids, 0, sizeof(backup_ids));
         memset(states, 0, sizeof(states));
-        status = key_backup_service_begin(database, 1, &txn, &local_error);
+        status = key_backup_service_begin(database, 0, &txn, &local_error);
         if (status == CIS_OK)
             status = find_key_record(txn, key_id, &key_record, &local_error);
         if (status == CIS_OK &&

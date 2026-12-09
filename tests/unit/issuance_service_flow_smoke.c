@@ -88,10 +88,10 @@ cis_status_t cis_key_service_issue_sm2_certificate(cis_key_service_t *service,
     return CIS_OK;
 }
 /* 模拟严格 CSR 检查器，输出规范化 Subject 与 SM2 公钥。 */
-cis_status_t cis_crypto_engine_inspect_sm2_csr(cis_crypto_engine_t *engine,
+static cis_status_t fake_inspect_sm2_csr(void *context,
     cis_bytes_view_t csr, cis_crypto_csr_info_t *info, cis_error_t *error)
 {
-    (void)engine; (void)csr; (void)error;
+    (void)context; (void)csr; (void)error;
     memcpy(info->subject_der.data, subject_der, sizeof(subject_der));
     info->subject_der.len = sizeof(subject_der);
     memcpy(info->public_key_der.data, public_der, sizeof(public_der));
@@ -101,11 +101,11 @@ cis_status_t cis_crypto_engine_inspect_sm2_csr(cis_crypto_engine_t *engine,
     return CIS_OK;
 }
 /* 模拟 SM3 摘要提供者，确保应用服务对公钥和证书分别计算指纹。 */
-cis_status_t cis_crypto_engine_sm3_digest(cis_crypto_engine_t *engine,
+static cis_status_t fake_sm3_digest(void *context,
     cis_bytes_view_t input, cis_mut_bytes_t *digest, cis_error_t *error)
 {
     size_t i;
-    (void)engine; (void)input; (void)error;
+    (void)context; (void)input; (void)error;
     if (digest->capacity < 32U) return CIS_ERR_BUFFER_TOO_SMALL;
     for (i = 0U; i < 32U; ++i) digest->data[i] = (uint8_t)(i + 1U);
     digest->len = 32U;
@@ -212,6 +212,8 @@ int main(void)
     cis_error_t error = {0};
     cis_status_t status;
     memset(&test_state, 0, sizeof(test_state));
+    fake_crypto.inspect_sm2_csr = fake_inspect_sm2_csr;
+    fake_crypto.sm3_digest = fake_sm3_digest;
     test_state.write_commit_status = CIS_OK;
     status = run_issue(&output, &error);
     if (status != CIS_OK || test_state.store_count != 1 ||

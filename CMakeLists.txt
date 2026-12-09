@@ -119,6 +119,22 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME key_backup_smoke COMMAND key_backup_smoke)
 
+add_library(cis_filesystem_key_backup_storage STATIC
+    src/adapters/outbound/storage/filesystem_key_backup.c
+)
+target_include_directories(cis_filesystem_key_backup_storage PUBLIC include)
+target_link_libraries(cis_filesystem_key_backup_storage PUBLIC cis_key_backup)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_filesystem_key_backup_storage PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(filesystem_backup_storage_smoke tests/unit/filesystem_backup_storage_smoke.c)
+target_link_libraries(filesystem_backup_storage_smoke PRIVATE cis_filesystem_key_backup_storage)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(filesystem_backup_storage_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME filesystem_backup_storage_smoke COMMAND filesystem_backup_storage_smoke)
+
+
 
 add_library(cis_key_identifier STATIC src/modules/key/key_identifier.c)
 target_include_directories(cis_key_identifier PUBLIC include)
@@ -195,6 +211,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_key_identifier.c
     tests/unit/public_header_systemd_credential.c
     tests/unit/public_header_key_backup.c
+    tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -851,6 +868,7 @@ if(CERTSERVERS_WITH_TONGSUO)
         cis_key_repository_mariadb
         cis_key_backup
         cis_key_backup_repository_mariadb
+        cis_filesystem_key_backup_storage
         cis_systemd_credential_protector
     )
 

@@ -89,7 +89,9 @@ cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
         (software && (!key_repository_text_valid(record->protection_key_id, 64U) ||
           record->encrypted_private_material.data == NULL ||
           record->encrypted_private_material.len == 0U ||
+          record->private_material_nonce.data == NULL ||
           record->private_material_nonce.len != 12U ||
+          record->private_material_tag.data == NULL ||
           record->private_material_tag.len != 16U ||
           record->hardware_key_ref.len != 0U)) ||
         (hardware && (record->hardware_key_ref.data == NULL ||

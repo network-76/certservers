@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define ADMIN_JSON_FIELD_MAX 12U
 #define ADMIN_JSON_VALUE_MAX 1024U
@@ -46,6 +47,23 @@ static void admin_json_space(const char **cursor, const char *end)
 {
     while (*cursor < end && (**cursor == ' ' || **cursor == '\t' ||
            **cursor == '\r' || **cursor == '\n')) ++*cursor;
+}
+
+/* 要求非空管理请求体使用唯一 application/json Content-Type。 */
+static int admin_json_content_type(const cis_http_request_t *request)
+{
+    const char *value = NULL;
+    size_t i, count = 0U;
+    for (i = 0U; i < request->header_count; ++i) {
+        if (strcasecmp(request->headers[i].name, "Content-Type") == 0) {
+            value = request->headers[i].value;
+            ++count;
+        }
+    }
+    if (count != 1U || value == NULL ||
+        strncasecmp(value, "application/json", 16U) != 0) return 0;
+    return value[16] == '\0' || value[16] == ';' ||
+           value[16] == ' ' || value[16] == '\t';
 }
 
 /* 解析 JSON 字符串；支持常见转义并拒绝控制字符、NUL 和不完整转义。 */
@@ -121,7 +139,8 @@ static int admin_parse_object(const cis_http_request_t *request,
             const char *start = cursor;
             if (*cursor == '-') return 0;
             while (cursor < end && *cursor >= '0' && *cursor <= '9') ++cursor;
-            if (cursor == start || (size_t)(cursor - start) >= sizeof(field->value)) return 0;
+            if (cursor == start || (size_t)(cursor - start) >= sizeof(field->value) ||
+                ((size_t)(cursor - start) > 1U && *start == '0')) return 0;
             memcpy(field->value, start, (size_t)(cursor - start));
             field->value[cursor - start] = '\0';
             field->type = 3U;
@@ -246,7 +265,8 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     char password_hash[513] = {0};
     size_t password_hash_length = 0U;
     memset(&command, 0, sizeof(command));
-    if (request->body_length > 0U && !admin_parse_object(request, &object)) {
+    if (request->body_length > 0U &&
+        (!admin_json_content_type(request) || !admin_parse_object(request, &object))) {
         OPENSSL_cleanse(&object, sizeof(object));
         admin_error(response, 400U, "INVALID_ARGUMENT"); return CIS_OK;
     }

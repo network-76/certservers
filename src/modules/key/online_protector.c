@@ -3,6 +3,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/* 使用 volatile 写入清除错误路径中的保护密钥缓冲区。 */
+static void online_protector_wipe(void *buffer, size_t length)
+{
+    volatile uint8_t *bytes = (volatile uint8_t *)buffer;
+    size_t i;
+    for (i = 0U; i < length; ++i) bytes[i] = 0U;
+}
+
 /* 设置稳定错误键，不包含秘密来源的内部细节。 */
 static void online_protector_set_error(cis_error_t *error, cis_status_t code,
                                        const char *key)
@@ -28,11 +36,12 @@ cis_status_t cis_online_protector_unlock(cis_online_protector_t *protector,
     out_key->len = 0U;
     status = protector->unlock(protector->context, out_key, error);
     if (status != CIS_OK) {
+        online_protector_wipe(out_key->data, out_key->capacity);
         out_key->len = 0U;
         return status;
     }
     if (out_key->len != 16U && out_key->len != 32U) {
-        memset(out_key->data, 0, out_key->capacity);
+        online_protector_wipe(out_key->data, out_key->capacity);
         out_key->len = 0U;
         online_protector_set_error(error, CIS_ERR_INTEGRITY,
                                    "key.online_protector.invalid_key_length");

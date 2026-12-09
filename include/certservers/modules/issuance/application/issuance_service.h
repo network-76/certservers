@@ -16,6 +16,8 @@ typedef struct {
     cis_str_view_t issuer_instance_id;
     cis_str_view_t issuer_key_id;
     cis_bytes_view_t issuer_certificate_der;
+    const cis_bytes_view_t *issuer_certificate_chain;
+    size_t issuer_certificate_chain_count;
     cis_bytes_view_t issuer_subject_dn_der;
     cis_str_view_t subject_key_id;
     cis_bytes_view_t csr_der;

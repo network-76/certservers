@@ -3,7 +3,7 @@
  * 本模块只提供密码哈希视图给认证模块；密码比较和哈希参数解析不属于 Repository。
  */
 
-#include "certservers/repository/auth_credential.h"
+#include "certservers/modules/identity/ports/auth_credential.h"
 #include "certservers/platform/database/statement.h"
 
 #include <stdio.h>

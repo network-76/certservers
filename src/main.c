@@ -2,6 +2,7 @@
 #include "certservers/api/health.h"
 #ifdef CIS_WITH_TONGSUO
 #include "certservers/api/authentication.h"
+#include "certservers/api/audit.h"
 #endif
 #include "certservers/config/config.h"
 #include "certservers/config/password_hash.h"
@@ -41,6 +42,8 @@ static cis_status_t cis_api_handle(
 #ifdef CIS_WITH_TONGSUO
     cis_status_t status = cis_api_authentication_handle(
         request, response, context->authentication);
+    if (status != CIS_ERR_NOT_FOUND) return status;
+    status = cis_api_audit_handle(request, response, context->authentication);
     if (status != CIS_ERR_NOT_FOUND) return status;
 #endif
     return cis_api_health_handle(request, response, &context->health);

@@ -213,3 +213,15 @@ LDAP、密码服务等依赖故障应返回稳定错误码和可重试提示，�
 - `GET /api/v1/auth/session` 从会话 Cookie 认证当前请求，返回认证状态；每次请求重新加载主体句柄并在响应前释放。当前接口不暴露数据库主体主键或内部授权数据。
 - `POST /api/v1/auth/logout` 必须同时校验 HTTPS 同源 Origin、`cis_csrf` Cookie 与 `X-CIS-CSRF` 请求头；CSRF 值采用常量时间比较。成功后撤销服务端会话并清除两个 Cookie。
 - Cookie 均为 host-only，不设置 Domain。会话令牌不写日志，不进入 URL 或 JSON；登录失败统一映射为认证失败，不区分本地账号、目录账号和密码错误细节。
+
+
+### 10.2 审计事件查询 API 首版实现契约
+
+- 路径：`GET /api/v1/audit/events`；必须携带有效的 `cis_session` Cookie。
+- 查询参数：`page_size`（1–200，缺省 50）、`from_utc_ms`、`to_utc_ms`、`actor_type`、`actor_id`、`action_code`、`object_type`、`object_id`、`result_code`、`before_utc_ms`、`before_event_id`。
+- 时间值为 UTC Unix 毫秒；游标时间和事件 ID 必须同时提供。分页顺序为发生时间倒序、事件 ID 倒序。
+- 参数解析拒绝未知参数、重复参数、空值、非法百分号编码、控制字符、数值溢出和不完整游标。
+- 每个请求重新验证会话并创建请求级主体句柄；主体句柄不跨请求缓存，也不暴露主体数据库主键。
+- `audit.event.read` 全局权限由审计查询应用服务检查；HTTP 层不得根据角色名称自行放行。权限拒绝返回 403，未认证返回 401。
+- 查询成功后，应用服务在独立事务记录 `audit.query`；拒绝时尽力记录 `audit.query.denied`。查询访问审计写入失败时应用服务失败关闭。
+- 响应只包含事件 DTO 字段，不返回数据库内部列、主体内部句柄或敏感凭据。metadata 作为 JSON 值输出，不进行二次字符串化。

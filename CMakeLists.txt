@@ -601,6 +601,13 @@ if(CERTSERVERS_WITH_TONGSUO)
 
     # 管理端认证 HTTP 路由只在明确启用铜锁的完整认证构建中链接。
     add_library(cis_api_authentication STATIC src/api/authentication.c)
+    add_library(cis_api_audit STATIC src/api/audit.c)
+    target_include_directories(cis_api_audit PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis_api_audit PUBLIC cis_runtime_authentication)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_audit PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis PRIVATE cis_api_audit)
     target_include_directories(cis_api_authentication PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_api_authentication PUBLIC cis_runtime_authentication)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

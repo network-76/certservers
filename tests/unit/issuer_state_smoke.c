@@ -1,5 +1,6 @@
 /* 中文单元测试：覆盖签发实例状态机的正常迁移、非法回退和终态约束。 */
 #include "certservers/modules/issuance/domain/issuer_state.h"
+/* 验证签发实例状态机的合法迁移、非法回退和终态约束。 */
 int main(void)
 {
     cis_error_t error = {0};

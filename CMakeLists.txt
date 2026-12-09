@@ -234,6 +234,9 @@ add_executable(public_header_smoke
     tests/unit/public_header_systemd_credential.c
     tests/unit/public_header_key_backup.c
     tests/unit/public_header_key_backup_service.c
+    tests/unit/public_header_certificate_repository.c
+    tests/unit/public_header_issuer_repository.c
+    tests/unit/public_header_issuance_service.c
     tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
@@ -358,6 +361,11 @@ cis_add_mariadb_adapter(cis_mariadb_network src/adapters/outbound/mariadb/networ
 cis_add_mariadb_adapter(cis_mariadb_audit
     src/adapters/outbound/mariadb/audit/audit.c
     src/adapters/outbound/mariadb/audit/audit_query.c
+)
+# 签发实例、不可变签发配置和证书记录分别由签发模块 Repository 持久化。
+cis_add_mariadb_adapter(cis_mariadb_issuance
+    src/adapters/outbound/mariadb/issuance/issuer_repository.c
+    src/adapters/outbound/mariadb/certificate/certificate_repository.c
 )
 # 应用层按实际使用的数据所有者显式链接 MariaDB 适配器，不设置聚合 Repository 目标。
 
@@ -881,7 +889,10 @@ if(CERTSERVERS_WITH_TONGSUO)
 
 
     # 证书业务密码提供者：铜锁 SM2 密钥生成及 SM2/SM3 签名验签。
-    add_library(cis_crypto_tongsuo STATIC src/adapters/outbound/tongsuo/crypto_engine.c)
+    add_library(cis_crypto_tongsuo STATIC
+        src/adapters/outbound/tongsuo/crypto_engine.c
+        src/adapters/outbound/tongsuo/x509.c
+    )
     target_include_directories(cis_crypto_tongsuo PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_crypto_tongsuo PUBLIC cis_crypto_engine "${TONGSUO_CRYPTO_LIBRARY}")
     set_target_properties(cis_crypto_tongsuo PROPERTIES
@@ -900,10 +911,28 @@ if(CERTSERVERS_WITH_TONGSUO)
     endif()
     add_test(NAME tongsuo_crypto_engine_smoke COMMAND tongsuo_crypto_engine_smoke)
 
-    # 启用铜锁时，将密码服务、密钥管理和认证服务接入进程级组合根。
+    # 签发应用层只依赖密码服务端口、密钥应用服务和 Repository，不直接依赖铜锁 SDK。
+    add_library(cis_issuance_application STATIC src/modules/issuance/issuance_service.c)
+    target_include_directories(cis_issuance_application PUBLIC include)
+    target_link_libraries(cis_issuance_application PUBLIC
+        cis_crypto_engine cis_key_service cis_platform_database cis_mariadb_issuance
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_issuance_application PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_executable(issuance_service_smoke tests/unit/issuance_service_smoke.c)
+    target_link_libraries(issuance_service_smoke PRIVATE cis_issuance_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(issuance_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME issuance_service_smoke COMMAND issuance_service_smoke)
+
+    # 启用铜锁时，将密码服务、密钥管理、签发和认证服务接入进程级组合根。
     target_link_libraries(cis_bootstrap PUBLIC
         cis_runtime_authentication
         cis_crypto_tongsuo
+        cis_issuance_application
+        cis_mariadb_issuance
         cis_key_service
         cis_key_repository_mariadb
         cis_key_backup

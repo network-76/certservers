@@ -9,6 +9,7 @@ static uint8_t wrapped_data[1024], nonce_data[12], tag_data[16], digest_data[32]
 static char backup_state[24] = "NONE";
 static cis_key_backup_record_t stored_record;
 static cis_key_id_text_t generated_backup_id;
+static char stored_backup_id[37];
 
 /* 模拟密码学随机数；仅供测试，不得用于生产。 */
 static cis_status_t fake_random(void *ctx, cis_mut_bytes_t *out, cis_error_t *error)
@@ -110,15 +111,18 @@ static cis_status_t repository_insert(cis_db_txn_t *txn,
     memcpy(nonce_data, record->content_nonce.data, record->content_nonce.len);
     memcpy(tag_data, record->content_tag.data, record->content_tag.len);
     memcpy(digest_data, record->integrity_digest.data, record->integrity_digest.len);
-    stored_record.backup_id = record->backup_id;
+    memcpy(stored_backup_id, record->backup_id.data, record->backup_id.len);
+    stored_backup_id[record->backup_id.len] = '\0';
+    stored_record.backup_id = (cis_str_view_t){stored_backup_id, record->backup_id.len};
     stored_record.key_id = record->key_id;
-    stored_record.storage_locator = record->storage_locator;
+    stored_record.storage_locator = (cis_str_view_t){stored_backup_id, record->backup_id.len};
     stored_record.wrapped_data_key = (cis_str_view_t){(const char *)wrapped_data, record->wrapped_data_key.len};
     stored_record.content_nonce = (cis_str_view_t){(const char *)nonce_data, sizeof(nonce_data)};
     stored_record.content_tag = (cis_str_view_t){(const char *)tag_data, sizeof(tag_data)};
     stored_record.integrity_digest = (cis_str_view_t){(const char *)digest_data, sizeof(digest_data)};
-    memcpy(backup_state, "ACTIVE", 7U);
-    stored_record.lifecycle_state = (cis_str_view_t){backup_state, 6U};
+    memset(backup_state, 0, sizeof(backup_state));
+    memcpy(backup_state, record->lifecycle_state.data, record->lifecycle_state.len);
+    stored_record.lifecycle_state = (cis_str_view_t){backup_state, record->lifecycle_state.len};
     return CIS_OK;
 }
 
@@ -156,6 +160,7 @@ int main(void)
     uint8_t private_key[] = "test private key";
     uint8_t public_key[] = {0x01U};
     uint8_t restored[64] = {0};
+    cis_key_backup_prepared_t prepared;
     cis_mut_bytes_t output = {restored, sizeof(restored), 0U};
     cis_error_t error;
     memset(&engine, 0, sizeof(engine));
@@ -165,24 +170,33 @@ int main(void)
     engine.sm2_wrap = fake_wrap;
     engine.sm2_unwrap = fake_unwrap;
     engine.sm3_digest = fake_digest;
-    if (cis_key_backup_create_auto(&engine, &storage, (cis_db_txn_t *)1,
-        repository_insert, (cis_str_view_t){"00000000-0000-4000-8000-000000000001", 36U},
+    if (cis_key_backup_prepare(&engine,
+        (cis_str_view_t){"00000000-0000-4000-8000-000000000001", 36U},
         (cis_bytes_view_t){public_key, sizeof(public_key)},
         (cis_bytes_view_t){private_key, sizeof(private_key) - 1U},
-        &generated_backup_id, &error) != CIS_OK) return 1;
+        &prepared, &error) != CIS_OK) return 1;
+    generated_backup_id = prepared.backup_id;
+    if (cis_key_backup_insert_prepared((cis_db_txn_t *)1, repository_insert,
+        &prepared, &error) != CIS_OK) return 2;
+    if (cis_key_backup_store_prepared(&storage, &prepared, &error) != CIS_OK) return 3;
+    if (cis_key_backup_verify_storage(&engine, &storage, &prepared.record,
+        &error) != CIS_OK) return 4;
+    if (cis_key_backup_activate((cis_db_txn_t *)1, repository_update,
+        (cis_str_view_t){generated_backup_id.value, 36U}, &error) != CIS_OK) return 5;
+    cis_key_backup_prepared_clear(&prepared);
     if (cis_key_backup_restore_by_id(&engine, &storage, (cis_db_txn_t *)1,
         repository_find, (cis_str_view_t){generated_backup_id.value, 36U},
         (cis_bytes_view_t){private_key, sizeof(private_key)},
-        &output, &error) != CIS_OK) return 2;
+        &output, &error) != CIS_OK) return 6;
     if (output.len != sizeof(private_key) - 1U ||
-        memcmp(output.data, private_key, output.len) != 0) return 3;
+        memcmp(output.data, private_key, output.len) != 0) return 7;
     if (cis_key_backup_begin_destroy((cis_db_txn_t *)1, repository_update,
-        stored_record.backup_id, &error) != CIS_OK) return 4;
+        stored_record.backup_id, &error) != CIS_OK) return 8;
     if (cis_key_backup_remove_storage(&storage, stored_record.storage_locator,
-        &error) != CIS_OK) return 5;
+        &error) != CIS_OK) return 9;
     if (cis_key_backup_finish_destroy((cis_db_txn_t *)1, repository_update,
-        stored_record.backup_id, &error) != CIS_OK) return 6;
-    if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 7;
+        stored_record.backup_id, &error) != CIS_OK) return 10;
+    if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 11;
     (void)printf("key backup lifecycle ready\n");
     return 0;
 }

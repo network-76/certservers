@@ -94,7 +94,7 @@ static cis_status_t session_token_digest(
     uint8_t digest[SESSION_HASH_BYTES], cis_error_t *error)
 {
     if (cis_crypto_sha256((cis_bytes_view_t){token, SESSION_TOKEN_BYTES},
-                          &(cis_mut_bytes_t){digest, sizeof(digest), 0U}, error) != CIS_OK) {
+                          &(cis_mut_bytes_t){digest, SESSION_HASH_BYTES, 0U}, error) != CIS_OK) {
         cis_crypto_secure_clear(digest, SESSION_HASH_BYTES);
         session_app_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE,
                           "auth_session.digest_unavailable");

@@ -40,10 +40,12 @@ cis_status_t cis_http_router_handle(
     if (request == NULL || response == NULL || router == NULL)
         return CIS_ERR_INVALID_ARGUMENT;
 #ifdef CIS_WITH_TONGSUO
-    status = cis_api_authentication_handle(request, response, router->authentication);
-    if (status != CIS_ERR_NOT_FOUND) return status;
-    status = cis_api_audit_handle(request, response, router->authentication);
-    if (status != CIS_ERR_NOT_FOUND) return status;
+    if (router->authentication != NULL) {
+        status = cis_api_authentication_handle(request, response, router->authentication);
+        if (status != CIS_ERR_NOT_FOUND) return status;
+        status = cis_api_audit_handle(request, response, router->authentication);
+        if (status != CIS_ERR_NOT_FOUND) return status;
+    }
 #endif
     status = cis_api_health_handle(request, response, &router->health);
     if (status != CIS_OK) return status;

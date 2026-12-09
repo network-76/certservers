@@ -588,7 +588,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(key_repository_integration
         tests/integration/key_repository_integration.c
     )
-    target_link_libraries(key_repository_integration PRIVATE cis_key_repository_mariadb)
+    target_link_libraries(key_repository_integration PRIVATE cis_key_repository_mariadb cis_key_backup_repository_mariadb)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(key_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()

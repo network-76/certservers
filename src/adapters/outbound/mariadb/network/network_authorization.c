@@ -3,7 +3,7 @@
  * 授权判定必须同时检查来源、目录组同步状态、授权关系和网络启用状态。
  */
 
-#include "certservers/repository/network_authorization.h"
+#include "certservers/modules/network/ports/network_authorization.h"
 
 #include "certservers/platform/database/statement.h"
 

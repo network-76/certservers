@@ -333,3 +333,63 @@ cis_status_t cis_key_backup_finish_destroy(
     }
     return CIS_OK;
 }
+
+
+/* 自动生成备份副本 UUID，并使用相同标识作为本地存储定位符。 */
+cis_status_t cis_key_backup_create_auto(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    cis_db_txn_t *txn, cis_key_backup_insert_fn insert_record,
+    cis_str_view_t key_id, cis_bytes_view_t backup_public_der,
+    cis_bytes_view_t private_der, cis_key_id_text_t *out_backup_id,
+    cis_error_t *error)
+{
+    cis_key_id_text_t generated;
+    cis_status_t status;
+    if (out_backup_id != NULL) memset(out_backup_id, 0, sizeof(*out_backup_id));
+    if (engine == NULL || out_backup_id == NULL) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.create_auto.invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    memset(&generated, 0, sizeof(generated));
+    status = cis_key_id_generate(engine, &generated, error);
+    if (status == CIS_OK) {
+        status = cis_key_backup_create(
+            engine, storage, txn, insert_record,
+            (cis_str_view_t){generated.value, 36U}, key_id,
+            (cis_str_view_t){generated.value, 36U},
+            backup_public_der, private_der, error);
+    }
+    if (status == CIS_OK) *out_backup_id = generated;
+    else memset(&generated, 0, sizeof(generated));
+    return status;
+}
+
+/* 按 ID 读取已登记元数据并恢复备份私钥；元数据暂存区在返回前清理。 */
+cis_status_t cis_key_backup_restore_by_id(
+    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
+    cis_db_txn_t *txn, cis_key_backup_find_fn find_record,
+    cis_str_view_t backup_id, cis_bytes_view_t backup_private_der,
+    cis_mut_bytes_t *private_der, cis_error_t *error)
+{
+    cis_key_backup_record_buffer_t record;
+    cis_status_t status;
+    memset(&record, 0, sizeof(record));
+    if (private_der != NULL && private_der->data != NULL) {
+        private_der->len = 0U;
+        key_backup_wipe(private_der->data, private_der->capacity);
+    }
+    if (engine == NULL || storage == NULL || txn == NULL ||
+        find_record == NULL || backup_id.data == NULL || backup_id.len != 36U ||
+        private_der == NULL || private_der->data == NULL) {
+        key_backup_error(error, CIS_ERR_INVALID_ARGUMENT,
+                         "key.backup.restore_by_id.invalid_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = find_record(txn, backup_id, &record, error);
+    if (status == CIS_OK)
+        status = cis_key_backup_restore(engine, storage, &record.record,
+                                        backup_private_der, private_der, error);
+    key_backup_wipe(&record, sizeof(record));
+    return status;
+}

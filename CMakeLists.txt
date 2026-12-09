@@ -123,6 +123,17 @@ target_link_libraries(cis_key_backup PUBLIC cis_crypto_engine)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_backup PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+add_library(cis_key_backup_application STATIC
+    src/modules/key/key_backup_service.c
+)
+target_include_directories(cis_key_backup_application PUBLIC include)
+target_link_libraries(cis_key_backup_application PUBLIC
+    cis_key_backup cis_platform_database
+)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_backup_application PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 add_executable(key_backup_smoke tests/unit/key_backup_smoke.c)
 target_link_libraries(key_backup_smoke PRIVATE cis_key_backup)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")

@@ -184,8 +184,30 @@ static int auth_json_string(const unsigned char **cursor, const unsigned char *e
             } else return 0;
             if (!auth_json_utf8(cp, output, capacity, &used)) return 0;
         } else {
-            if (used >= capacity) return 0;
-            output[used++] = (char)ch;
+            if (ch >= 0x80U) {
+                unsigned int count, j;
+                uint32_t cp;
+                if (ch >= 0xc2U && ch <= 0xdfU) { count = 2U; cp = ch & 0x1fU; }
+                else if (ch >= 0xe0U && ch <= 0xefU) { count = 3U; cp = ch & 0x0fU; }
+                else if (ch >= 0xf0U && ch <= 0xf4U) { count = 4U; cp = ch & 0x07U; }
+                else return 0;
+                if ((size_t)(end - *cursor) < count - 1U ||
+                    capacity - used < count) return 0;
+                output[used++] = (char)ch;
+                for (j = 1U; j < count; ++j) {
+                    unsigned char continuation = *(*cursor)++;
+                    if ((continuation & 0xc0U) != 0x80U) return 0;
+                    cp = (cp << 6U) | (continuation & 0x3fU);
+                    output[used++] = (char)continuation;
+                }
+                if ((count == 2U && cp < 0x80U) ||
+                    (count == 3U && cp < 0x800U) ||
+                    (count == 4U && cp < 0x10000U) ||
+                    cp > 0x10ffffU || (cp >= 0xd800U && cp <= 0xdfffU)) return 0;
+            } else {
+                if (used >= capacity) return 0;
+                output[used++] = (char)ch;
+            }
         }
     }
     if (*cursor >= end || *(*cursor)++ != '"') return 0;

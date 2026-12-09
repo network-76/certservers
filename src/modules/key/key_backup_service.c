@@ -227,7 +227,6 @@ cis_status_t cis_key_backup_service_restore_software(
 /* 幂等销毁单个备份副本；数据库状态提交与文件删除分属不同事务阶段。 */
 cis_status_t cis_key_backup_service_destroy_copy(
     cis_db_t *database, cis_key_backup_storage_t *storage,
-    cis_key_backup_key_find_fn find_key_record,
     cis_key_backup_find_fn find_record,
     cis_key_backup_update_state_fn update_state,
     cis_str_view_t backup_id, cis_error_t *error)
@@ -292,6 +291,7 @@ cis_status_t cis_key_backup_service_destroy_copy(
 /* 在密钥已冻结为 DESTROYING 后，逐副本销毁全部 ACTIVE/DESTROYING 备份。 */
 cis_status_t cis_key_backup_service_destroy_all_for_key(
     cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_key_find_fn find_key_record,
     cis_key_backup_find_fn find_record,
     cis_key_backup_update_state_fn update_state,
     cis_key_backup_list_by_key_fn list_by_key,

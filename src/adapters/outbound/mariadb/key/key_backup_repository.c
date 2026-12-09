@@ -96,7 +96,7 @@ cis_status_t cis_key_backup_repository_update_state(
         "content_nonce=CASE WHEN ?='DESTROYED' THEN NULL ELSE content_nonce END,"
         "content_tag=CASE WHEN ?='DESTROYED' THEN NULL ELSE content_tag END,"
         "destroyed_at=CASE WHEN ?='DESTROYED' THEN CURRENT_TIMESTAMP(6) ELSE destroyed_at END "
-        "WHERE backup_id=? AND lifecycle_state=?;
+        "WHERE backup_id=? AND lifecycle_state=?";
     cis_db_stmt_t *stmt = NULL;
     cis_status_t status;
     uint64_t affected = 0U;
@@ -138,13 +138,13 @@ static cis_status_t key_backup_repository_read_text(
     if (status != CIS_OK) return status;
     if (value.type != CIS_DB_VALUE_TEXT || value.as.text.data == NULL ||
         value.as.text.len == 0U || value.as.text.len >= capacity ||
-        memchr(value.as.text.data, '\\0', value.as.text.len) != NULL) {
+        memchr(value.as.text.data, '\0', value.as.text.len) != NULL) {
         key_backup_repository_error(error, CIS_ERR_INTEGRITY,
                                     "key.backup.repository.invalid_text");
         return CIS_ERR_INTEGRITY;
     }
     memcpy(buffer, value.as.text.data, value.as.text.len);
-    buffer[value.as.text.len] = '\\0';
+    buffer[value.as.text.len] = '\0';
     *out = (cis_str_view_t){buffer, value.as.text.len};
     return CIS_OK;
 }

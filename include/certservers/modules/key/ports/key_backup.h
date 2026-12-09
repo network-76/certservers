@@ -33,6 +33,10 @@ typedef struct {
 
 typedef cis_status_t (*cis_key_backup_insert_fn)(
     cis_db_txn_t *txn, const cis_key_backup_record_t *record, cis_error_t *error);
+cis_status_t cis_key_backup_repository_insert(cis_db_txn_t *txn,
+                                               const cis_key_backup_record_t *record,
+                                               cis_error_t *error);
+
 typedef cis_status_t (*cis_key_backup_update_state_fn)(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
     cis_str_view_t expected_state, cis_str_view_t new_state,
@@ -52,6 +56,12 @@ cis_status_t cis_key_backup_restore(
     const cis_key_backup_record_t *record,
     cis_bytes_view_t backup_private_der,
     cis_mut_bytes_t *private_der, cis_error_t *error);
+
+/* 原子更新备份副本状态；比较期望状态，避免并发覆盖。 */
+cis_status_t cis_key_backup_repository_update_state(
+    cis_db_txn_t *txn, cis_str_view_t backup_id,
+    cis_str_view_t expected_state, cis_str_view_t new_state,
+    cis_error_t *error);
 
 /* 在独立事务中将有效副本冻结为销毁处理中；提交后再执行外部存储删除。 */
 cis_status_t cis_key_backup_begin_destroy(

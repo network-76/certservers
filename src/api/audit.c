@@ -4,7 +4,6 @@
  * 不访问数据库、不自行判断角色；使用请求级主体句柄调用审计查询应用服务。
  */
 #include "certservers/api/audit.h"
-#include "certservers/auth/principal.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
@@ -41,46 +40,6 @@ static void audit_http_error(cis_http_response_t *response, unsigned int status,
                       "{\"error\":{\"code\":\"%s\"}}", code);
     response->body_length = length > 0 && (size_t)length < sizeof(response->body)
         ? (size_t)length : 0U;
-}
-
-/* 从请求头中读取唯一 Cookie，并提取指定名称的值。 */
-static int audit_cookie(const cis_http_request_t *request, const char *wanted,
-                        const char **value, size_t *length)
-{
-    const char *header = NULL;
-    size_t i, count = 0U, matches = 0U, wanted_len = strlen(wanted);
-    *value = NULL;
-    *length = 0U;
-    for (i = 0U; i < request->header_count; ++i) {
-        if (strcasecmp(request->headers[i].name, "Cookie") == 0) {
-            header = request->headers[i].value;
-            ++count;
-        }
-    }
-    if (count > 1U) return 0;
-    if (header == NULL) return 1;
-    while (*header != '\0') {
-        const char *name, *start;
-        size_t name_len, value_len;
-        while (*header == ' ' || *header == '\t' || *header == ';') ++header;
-        if (*header == '\0') break;
-        name = header;
-        while (*header != '\0' && *header != '=' && *header != ';') ++header;
-        if (*header != '=') return 0;
-        name_len = (size_t)(header - name);
-        start = ++header;
-        while (*header != '\0' && *header != ';') ++header;
-        value_len = (size_t)(header - start);
-        while (value_len > 0U && (start[value_len - 1U] == ' ' ||
-               start[value_len - 1U] == '\t')) --value_len;
-        if (name_len == wanted_len && memcmp(name, wanted, wanted_len) == 0) {
-            ++matches;
-            *value = start;
-            *length = value_len;
-        }
-        if (*header == ';') ++header;
-    }
-    return matches <= 1U;
 }
 
 /* 将 URL 查询参数中的百分号编码解码为字节；拒绝非法编码和 NUL。 */
@@ -326,14 +285,12 @@ static int audit_client_address(const cis_http_request_t *request,
     return 1;
 }
 
-/* 处理 GET 审计事件：先认证请求，再由应用服务统一授权并查询。 */
+/* 处理 GET 审计事件：使用 Router 提供的请求主体句柄，由应用服务统一授权并查询。 */
 static cis_status_t audit_events(const cis_http_request_t *request,
                                  cis_http_response_t *response,
-                                 cis_runtime_authentication_t *runtime)
+                                 cis_runtime_authentication_t *runtime,
+                                 const cis_auth_principal_t *principal)
 {
-    const char *token = NULL;
-    size_t token_length = 0U;
-    cis_auth_principal_t *principal = NULL;
     cis_audit_query_filter_t filter = {0};
     cis_audit_query_context_t context = {0};
     cis_audit_query_result_t result = {0};
@@ -342,32 +299,17 @@ static cis_status_t audit_events(const cis_http_request_t *request,
     char source_address[CIS_AUDIT_SOURCE_ADDRESS_MAX + 1U] = {0};
     cis_status_t status;
     filter.page_size = AUDIT_QUERY_DEFAULT_PAGE;
-    if (!audit_cookie(request, "cis_session", &token, &token_length) ||
-        token == NULL || token_length != CIS_AUTH_SESSION_TOKEN_HEX_LENGTH) {
-        audit_http_error(response, 401U, "AUTHENTICATION_REQUIRED");
-        return CIS_OK;
-    }
-    status = cis_auth_session_authenticate(
-        cis_runtime_authentication_session_service(runtime),
-        (cis_str_view_t){token, token_length}, &principal, &error);
-    if (status != CIS_OK || principal == NULL) {
-        audit_http_error(response, 401U, "AUTHENTICATION_REQUIRED");
-        return CIS_OK;
-    }
     if (!audit_parse_query(request->target, &filter, values)) {
-        cis_auth_principal_release(principal);
         audit_http_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
     }
     if (!audit_client_address(request, source_address, &context.source_address)) {
-        cis_auth_principal_release(principal);
         audit_http_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
     }
     status = cis_audit_query_execute(
         cis_runtime_authentication_audit_service(runtime), principal,
         &filter, &context, &result, &error);
-    cis_auth_principal_release(principal);
     if (status != CIS_OK) {
         cis_audit_query_result_destroy(&result);
         if (status == CIS_ERR_PERMISSION_DENIED)
@@ -396,12 +338,13 @@ static cis_status_t audit_events(const cis_http_request_t *request,
 
 /* 分派审计事件查询路由；未知路径交由主路由继续处理。 */
 cis_status_t cis_api_audit_handle(const cis_http_request_t *request,
-    cis_http_response_t *response, cis_runtime_authentication_t *runtime)
+    cis_http_response_t *response, cis_runtime_authentication_t *runtime,
+    const cis_auth_principal_t *principal)
 {
     const char *query;
     char path[CIS_HTTP_TARGET_MAX];
     size_t length;
-    if (request == NULL || response == NULL || runtime == NULL)
+    if (request == NULL || response == NULL || runtime == NULL || principal == NULL)
         return CIS_ERR_INVALID_ARGUMENT;
     query = strchr(request->target, '?');
     length = query != NULL ? (size_t)(query - request->target) :
@@ -414,5 +357,5 @@ cis_status_t cis_api_audit_handle(const cis_http_request_t *request,
         audit_http_error(response, 405U, "METHOD_NOT_ALLOWED");
         return CIS_OK;
     }
-    return audit_events(request, response, runtime);
+    return audit_events(request, response, runtime, principal);
 }

@@ -125,6 +125,22 @@ cis_status_t cis_authentication_login_directory(
         client_metadata, out_token, token_capacity, out_token_length, out_error);
 }
 
+
+/* 使用本地认证服务配置生成管理账号密码哈希，HTTP 层不接触底层算法策略。 */
+cis_status_t cis_authentication_hash_local_password(
+    cis_authentication_service_t *service, cis_bytes_view_t password,
+    char *out_hash, size_t hash_capacity, size_t *out_hash_length,
+    cis_error_t *out_error)
+{
+    if (service == NULL) {
+        authentication_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                             "auth.password_hash_service_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return cis_local_auth_hash_password(service->local_service, password,
+        out_hash, hash_capacity, out_hash_length, out_error);
+}
+
 /* 撤销当前会话，后续请求必须重新认证。 */
 cis_status_t cis_authentication_logout(
     cis_authentication_service_t *service, cis_str_view_t token,

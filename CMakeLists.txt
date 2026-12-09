@@ -76,6 +76,9 @@ add_executable(public_header_smoke
     tests/unit/public_header_runtime_authentication.c
     tests/unit/public_header_bootstrap_runtime.c
     tests/unit/public_header_api_authentication.c
+    tests/unit/public_header_session_middleware.c
+    tests/unit/public_header_admin_access_api.c
+    tests/unit/public_header_application_admin_access_query.c
     tests/unit/public_header_api_audit.c
     tests/unit/public_header_api_authorization.c
     tests/unit/public_header_auth_management.c
@@ -252,8 +255,9 @@ add_library(cis_application STATIC
     src/modules/authorization/application/authorization.c
     src/application/audit_query.c
     src/modules/authorization/application/admin_access.c
+    src/modules/authorization/application/admin_access_query.c
 )
-target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity)
+target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity src/modules/authorization/application)
 target_link_libraries(cis_application PUBLIC cis_mariadb_identity cis_mariadb_authorization cis_mariadb_directory cis_mariadb_network cis_mariadb_audit cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
@@ -686,7 +690,28 @@ if(CERTSERVERS_WITH_TONGSUO)
 
     # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
     target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)
-    target_link_libraries(cis_http_inbound PUBLIC cis_api_authentication cis_api_audit)
+
+    # 请求级会话中间件统一验证 Cookie、创建主体句柄并执行 CSRF 防护。
+    add_library(cis_api_session STATIC src/api/session_middleware.c)
+    target_include_directories(cis_api_session PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis_api_session PUBLIC cis_runtime_authentication "${TONGSUO_CRYPTO_LIBRARY}")
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_session PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_library(cis_api_admin_access STATIC
+        src/api/admin_access.c
+        src/api/admin_access_query.c
+    )
+    target_include_directories(cis_api_admin_access PUBLIC include PRIVATE src/api "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis_api_admin_access PUBLIC
+        cis_runtime_authentication "${TONGSUO_CRYPTO_LIBRARY}"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_admin_access PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis_http_inbound PUBLIC
+        cis_api_authentication cis_api_audit cis_api_session cis_api_admin_access
+    )
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
     target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
     target_link_libraries(http_router_smoke PRIVATE cis_password_hash_tongsuo)

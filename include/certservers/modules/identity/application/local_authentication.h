@@ -30,6 +30,12 @@ cis_status_t cis_local_auth_service_create(
 /* 销毁认证服务并清理虚拟凭据记录。 */
 void cis_local_auth_service_destroy(cis_local_auth_service_t *service);
 
+/* 按当前本地密码策略生成账号凭据哈希；明文密码只在本次调用期间驻留内存。 */
+cis_status_t cis_local_auth_hash_password(
+    cis_local_auth_service_t *service, cis_bytes_view_t password,
+    char *out_hash, size_t hash_capacity, size_t *out_hash_length,
+    cis_error_t *out_error);
+
 /*
  * 验证本地管理账号密码。成功返回服务端创建的不透明主体句柄。
  * 用户名不存在、密码错误、账号禁用或处于锁定期统一返回 PERMISSION_DENIED。

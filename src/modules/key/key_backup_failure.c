@@ -1,6 +1,7 @@
 /* 中文模块说明：实现备份创建失败后的显式状态迁移。 */
 #include "certservers/modules/key/ports/key_backup.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /* 将仍处于 CREATING 的备份副本标记为 FAILED，避免失败记录被误认为可恢复。 */

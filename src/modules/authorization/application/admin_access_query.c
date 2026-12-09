@@ -4,6 +4,7 @@
  */
 #include "certservers/modules/authorization/application/admin_access_query.h"
 #include "certservers/modules/authorization/application/authorization.h"
+#include "admin_access_service_internal.h"
 #include <stdio.h>
 #include <string.h>
 

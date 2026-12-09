@@ -12,8 +12,7 @@
 #include "certservers/repository/auth_query.h"
 #include "principal_internal.h"
 
-#include <openssl/crypto.h>
-#include <openssl/rand.h>
+#include "certservers/modules/crypto/ports/crypto_provider.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -130,7 +129,7 @@ cis_status_t cis_local_auth_service_create(
     service->policy = *password_policy;
     service->failure_threshold = failure_threshold;
     service->lock_seconds = lock_seconds;
-    if (RAND_bytes(dummy_password, sizeof(dummy_password)) != 1) {
+    if (cis_crypto_random_bytes(dummy_password, sizeof(dummy_password), out_error) != CIS_OK) {
         status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
         local_auth_error(out_error, status, "auth.local_random_unavailable");
         goto failure;
@@ -146,14 +145,14 @@ cis_status_t cis_local_auth_service_create(
         local_auth_error(out_error, status, "auth.local_dummy_hash_invalid");
         goto failure;
     }
-    OPENSSL_cleanse(dummy_password, sizeof(dummy_password));
+    cis_crypto_secure_clear(dummy_password, sizeof(dummy_password));
     *out_service = service;
     local_auth_error(out_error, CIS_OK, "ok");
     return CIS_OK;
 
 failure:
-    OPENSSL_cleanse(dummy_password, sizeof(dummy_password));
-    OPENSSL_cleanse(service, sizeof(*service));
+    cis_crypto_secure_clear(dummy_password, sizeof(dummy_password));
+    cis_crypto_secure_clear(service, sizeof(*service));
     free(service);
     return status;
 }
@@ -162,7 +161,7 @@ failure:
 void cis_local_auth_service_destroy(cis_local_auth_service_t *service)
 {
     if (service == NULL) return;
-    OPENSSL_cleanse(service, sizeof(*service));
+    cis_crypto_secure_clear(service, sizeof(*service));
     free(service);
 }
 
@@ -282,7 +281,7 @@ rollback:
 cleanup:
     if (principal != NULL) cis_auth_principal_release(principal);
     if (txn != NULL) cis_db_txn_destroy(txn);
-    OPENSSL_cleanse(&credential, sizeof(credential));
-    OPENSSL_cleanse(upgraded_hash, sizeof(upgraded_hash));
+    cis_crypto_secure_clear(&credential, sizeof(credential));
+    cis_crypto_secure_clear(upgraded_hash, sizeof(upgraded_hash));
     return status;
 }

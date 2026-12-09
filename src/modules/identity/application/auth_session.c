@@ -12,9 +12,7 @@
 #include "certservers/repository/auth_query.h"
 #include "principal_internal.h"
 
-#include <openssl/crypto.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include "certservers/modules/crypto/ports/crypto_provider.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,10 +93,9 @@ static cis_status_t session_token_digest(
     const uint8_t token[SESSION_TOKEN_BYTES],
     uint8_t digest[SESSION_HASH_BYTES], cis_error_t *error)
 {
-    unsigned int digest_length = 0U;
-    if (EVP_Digest(token, SESSION_TOKEN_BYTES, digest, &digest_length,
-                   EVP_sha256(), NULL) != 1 || digest_length != SESSION_HASH_BYTES) {
-        OPENSSL_cleanse(digest, SESSION_HASH_BYTES);
+    if (cis_crypto_sha256((cis_bytes_view_t){token, SESSION_TOKEN_BYTES},
+                          &(cis_mut_bytes_t){digest, sizeof(digest), 0U}, error) != CIS_OK) {
+        cis_crypto_secure_clear(digest, SESSION_HASH_BYTES);
         session_app_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE,
                           "auth_session.digest_unavailable");
         return CIS_ERR_DEPENDENCY_UNAVAILABLE;
@@ -165,7 +162,7 @@ cis_status_t cis_auth_session_service_create(
 void cis_auth_session_service_destroy(cis_auth_session_service_t *service)
 {
     if (service == NULL) return;
-    OPENSSL_cleanse(service, sizeof(*service));
+    cis_crypto_secure_clear(service, sizeof(*service));
     free(service);
 }
 
@@ -211,7 +208,7 @@ cis_status_t cis_auth_session_create(
         status = session_app_denied(out_error);
         goto rollback;
     }
-    if (RAND_bytes(token, sizeof(token)) != 1) {
+    if (cis_crypto_random_bytes(token, sizeof(token), out_error) != CIS_OK) {
         status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
         session_app_error(out_error, status, "auth_session.random_unavailable");
         goto rollback;
@@ -250,8 +247,8 @@ cis_status_t cis_auth_session_create(
                                            strlen(session_object_id)};
         event.result_code = CIS_AUDIT_RESULT_SUCCESS;
         status = cis_audit_append_event(txn, &event, &event_id, out_error);
-        OPENSSL_cleanse(actor_id, sizeof(actor_id));
-        OPENSSL_cleanse(session_object_id, sizeof(session_object_id));
+        cis_crypto_secure_clear(actor_id, sizeof(actor_id));
+        cis_crypto_secure_clear(session_object_id, sizeof(session_object_id));
         if (status != CIS_OK) goto rollback;
     }
     status = cis_db_txn_commit(txn, out_error);
@@ -266,9 +263,9 @@ rollback:
     (void)cis_db_txn_rollback(txn, NULL);
 cleanup:
     if (txn != NULL) cis_db_txn_destroy(txn);
-    OPENSSL_cleanse(token, sizeof(token));
-    OPENSSL_cleanse(digest, sizeof(digest));
-    OPENSSL_cleanse(encoded, sizeof(encoded));
+    cis_crypto_secure_clear(token, sizeof(token));
+    cis_crypto_secure_clear(digest, sizeof(digest));
+    cis_crypto_secure_clear(encoded, sizeof(encoded));
     return status;
 }
 
@@ -336,8 +333,8 @@ rollback:
 cleanup:
     if (principal != NULL) cis_auth_principal_release(principal);
     if (txn != NULL) cis_db_txn_destroy(txn);
-    OPENSSL_cleanse(raw_token, sizeof(raw_token));
-    OPENSSL_cleanse(digest, sizeof(digest));
+    cis_crypto_secure_clear(raw_token, sizeof(raw_token));
+    cis_crypto_secure_clear(digest, sizeof(digest));
     return status;
 }
 
@@ -374,8 +371,8 @@ rollback:
     (void)cis_db_txn_rollback(txn, NULL);
 cleanup:
     if (txn != NULL) cis_db_txn_destroy(txn);
-    OPENSSL_cleanse(raw_token, sizeof(raw_token));
-    OPENSSL_cleanse(digest, sizeof(digest));
+    cis_crypto_secure_clear(raw_token, sizeof(raw_token));
+    cis_crypto_secure_clear(digest, sizeof(digest));
     return status;
 }
 

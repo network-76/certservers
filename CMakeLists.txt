@@ -631,6 +631,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     # 铜锁密码派生适配器只实现身份模块定义的密码哈希端口。
     add_library(cis_password_hash_tongsuo STATIC
         src/adapters/outbound/tongsuo/password_hash.c
+        src/adapters/outbound/tongsuo/crypto_provider.c
     )
     target_include_directories(cis_password_hash_tongsuo
         PUBLIC include

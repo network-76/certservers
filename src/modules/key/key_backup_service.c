@@ -227,6 +227,7 @@ cis_status_t cis_key_backup_service_restore_software(
 /* 幂等销毁单个备份副本；数据库状态提交与文件删除分属不同事务阶段。 */
 cis_status_t cis_key_backup_service_destroy_copy(
     cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_key_find_fn find_key_record,
     cis_key_backup_find_fn find_record,
     cis_key_backup_update_state_fn update_state,
     cis_str_view_t backup_id, cis_error_t *error)
@@ -298,8 +299,8 @@ cis_status_t cis_key_backup_service_destroy_all_for_key(
 {
     uint64_t offset = 0U;
     cis_status_t status = CIS_OK;
-    if (database == NULL || storage == NULL || find_record == NULL ||
-        update_state == NULL || list_by_key == NULL ||
+    if (database == NULL || storage == NULL || find_key_record == NULL ||
+        find_record == NULL || update_state == NULL || list_by_key == NULL ||
         key_id.data == NULL || key_id.len != 36U) {
         key_backup_service_error(error, CIS_ERR_INVALID_ARGUMENT,
                                  "key.backup.service.destroy_all_invalid");
@@ -307,17 +308,30 @@ cis_status_t cis_key_backup_service_destroy_all_for_key(
     }
     for (;;) {
         cis_key_backup_record_buffer_t records[50];
+        cis_key_list_record_t key_record;
         char backup_ids[50][37];
         char states[50][25];
         size_t count = 0U, i;
         cis_db_txn_t *txn = NULL;
         cis_error_t local_error = {0};
         memset(records, 0, sizeof(records));
+        memset(&key_record, 0, sizeof(key_record));
         memset(backup_ids, 0, sizeof(backup_ids));
         memset(states, 0, sizeof(states));
         status = key_backup_service_begin(database, 1, &txn, &local_error);
         if (status == CIS_OK)
+            status = find_key_record(txn, key_id, &key_record, &local_error);
+        if (status == CIS_OK &&
+            (key_record.lifecycle_state.data == NULL ||
+             key_record.lifecycle_state.len != 10U ||
+             memcmp(key_record.lifecycle_state.data, "DESTROYING", 10U) != 0)) {
+            status = CIS_ERR_INVALID_STATE;
+            key_backup_service_error(&local_error, status,
+                                     "key.backup.service.key_not_frozen");
+        }
+        if (status == CIS_OK)
             status = list_by_key(txn, key_id, offset, records, 50U, &count, &local_error);
+        key_backup_service_wipe(&key_record, sizeof(key_record));
         if (status != CIS_OK) {
             key_backup_service_rollback(txn, &local_error);
             key_backup_service_wipe(records, sizeof(records));

@@ -72,7 +72,7 @@ static cis_status_t filesystem_backup_write(void *context, cis_str_view_t locato
                                             cis_error_t *error)
 {
     cis_filesystem_backup_storage_t *storage = (cis_filesystem_backup_storage_t *)context;
-    char filename[40];
+    char filename[42];
     int root_fd = -1;
     int file_fd = -1;
     cis_status_t status;
@@ -113,7 +113,7 @@ static cis_status_t filesystem_backup_read(void *context, cis_str_view_t locator
                                            cis_error_t *error)
 {
     cis_filesystem_backup_storage_t *storage = (cis_filesystem_backup_storage_t *)context;
-    char filename[40];
+    char filename[42];
     struct stat info;
     int root_fd = -1;
     int file_fd = -1;
@@ -166,7 +166,7 @@ static cis_status_t filesystem_backup_remove(void *context, cis_str_view_t locat
                                              cis_error_t *error)
 {
     cis_filesystem_backup_storage_t *storage = (cis_filesystem_backup_storage_t *)context;
-    char filename[40];
+    char filename[42];
     int root_fd;
     if (storage == NULL || !filesystem_backup_locator_valid(locator)) {
         filesystem_backup_error(error, CIS_ERR_INVALID_ARGUMENT,

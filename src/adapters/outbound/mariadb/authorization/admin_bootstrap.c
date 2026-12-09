@@ -3,7 +3,7 @@
  * 通过锁定内置管理员角色行串行化初始化请求，并在同一事务中创建主体、账号和全局管理员角色。
  * 本模块不读取密码明文、不生成密码哈希、不提交事务。
  */
-#include "certservers/repository/auth.h"
+#include "certservers/modules/identity/ports/auth.h"
 #include "certservers/db/statement.h"
 
 #include <stdio.h>

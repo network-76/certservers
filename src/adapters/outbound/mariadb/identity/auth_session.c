@@ -3,7 +3,7 @@
  * 本模块只处理数据库中的令牌摘要和会话状态，不接触明文令牌、随机数或密码学摘要。
  */
 
-#include "certservers/repository/auth_session.h"
+#include "certservers/modules/identity/ports/auth_session.h"
 #include "certservers/platform/database/statement.h"
 
 #include <stdio.h>

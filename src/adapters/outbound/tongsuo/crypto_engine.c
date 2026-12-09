@@ -1,5 +1,6 @@
 /* 中文模块说明：铜锁软件密码提供者，实现 SM2 密钥生成及 SM2/SM3 签名验签。 */
 #include "certservers/modules/crypto/ports/crypto_engine.h"
+#include "x509.h"
 #include <stdio.h>
 #include <string.h>
 #include <limits.h>
@@ -8,6 +9,10 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/x509.h>
+#include <openssl/x509v3.h>
+#include <openssl/bn.h>
+#include <openssl/objects.h>
+#include <time.h>
 
 /* 将底层密码库错误映射为稳定 CIS 错误键，不返回内部错误栈。 */
 static void tongsuo_engine_error(cis_error_t *error, cis_status_t status, const char *key)
@@ -405,6 +410,8 @@ cleanup:
     return status;
 }
 
+
+
 /* 初始化铜锁软件密码提供者的函数表；当前提供者不拥有额外上下文。 */
 cis_status_t cis_tongsuo_crypto_engine_init(cis_crypto_engine_t *engine, cis_error_t *error)
 {
@@ -422,6 +429,11 @@ cis_status_t cis_tongsuo_crypto_engine_init(cis_crypto_engine_t *engine, cis_err
     engine->sm4_gcm_decrypt = tongsuo_sm4_gcm_decrypt;
     engine->sm2_wrap = tongsuo_sm2_wrap;
     engine->sm2_unwrap = tongsuo_sm2_unwrap;
+    engine->create_sm2_csr = cis_tongsuo_create_sm2_csr;
+    engine->inspect_sm2_csr = cis_tongsuo_inspect_sm2_csr;
+    engine->issue_x509_sm2 = cis_tongsuo_issue_x509_sm2;
+    engine->verify_x509_signature = cis_tongsuo_verify_x509_signature;
+    engine->verify_x509_chain = cis_tongsuo_verify_x509_chain;
     tongsuo_engine_error(error, CIS_OK, "ok");
     return CIS_OK;
 }

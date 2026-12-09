@@ -27,6 +27,29 @@ typedef struct {
     cis_str_view_t hardware_key_ref;
 } cis_key_record_t;
 
+typedef struct {
+    cis_key_record_t record;
+    char key_id[37];
+    char algorithm[33];
+    char key_usage[33];
+    char protection_mode[17];
+    char storage_kind[17];
+    char lifecycle_state[25];
+    char owner_object_type[49];
+    char owner_object_id[129];
+    char protection_key_id[65];
+    uint8_t public_material[1024];
+    uint8_t encrypted_private_material[4096];
+    uint8_t private_material_nonce[12];
+    uint8_t private_material_tag[16];
+    uint8_t hardware_key_ref[512];
+} cis_key_record_buffer_t;
+
+/* 按唯一 KEY-ID 查询密钥元数据并复制到调用方缓冲区；不解封私钥。 */
+cis_status_t cis_key_repository_find(cis_db_txn_t *txn, cis_str_view_t key_id,
+                                     cis_key_record_buffer_t *out_record,
+                                     cis_error_t *error);
+
 /* 插入密钥元数据；key_id 必须为新生成且从未使用的标识。 */
 typedef cis_status_t (*cis_key_repository_insert_fn)(
     cis_db_txn_t *txn, const cis_key_record_t *record, cis_error_t *error);

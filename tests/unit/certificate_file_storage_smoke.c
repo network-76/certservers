@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+/* 验证文件权限、内容幂等性、冲突拒绝和回调清理路径。 */
 int main(void)
 {
     char directory[] = "/tmp/cis-certificate-store-XXXXXX";

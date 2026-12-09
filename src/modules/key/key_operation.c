@@ -66,34 +66,6 @@ static cis_status_t key_operation_validate_signing_record(
     return CIS_OK;
 }
 
-/* 自动生成不可复用的 KEY-ID，并在同一业务事务中创建密钥对象。 */
-cis_status_t cis_key_service_generate_software_sm2_auto(
-    cis_key_service_t *service, cis_db_txn_t *txn,
-    cis_crypto_key_usage_t usage,
-    cis_str_view_t owner_object_type, cis_str_view_t owner_object_id,
-    cis_key_repository_insert_fn insert_record,
-    cis_key_id_text_t *out_key_id, cis_error_t *error)
-{
-    cis_key_id_text_t generated;
-    cis_status_t status;
-    if (out_key_id != NULL) memset(out_key_id, 0, sizeof(*out_key_id));
-    if (service == NULL || service->crypto == NULL || out_key_id == NULL) {
-        key_operation_error(error, CIS_ERR_INVALID_ARGUMENT,
-                            "key.generate.auto.invalid_arguments");
-        return CIS_ERR_INVALID_ARGUMENT;
-    }
-    memset(&generated, 0, sizeof(generated));
-    status = cis_key_id_generate(service->crypto, &generated, error);
-    if (status == CIS_OK) {
-        status = cis_key_service_generate_software_sm2(
-            service, txn, (cis_str_view_t){generated.value, 36U}, usage,
-            owner_object_type, owner_object_id, insert_record, error);
-    }
-    if (status == CIS_OK) *out_key_id = generated;
-    else memset(&generated, 0, sizeof(generated));
-    return status;
-}
-
 /* 解封软件私钥并执行签名；数据库查询和签名均在调用方事务边界内完成。 */
 cis_status_t cis_key_service_sign(
     cis_key_service_t *service, cis_db_txn_t *txn,

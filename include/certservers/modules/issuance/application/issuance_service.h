@@ -36,6 +36,13 @@ typedef cis_status_t (*cis_issuance_issuer_check_fn)(
 typedef cis_status_t (*cis_issuance_csr_policy_fn)(
     void *context, const cis_crypto_csr_info_t *csr_info,
     cis_error_t *error);
+/* 在数据库写事务前原子保存公开证书 DER；该文件可由证书 ID 幂等核对。 */
+typedef cis_status_t (*cis_issuance_certificate_store_fn)(
+    void *context, cis_str_view_t certificate_id,
+    cis_bytes_view_t certificate_der, cis_error_t *error);
+/* 确定性失败时清理已写入但未登记的文件；提交结果未知时不得调用。 */
+typedef cis_status_t (*cis_issuance_certificate_remove_fn)(
+    void *context, cis_str_view_t certificate_id, cis_error_t *error);
 /* 在证书登记事务中完成签发实例证书绑定或其他必要的签发后处理。 */
 typedef cis_status_t (*cis_issuance_after_insert_fn)(
     void *context, cis_db_txn_t *txn,
@@ -55,6 +62,8 @@ cis_status_t cis_issuance_service_issue_sm2(
     cis_key_service_t *key_service,
     cis_key_repository_find_fn find_key_record,
     cis_certificate_repository_insert_fn insert_certificate,
+    cis_issuance_certificate_store_fn store_certificate,
+    cis_issuance_certificate_remove_fn remove_certificate,
     cis_issuance_issuer_check_fn check_issuer,
     cis_issuance_csr_policy_fn validate_csr,
     cis_issuance_after_insert_fn after_insert,

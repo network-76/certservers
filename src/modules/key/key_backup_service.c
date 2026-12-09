@@ -407,3 +407,116 @@ cis_status_t cis_key_backup_service_destroy_all_for_key(
     }
     return CIS_OK;
 }
+
+
+/* 完整销毁软件密钥：先冻结并审计，再删除所有备份对象，最后清除在线密钥密文。 */
+cis_status_t cis_key_backup_service_destroy_key_software(
+    cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_key_find_fn find_key_record,
+    cis_key_backup_find_fn find_backup_record,
+    cis_key_backup_update_state_fn update_backup_state,
+    cis_key_backup_list_by_key_fn list_backups,
+    cis_key_backup_key_precondition_fn check_preconditions,
+    cis_key_backup_key_state_fn update_key_state,
+    cis_key_backup_key_destroy_fn destroy_key_material,
+    cis_key_backup_audit_fn record_audit, void *audit_context,
+    cis_str_view_t key_id, cis_error_t *error)
+{
+    cis_key_list_record_t key_record;
+    cis_db_txn_t *txn = NULL;
+    cis_status_t status;
+    cis_str_view_t event;
+    memset(&key_record, 0, sizeof(key_record));
+    if (database == NULL || storage == NULL || find_key_record == NULL ||
+        find_backup_record == NULL || update_backup_state == NULL ||
+        list_backups == NULL || check_preconditions == NULL ||
+        update_key_state == NULL || destroy_key_material == NULL ||
+        record_audit == NULL || key_id.data == NULL || key_id.len != 36U) {
+        key_backup_service_error(error, CIS_ERR_INVALID_ARGUMENT,
+                                 "key.backup.service.destroy_key_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+
+    /* 锁定密钥行，验证状态并在同一事务内执行前置检查、冻结和审计。 */
+    status = key_backup_service_begin(database, 0, &txn, error);
+    if (status == CIS_OK)
+        status = find_key_record(txn, key_id, &key_record, error);
+    if (status == CIS_OK &&
+        (key_record.key_id.data == NULL || key_record.key_id.len != key_id.len ||
+         memcmp(key_record.key_id.data, key_id.data, key_id.len) != 0 ||
+         key_record.storage_kind.data == NULL ||
+         key_record.storage_kind.len != 8U ||
+         memcmp(key_record.storage_kind.data, "SOFTWARE", 8U) != 0)) {
+        status = CIS_ERR_UNSUPPORTED;
+        key_backup_service_error(error, status,
+                                 "key.backup.service.destroy_key_not_software");
+    }
+    if (status == CIS_OK &&
+        key_record.lifecycle_state.data != NULL &&
+        key_record.lifecycle_state.len == 6U &&
+        memcmp(key_record.lifecycle_state.data, "ACTIVE", 6U) == 0) {
+        status = check_preconditions(txn, key_id, error);
+        if (status == CIS_OK)
+            status = update_key_state(txn, key_id,
+                (cis_str_view_t){"ACTIVE", 6U},
+                (cis_str_view_t){"DESTROYING", 10U}, error);
+        event = (cis_str_view_t){"key.destroy.started", 19U};
+    } else if (status == CIS_OK &&
+        key_record.lifecycle_state.data != NULL &&
+        key_record.lifecycle_state.len == 10U &&
+        memcmp(key_record.lifecycle_state.data, "DESTROYING", 10U) == 0) {
+        event = (cis_str_view_t){"key.destroy.resumed", 19U};
+    } else if (status == CIS_OK) {
+        status = CIS_ERR_INVALID_STATE;
+        key_backup_service_error(error, status,
+                                 "key.backup.service.destroy_key_state_invalid");
+        event = (cis_str_view_t){NULL, 0U};
+    } else {
+        event = (cis_str_view_t){NULL, 0U};
+    }
+    key_backup_service_wipe(&key_record, sizeof(key_record));
+    if (status == CIS_OK)
+        status = record_audit(audit_context, txn, key_id, event, error);
+    if (status != CIS_OK) {
+        key_backup_service_rollback(txn, error);
+        return status;
+    }
+    status = key_backup_service_commit(txn, error);
+    txn = NULL;
+    if (status != CIS_OK) return status;
+
+    /* 密钥保持 DESTROYING；备份协调器逐副本删除并对中间状态支持重试。 */
+    status = cis_key_backup_service_destroy_all_for_key(
+        database, storage, find_key_record, find_backup_record,
+        update_backup_state, list_backups, key_id, error);
+    if (status != CIS_OK) return status;
+
+    /* 所有备份均已处置后，才清除数据库中的在线密钥密文和保护元数据。 */
+    memset(&key_record, 0, sizeof(key_record));
+    status = key_backup_service_begin(database, 0, &txn, error);
+    if (status == CIS_OK)
+        status = find_key_record(txn, key_id, &key_record, error);
+    if (status == CIS_OK &&
+        (key_record.lifecycle_state.data == NULL ||
+         key_record.lifecycle_state.len != 10U ||
+         memcmp(key_record.lifecycle_state.data, "DESTROYING", 10U) != 0 ||
+         key_record.storage_kind.data == NULL ||
+         key_record.storage_kind.len != 8U ||
+         memcmp(key_record.storage_kind.data, "SOFTWARE", 8U) != 0)) {
+        status = CIS_ERR_INVALID_STATE;
+        key_backup_service_error(error, status,
+                                 "key.backup.service.destroy_key_not_frozen");
+    }
+    key_backup_service_wipe(&key_record, sizeof(key_record));
+    if (status == CIS_OK)
+        status = destroy_key_material(txn, key_id,
+            (cis_str_view_t){"DESTROYING", 10U}, error);
+    if (status == CIS_OK)
+        status = record_audit(audit_context, txn, key_id,
+            (cis_str_view_t){"key.destroy.completed", 21U}, error);
+    if (status != CIS_OK) {
+        key_backup_service_rollback(txn, error);
+        return status;
+    }
+    return key_backup_service_commit(txn, error);
+}

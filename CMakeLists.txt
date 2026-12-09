@@ -702,7 +702,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     )
     target_include_directories(cis_api_admin_access PUBLIC include PRIVATE src/api "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_api_admin_access PUBLIC
-        cis_runtime_authentication cis_api_authorization "${TONGSUO_CRYPTO_LIBRARY}"
+        cis_runtime_authentication "${TONGSUO_CRYPTO_LIBRARY}"
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_admin_access PRIVATE -Wall -Wextra -Wpedantic)

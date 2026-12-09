@@ -156,8 +156,9 @@ cis_status_t cis_certificate_file_store(const char *directory,
     if (errno != ENOENT || getrandom(random, sizeof(random), 0) != (ssize_t)sizeof(random))
         goto cleanup;
     (void)snprintf(temp_name, sizeof(temp_name),
-                   ".%s.%02x%02x%02x%02x.tmp", certificate_id,
-                   random[0], random[1], random[2], random[3]);
+                   ".%s.%02x%02x%02x%02x%02x%02x%02x%02x.tmp", certificate_id,
+                   random[0], random[1], random[2], random[3],
+                   random[4], random[5], random[6], random[7]);
     fd = openat(dirfd, temp_name,
                 O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) goto cleanup;

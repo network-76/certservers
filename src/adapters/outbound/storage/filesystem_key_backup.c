@@ -39,7 +39,7 @@ static int filesystem_backup_open_root(cis_filesystem_backup_storage_t *storage,
     struct stat info;
     int fd = open(storage->root_directory, O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
     if (fd < 0 || fstat(fd, &info) != 0 || !S_ISDIR(info.st_mode) ||
-        (info.st_mode & 0077) != 0 || (info.st_uid != geteuid() && info.st_uid != 0)) {
+        info.st_uid != geteuid() || (info.st_mode & 0777) != 0700) {
         if (fd >= 0) close(fd);
         filesystem_backup_error(error, CIS_ERR_PERMISSION_DENIED,
                                 "key.backup.storage.directory_invalid");
@@ -131,7 +131,7 @@ static cis_status_t filesystem_backup_read(void *context, cis_str_view_t locator
     if (root_fd < 0) return CIS_ERR_PERMISSION_DENIED;
     file_fd = openat(root_fd, filename, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (file_fd < 0 || fstat(file_fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        (info.st_mode & 0077) != 0 || info.st_size <= 0 ||
+        info.st_uid != geteuid() || (info.st_mode & 0777) != 0600 || info.st_size <= 0 ||
         (uint64_t)info.st_size > ciphertext->capacity ||
         (uint64_t)info.st_size > 4096U) {
         filesystem_backup_error(error, CIS_ERR_INTEGRITY,

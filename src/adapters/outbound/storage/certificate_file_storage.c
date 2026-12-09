@@ -115,7 +115,7 @@ static cis_status_t certificate_file_compare(int dirfd, const char *name,
             close(fd);
             certificate_file_error(error, CIS_ERR_INTERNAL,
                                    "certificate.storage.read_failed");
-            return CIS_ERR_IO;
+            return CIS_ERR_INTERNAL;
         }
         offset += (size_t)count;
     }
@@ -136,9 +136,9 @@ cis_status_t cis_certificate_file_store(const char *directory,
     uint8_t random[8];
     struct stat info;
     size_t offset = 0U;
-    int dirfd = -1, fd = -1, temp_created = 0, linked = 0;
+    int dirfd = -1, fd = -1, temp_created = 0;
     temp_name[0] = '\0';
-    cis_status_t status = CIS_ERR_IO;
+    cis_status_t status = CIS_ERR_INTERNAL;
     if (!certificate_file_id_valid(certificate_id) || der.data == NULL ||
         der.len == 0U || der.len > CIS_CRYPTO_X509_CERTIFICATE_DER_MAX) {
         certificate_file_error(error, CIS_ERR_INVALID_ARGUMENT,
@@ -177,7 +177,6 @@ cis_status_t cis_certificate_file_store(const char *directory,
         }
         goto cleanup;
     }
-    linked = 1;
     if (unlinkat(dirfd, temp_name, 0) == 0) temp_created = 0;
     if (temp_created || fsync(dirfd) != 0) {
         status = CIS_ERR_OUTCOME_UNKNOWN;
@@ -194,7 +193,7 @@ cleanup:
         close(dirfd);
     }
     if (status != CIS_OK && (error == NULL || error->code == CIS_OK))
-        certificate_file_error(error, CIS_ERR_IO, "certificate.storage.store_failed");
+        certificate_file_error(error, CIS_ERR_INTERNAL, "certificate.storage.store_failed");
     return status;
 }
 /* 按严格 UUID 文件名删除证书文件；unlinkat 不会跟随最终路径的符号链接。 */
@@ -262,9 +261,9 @@ cis_status_t cis_certificate_file_load(const char *directory,
         if (count <= 0) {
             close(fd);
             memset(der->data, 0, der->capacity);
-            certificate_file_error(error, CIS_ERR_IO,
+            certificate_file_error(error, CIS_ERR_INTERNAL,
                                    "certificate.storage.read_failed");
-            return CIS_ERR_IO;
+            return CIS_ERR_INTERNAL;
         }
         offset += (size_t)count;
     }

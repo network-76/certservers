@@ -870,6 +870,13 @@ install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
     endif()
     add_test(NAME issuance_service_smoke COMMAND issuance_service_smoke)
 
+    add_executable(issuance_service_flow_smoke tests/unit/issuance_service_flow_smoke.c)
+    target_link_libraries(issuance_service_flow_smoke PRIVATE cis_issuance_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(issuance_service_flow_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME issuance_service_flow_smoke COMMAND issuance_service_flow_smoke)
+
     add_library(cis_issuer_domain STATIC src/modules/issuance/issuer_state.c)
     target_include_directories(cis_issuer_domain PUBLIC include)
     target_link_libraries(cis_mariadb_issuance PUBLIC cis_issuer_domain)
@@ -968,6 +975,7 @@ if(CERTSERVERS_WITH_TONGSUO)
         cis_crypto_tongsuo
         cis_issuance_application
         cis_mariadb_issuance
+        cis_certificate_file_storage
         cis_key_service
         cis_key_repository_mariadb
         cis_key_backup

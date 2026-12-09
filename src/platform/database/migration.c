@@ -309,9 +309,12 @@ static cis_status_t calculate_checksum(MYSQL *mysql, migration_file_t *file,
     return CIS_OK;
 }
 
+/* 执行迁移 SQL 文件中的全部语句，并消费每条语句的结果集。 */
 static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
                                 cis_error_t *error, const char *key)
 {
+    int next_result;
+
     if (mysql_real_query(mysql, sql, (unsigned long)length) != 0) {
         unsigned int n = mysql_errno(mysql);
         cis_status_t status = (n == 2006U || n == 2013U || n == 2055U)
@@ -319,15 +322,28 @@ static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
         migration_error(error, status, n, key);
         return status;
     }
-    if (mysql_field_count(mysql) != 0U) {
-        MYSQL_RES *result = mysql_store_result(mysql);
-        if (result == NULL) {
-            unsigned int n = mysql_errno(mysql);
-            migration_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE, n, key);
-            return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+
+    do {
+        if (mysql_field_count(mysql) != 0U) {
+            MYSQL_RES *result = mysql_store_result(mysql);
+            if (result == NULL) {
+                unsigned int n = mysql_errno(mysql);
+                migration_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE, n, key);
+                return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+            }
+            mysql_free_result(result);
         }
-        mysql_free_result(result);
-    }
+
+        next_result = mysql_next_result(mysql);
+        if (next_result > 0) {
+            unsigned int n = mysql_errno(mysql);
+            cis_status_t status = (n == 2006U || n == 2013U || n == 2055U)
+                ? CIS_ERR_DEPENDENCY_UNAVAILABLE : CIS_ERR_INTERNAL;
+            migration_error(error, status, n, key);
+            return status;
+        }
+    } while (next_result == 0);
+
     return CIS_OK;
 }
 

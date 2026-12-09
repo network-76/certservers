@@ -10,6 +10,7 @@
 #include "certservers/api/health.h"
 #include "certservers/platform/http/server.h"
 #include "certservers/runtime/authentication.h"
+#include "certservers/modules/key/application/key_service.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -31,8 +32,7 @@ const cis_api_health_state_t *cis_bootstrap_health_state(
 cis_runtime_authentication_t *cis_bootstrap_authentication(
     cis_bootstrap_runtime_t *runtime);
 /* 返回已完成启动自检的密钥服务借用指针；未启用时返回 NULL。 */
-struct cis_key_service;
-struct cis_key_service *cis_bootstrap_key_service(cis_bootstrap_runtime_t *runtime);
+cis_key_service_t *cis_bootstrap_key_service(cis_bootstrap_runtime_t *runtime);
 #ifdef __cplusplus
 }
 #endif

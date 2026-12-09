@@ -215,26 +215,27 @@ add_library(cis_auth STATIC
     src/modules/identity/principal.c
 )
 
-# 企业目录认证依赖 OpenLDAP 客户端库；LDAP 网络访问仅发生在认证应用服务层。
+# 身份目录认证应用服务不依赖 LDAP SDK；OpenLDAP 仅存在于出站适配器中。
+add_library(cis_directory_authentication STATIC
+    src/application/directory_authentication.c
+)
+target_include_directories(cis_directory_authentication PUBLIC include PRIVATE src/modules/identity)
+target_link_libraries(cis_directory_authentication PUBLIC cis_repository cis_auth cis_config)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 find_path(OPENLDAP_INCLUDE_DIR ldap.h)
 find_library(OPENLDAP_LDAP_LIBRARY NAMES ldap)
 find_library(OPENLDAP_LBER_LIBRARY NAMES lber)
 if(NOT OPENLDAP_INCLUDE_DIR OR NOT OPENLDAP_LDAP_LIBRARY OR NOT OPENLDAP_LBER_LIBRARY)
     message(FATAL_ERROR "OpenLDAP development files are required (Debian: libldap2-dev; Kylin: openldap-devel)")
 endif()
-add_library(cis_directory_authentication STATIC
-    src/application/directory_authentication.c
-)
-target_include_directories(cis_directory_authentication
-    PUBLIC include
-    PRIVATE src/modules/identity "${OPENLDAP_INCLUDE_DIR}"
-)
-target_link_libraries(cis_directory_authentication
-    PUBLIC cis_repository cis_auth cis_config
-    PRIVATE "${OPENLDAP_LDAP_LIBRARY}" "${OPENLDAP_LBER_LIBRARY}"
-)
+add_library(cis_ldap_adapter STATIC src/adapters/outbound/ldap/directory_authenticator.c)
+target_include_directories(cis_ldap_adapter PUBLIC include PRIVATE "${OPENLDAP_INCLUDE_DIR}")
+target_link_libraries(cis_ldap_adapter PRIVATE "${OPENLDAP_LDAP_LIBRARY}" "${OPENLDAP_LBER_LIBRARY}")
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(cis_ldap_adapter PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 target_include_directories(cis_auth PUBLIC include PRIVATE src/modules/identity)
@@ -276,7 +277,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_runtime_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 target_link_libraries(cis PRIVATE cis_runtime_database)
-target_link_libraries(cis PRIVATE cis_directory_authentication)
+target_link_libraries(cis PRIVATE cis_directory_authentication cis_ldap_adapter)
 
 add_executable(runtime_database_config_smoke tests/unit/runtime_database_config_smoke.c)
 target_link_libraries(runtime_database_config_smoke PRIVATE cis_runtime_database)

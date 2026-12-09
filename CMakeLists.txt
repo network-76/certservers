@@ -234,6 +234,9 @@ add_executable(public_header_smoke
     tests/unit/public_header_systemd_credential.c
     tests/unit/public_header_key_backup.c
     tests/unit/public_header_key_backup_service.c
+    tests/unit/public_header_certificate_repository.c
+    tests/unit/public_header_issuer_repository.c
+    tests/unit/public_header_issuance_service.c
     tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)

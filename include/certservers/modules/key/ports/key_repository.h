@@ -68,6 +68,10 @@ cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
                                               cis_str_view_t expected_state,
                                               cis_str_view_t new_state,
                                               cis_error_t *error);
+/* 在前置检查通过后清除软件密钥密文并标记销毁；保留不可恢复的元数据。 */
+cis_status_t cis_key_repository_destroy_software_material(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_str_view_t expected_state, cis_error_t *error);
 
 #ifdef __cplusplus
 }

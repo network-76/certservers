@@ -5,6 +5,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/modules/authorization/application/admin_access.h"
+#include "admin_access_service_internal.h"
 #include "certservers/modules/authorization/application/authorization.h"
 #include "certservers/modules/audit/ports/audit.h"
 #include "principal_internal.h"
@@ -12,8 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-struct cis_admin_access_service { cis_db_t *db; };
 
 static void aa_error(cis_error_t *e,cis_status_t s,const char *k)
 {

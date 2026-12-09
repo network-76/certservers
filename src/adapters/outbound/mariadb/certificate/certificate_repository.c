@@ -1,5 +1,6 @@
 /* 中文模块说明：MariaDB X.509 证书 Repository；证书 DER 是公开材料，不读取或保存私钥。 */
 #include "certservers/modules/certificate/ports/certificate_repository.h"
+#include "certservers/modules/crypto/ports/crypto_engine.h"
 #include "certservers/platform/database/statement.h"
 #include <stdio.h>
 #include <string.h>
@@ -154,8 +155,8 @@ static cis_status_t certificate_repository_validate(
         record->not_before_unix == 0U ||
         record->not_after_unix <= record->not_before_unix ||
         !certificate_repository_text_valid(record->signature_algorithm, 32U) ||
-        record->signature_algorithm.len != 11U ||
-        memcmp(record->signature_algorithm.data, "SM2_WITH_SM3", 11U) != 0 ||
+        record->signature_algorithm.len != 12U ||
+        memcmp(record->signature_algorithm.data, "SM2_WITH_SM3", 12U) != 0 ||
         !certificate_repository_text_valid(record->public_key_algorithm, 16U) ||
         record->public_key_algorithm.len != 3U ||
         memcmp(record->public_key_algorithm.data, "SM2", 3U) != 0 ||
@@ -180,9 +181,10 @@ static cis_status_t certificate_repository_validate(
                    record->certificate_kind.len) == 0) kind_valid = 1;
     }
     if (!kind_valid ||
-        (record->subject_key_id.data != NULL &&
-         (record->subject_key_id.len != 36U ||
-          memchr(record->subject_key_id.data, '\0', record->subject_key_id.len) != NULL))) {
+        ((record->subject_key_id.data == NULL && record->subject_key_id.len != 0U) ||
+         (record->subject_key_id.data != NULL &&
+          (record->subject_key_id.len != 36U ||
+           memchr(record->subject_key_id.data, '\0', record->subject_key_id.len) != NULL)))) {
         certificate_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                                      "certificate.repository.kind_or_key_invalid");
         return CIS_ERR_INVALID_ARGUMENT;

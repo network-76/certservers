@@ -33,6 +33,45 @@ static int certificate_file_id_valid(const char *id)
     }
     return 1;
 }
+/* 校验 ID 视图并复制为有界 NUL 结尾 UUID，供文件适配器使用。 */
+static int certificate_file_copy_id(cis_str_view_t view, char output[37])
+{
+    if (view.data == NULL || view.len != 36U ||
+        memchr(view.data, '\\0', view.len) != NULL) return 0;
+    memcpy(output, view.data, 36U);
+    output[36] = '\\0';
+    return certificate_file_id_valid(output);
+}
+/* 将签发应用的存储回调映射到本地安全目录适配器。 */
+cis_status_t cis_certificate_file_storage_store_callback(
+    void *context, cis_str_view_t certificate_id,
+    cis_bytes_view_t der, cis_error_t *error)
+{
+    cis_certificate_file_storage_context_t *storage =
+        (cis_certificate_file_storage_context_t *)context;
+    char id[37];
+    if (storage == NULL || storage->directory == NULL ||
+        !certificate_file_copy_id(certificate_id, id)) {
+        certificate_file_error(error, CIS_ERR_INVALID_ARGUMENT,
+                               "certificate.storage.callback_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return cis_certificate_file_store(storage->directory, id, der, error);
+}
+cis_status_t cis_certificate_file_storage_remove_callback(
+    void *context, cis_str_view_t certificate_id, cis_error_t *error)
+{
+    cis_certificate_file_storage_context_t *storage =
+        (cis_certificate_file_storage_context_t *)context;
+    char id[37];
+    if (storage == NULL || storage->directory == NULL ||
+        !certificate_file_copy_id(certificate_id, id)) {
+        certificate_file_error(error, CIS_ERR_INVALID_ARGUMENT,
+                               "certificate.storage.callback_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    return cis_certificate_file_remove(storage->directory, id, error);
+}
 /* 安全打开服务数据目录；拒绝符号链接及组/其他用户可写目录。 */
 static int certificate_file_open_directory(const char *path, cis_error_t *error)
 {

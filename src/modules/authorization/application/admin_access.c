@@ -6,7 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/modules/authorization/application/admin_access.h"
 #include "certservers/modules/authorization/application/authorization.h"
-#include "certservers/repository/audit.h"
+#include "certservers/modules/audit/ports/audit.h"
 #include "principal_internal.h"
 #include <stdio.h>
 #include <stdlib.h>

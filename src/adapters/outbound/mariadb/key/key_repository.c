@@ -53,6 +53,16 @@ static cis_status_t key_repository_bind_null(cis_db_stmt_t *stmt, size_t index,
     return cis_db_stmt_bind(stmt, index, &value, error);
 }
 
+/* 仅允许密钥生命周期中明确设计的可逆冻结转换。 */
+static int key_repository_transition_allowed(
+    cis_str_view_t expected, cis_str_view_t next)
+{
+    return (expected.len == 6U && memcmp(expected.data, "ACTIVE", 6U) == 0 &&
+            next.len == 10U && memcmp(next.data, "DESTROYING", 10U) == 0) ||
+           (expected.len == 10U && memcmp(expected.data, "DESTROYING", 10U) == 0 &&
+            next.len == 6U && memcmp(next.data, "ACTIVE", 6U) == 0);
+}
+
 /* 插入唯一密钥元数据；私钥字段只接受已加密材料，硬件模式只接受设备引用。 */
 cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
                                        const cis_key_record_t *record,
@@ -168,10 +178,7 @@ cis_status_t cis_key_repository_update_state(cis_db_txn_t *txn,
     if (txn == NULL || !key_repository_text_valid(key_id, 36U) || key_id.len != 36U ||
         !key_repository_text_valid(expected_state, 24U) ||
         !key_repository_text_valid(new_state, 24U) ||
-        (expected_state.len == 9U &&
-         memcmp(expected_state.data, "DESTROYED", 9U) == 0) ||
-        (new_state.len == 9U &&
-         memcmp(new_state.data, "DESTROYED", 9U) == 0)) {
+        !key_repository_transition_allowed(expected_state, new_state)) {
         key_repository_error(error, CIS_ERR_INVALID_ARGUMENT, "key.repository.state.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
@@ -446,8 +453,8 @@ cis_status_t cis_key_repository_destroy_software_material(
     uint64_t affected = 0U;
     if (txn == NULL || !key_repository_text_valid(key_id, 36U) || key_id.len != 36U ||
         !key_repository_text_valid(expected_state, 24U) ||
-        (expected_state.len == 9U &&
-         memcmp(expected_state.data, "DESTROYED", 9U) == 0)) {
+        !((expected_state.len == 6U && memcmp(expected_state.data, "ACTIVE", 6U) == 0) ||
+          (expected_state.len == 10U && memcmp(expected_state.data, "DESTROYING", 10U) == 0))) {
         key_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                              "key.repository.destroy.invalid_arguments");
         return CIS_ERR_INVALID_ARGUMENT;

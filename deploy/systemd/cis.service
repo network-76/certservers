@@ -7,9 +7,13 @@ Wants=mariadb.service
 Type=simple
 User=certservers
 Group=certservers
-RuntimeDirectory=certservers
+RuntimeDirectory=cis
 RuntimeDirectoryMode=0750
+# Nginx 使用稳定入口 /var/run/cis.sock；实际 Socket 放在服务专属目录，
+# 避免让非特权服务进程直接向 /run 根目录创建文件。
+ExecStartPre=+/usr/bin/ln -sfn /run/cis/api.sock /run/cis.sock
 ExecStart=/usr/sbin/cis --config /etc/cis/cis.conf
+ExecStopPost=+/usr/bin/rm -f /run/cis.sock
 Restart=on-failure
 RestartSec=3
 # 启用软件密钥管理时，需预先配置 systemd 加密凭据（systemd >= 247）。
@@ -19,7 +23,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/certservers /run/certservers
+ReadWritePaths=/var/lib/certservers /run/cis
 UMask=0027
 
 [Install]

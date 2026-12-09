@@ -439,7 +439,7 @@ static void admin_status_error(cis_http_response_t *response, cis_status_t statu
         admin_error(response, 400U, "INVALID_ARGUMENT");
     else if (status == CIS_ERR_NOT_FOUND)
         admin_error(response, 404U, "RESOURCE_NOT_FOUND");
-    else if (status == CIS_ERR_CONFLICT || status == CIS_ERR_ALREADY_EXISTS)
+    else if (status == CIS_ERR_CONFLICT)
         admin_error(response, 409U, "RESOURCE_CONFLICT");
     else if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
              status == CIS_ERR_TIMEOUT || status == CIS_ERR_RETRYABLE ||
@@ -462,7 +462,7 @@ static cis_status_t admin_query(cis_http_response_t *response,
     uint64_t after_id, principal_id;
     uint8_t more = 0U;
     uint64_t next = 0U;
-    admin_writer_t writer = {response->body, sizeof(response->body), 0U, 0U};
+    admin_writer_t writer = {response->body, sizeof(response->body) - 1U, 0U, 0U};
     if (!admin_parse_query(target, &page_size, &after_id, &principal_id)) {
         admin_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
@@ -520,12 +520,10 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     cis_admin_access_command_t command;
     cis_error_t error = {0};
     cis_status_t status;
-    cis_str_view_t text = {NULL, 0U};
     uint64_t id = 0U, secondary_id = 0U, result_id = 0U;
     uint8_t enabled = 0U;
     char password_hash[513] = {0};
     size_t password_hash_length = 0U;
-    const char *prefix;
     memset(&command, 0, sizeof(command));
     if (request->body_length > 0U && !admin_parse_object(request, &object)) {
         admin_error(response, 400U, "INVALID_ARGUMENT"); return CIS_OK;

@@ -63,6 +63,17 @@ cis_status_t cis_auth_repository_set_admin_account_status(
     cis_db_txn_t *txn, uint64_t principal_id, uint8_t account_status,
     cis_error_t *out_error);
 
+/* 创建自定义角色；角色代码创建后不可修改，内置角色不允许通过此接口覆盖。 */
+cis_status_t cis_auth_repository_create_role(
+    cis_db_txn_t *txn, cis_str_view_t role_code, cis_str_view_t role_name,
+    cis_str_view_t description, uint64_t *out_role_id,
+    cis_error_t *out_error);
+
+/* 修改自定义角色名称和说明；内置角色禁止修改。 */
+cis_status_t cis_auth_repository_update_role(
+    cis_db_txn_t *txn, uint64_t role_id, cis_str_view_t role_name,
+    cis_str_view_t description, cis_error_t *out_error);
+
 /* 启停角色；内置角色不可删除，停用操作仍须由应用服务审计和授权。 */
 cis_status_t cis_auth_repository_set_role_enabled(
     cis_db_txn_t *txn, uint64_t role_id, uint8_t enabled,

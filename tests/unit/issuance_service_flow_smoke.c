@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+struct cis_db { int unused; };
 struct cis_db_txn { int id; };
 typedef struct {
     cis_status_t store_status;
@@ -20,6 +21,9 @@ typedef struct {
 } issuance_test_state_t;
 
 static issuance_test_state_t test_state;
+static struct cis_db fake_database;
+static cis_crypto_engine_t fake_crypto;
+static cis_key_service_t fake_key_service;
 static struct cis_db_txn test_txns[4];
 static const uint8_t subject_der[] = {0x30U, 0x00U};
 static const uint8_t public_der[] = {0x30U, 0x01U};
@@ -194,8 +198,8 @@ static cis_status_t run_issue(cis_mut_bytes_t *output, cis_error_t *error)
                               CIS_CRYPTO_X509_KU_KEY_CERT_SIGN;
     request.is_ca = 1U;
     request.path_length = 0;
-    return cis_issuance_service_issue_sm2((cis_db_t *)1,
-        (cis_crypto_engine_t *)1, (cis_key_service_t *)1,
+    return cis_issuance_service_issue_sm2(&fake_database,
+        &fake_crypto, &fake_key_service,
         find_key, insert_certificate, store_certificate, remove_certificate,
         check_issuer, validate_csr, after_insert, record_audit,
         &test_state, &test_state, &request, output, error);

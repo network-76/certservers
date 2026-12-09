@@ -5,7 +5,7 @@
  */
 
 #include "certservers/modules/audit/ports/audit.h"
-#include "certservers/db/statement.h"
+#include "certservers/platform/database/statement.h"
 
 #include <stdio.h>
 #include <string.h>

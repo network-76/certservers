@@ -147,6 +147,36 @@ cleanup:
         certificate_file_error(error, CIS_ERR_IO, "certificate.storage.store_failed");
     return status;
 }
+/* 按严格 UUID 文件名删除证书文件；unlinkat 不会跟随最终路径的符号链接。 */
+cis_status_t cis_certificate_file_remove(const char *directory,
+    const char *certificate_id, cis_error_t *error)
+{
+    char name[48];
+    int dirfd;
+    if (!certificate_file_id_valid(certificate_id)) {
+        certificate_file_error(error, CIS_ERR_INVALID_ARGUMENT,
+                               "certificate.storage.remove_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    dirfd = certificate_file_open_directory(directory, error);
+    if (dirfd < 0) return error != NULL ? error->code : CIS_ERR_PERMISSION_DENIED;
+    (void)snprintf(name, sizeof(name), "%s.der", certificate_id);
+    if (unlinkat(dirfd, name, 0) != 0 && errno != ENOENT) {
+        close(dirfd);
+        certificate_file_error(error, CIS_ERR_INTERNAL,
+                               "certificate.storage.remove_failed");
+        return CIS_ERR_INTERNAL;
+    }
+    if (fsync(dirfd) != 0) {
+        close(dirfd);
+        certificate_file_error(error, CIS_ERR_INTERNAL,
+                               "certificate.storage.directory_sync_failed");
+        return CIS_ERR_INTERNAL;
+    }
+    close(dirfd);
+    certificate_file_error(error, CIS_OK, "ok");
+    return CIS_OK;
+}
 /* 读取文件前检查常规文件类型、文件大小和无符号链接约束。 */
 cis_status_t cis_certificate_file_load(const char *directory,
     const char *certificate_id, cis_mut_bytes_t *der, cis_error_t *error)

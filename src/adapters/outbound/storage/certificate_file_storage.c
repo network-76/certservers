@@ -61,8 +61,9 @@ static cis_status_t certificate_file_compare(int dirfd, const char *name,
     struct stat info;
     size_t offset = 0U;
     int fd = openat(dirfd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        info.st_size < 0 || (size_t)info.st_size != expected.len) {
+    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_uid != geteuid() ||
+        (info.st_mode & 0077) != 0 || info.st_size < 0 ||
+        (size_t)info.st_size != expected.len) {
         if (fd >= 0) close(fd);
         certificate_file_error(error, CIS_ERR_CONFLICT,
                                "certificate.storage.id_conflict");
@@ -70,6 +71,7 @@ static cis_status_t certificate_file_compare(int dirfd, const char *name,
     }
     while (offset < expected.len) {
         ssize_t count = read(fd, buffer + offset, expected.len - offset);
+        if (count < 0 && errno == EINTR) continue;
         if (count <= 0) {
             close(fd);
             certificate_file_error(error, CIS_ERR_INTERNAL,
@@ -95,7 +97,7 @@ cis_status_t cis_certificate_file_store(const char *directory,
     uint8_t random[8];
     struct stat info;
     size_t offset = 0U;
-    int dirfd = -1, fd = -1;
+    int dirfd = -1, fd = -1, temp_created = 0, linked = 0;
     temp_name[0] = '\0';
     cis_status_t status = CIS_ERR_IO;
     if (!certificate_file_id_valid(certificate_id) || der.data == NULL ||
@@ -120,8 +122,10 @@ cis_status_t cis_certificate_file_store(const char *directory,
     fd = openat(dirfd, temp_name,
                 O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) goto cleanup;
+    temp_created = 1;
     while (offset < der.len) {
         ssize_t count = write(fd, der.data + offset, der.len - offset);
+        if (count < 0 && errno == EINTR) continue;
         if (count <= 0) goto cleanup;
         offset += (size_t)count;
     }
@@ -134,13 +138,20 @@ cis_status_t cis_certificate_file_store(const char *directory,
         }
         goto cleanup;
     }
-    if (unlinkat(dirfd, temp_name, 0) != 0 || fsync(dirfd) != 0) goto cleanup;
+    linked = 1;
+    if (unlinkat(dirfd, temp_name, 0) == 0) temp_created = 0;
+    if (temp_created || fsync(dirfd) != 0) {
+        status = CIS_ERR_OUTCOME_UNKNOWN;
+        certificate_file_error(error, status,
+                               "certificate.storage.directory_sync_unknown");
+        goto cleanup;
+    }
     status = CIS_OK;
     certificate_file_error(error, CIS_OK, "ok");
 cleanup:
     if (fd >= 0) close(fd);
     if (dirfd >= 0) {
-        if (temp_name[0] != '\0') (void)unlinkat(dirfd, temp_name, 0);
+        if (temp_created && temp_name[0] != '\0') (void)unlinkat(dirfd, temp_name, 0);
         close(dirfd);
     }
     if (status != CIS_OK && (error == NULL || error->code == CIS_OK))
@@ -197,8 +208,9 @@ cis_status_t cis_certificate_file_load(const char *directory,
     (void)snprintf(name, sizeof(name), "%s.der", certificate_id);
     fd = openat(dirfd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     close(dirfd);
-    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) ||
-        info.st_size <= 0 || (size_t)info.st_size > der->capacity ||
+    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_uid != geteuid() ||
+        (info.st_mode & 0077) != 0 || info.st_size <= 0 ||
+        (size_t)info.st_size > der->capacity ||
         (size_t)info.st_size > CIS_CRYPTO_X509_CERTIFICATE_DER_MAX) {
         if (fd >= 0) close(fd);
         certificate_file_error(error, CIS_ERR_INTEGRITY,
@@ -207,6 +219,7 @@ cis_status_t cis_certificate_file_load(const char *directory,
     }
     while (offset < (size_t)info.st_size) {
         ssize_t count = read(fd, der->data + offset, (size_t)info.st_size - offset);
+        if (count < 0 && errno == EINTR) continue;
         if (count <= 0) {
             close(fd);
             memset(der->data, 0, der->capacity);

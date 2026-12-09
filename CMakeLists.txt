@@ -691,7 +691,7 @@ if(CERTSERVERS_WITH_TONGSUO)
 
     # 请求级会话中间件统一验证 Cookie、创建主体句柄并执行 CSRF 防护。
     add_library(cis_api_session STATIC src/api/session_middleware.c)
-    target_include_directories(cis_api_session PUBLIC include)
+    target_include_directories(cis_api_session PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_api_session PUBLIC cis_runtime_authentication "${TONGSUO_CRYPTO_LIBRARY}")
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_session PRIVATE -Wall -Wextra -Wpedantic)
@@ -700,7 +700,7 @@ if(CERTSERVERS_WITH_TONGSUO)
         src/api/admin_access.c
         src/api/admin_access_query.c
     )
-    target_include_directories(cis_api_admin_access PUBLIC include PRIVATE src/api)
+    target_include_directories(cis_api_admin_access PUBLIC include PRIVATE src/api "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(cis_api_admin_access PUBLIC
         cis_runtime_authentication cis_api_authorization
     )

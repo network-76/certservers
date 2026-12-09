@@ -49,6 +49,11 @@ typedef struct {
 cis_status_t cis_key_repository_find(cis_db_txn_t *txn, cis_str_view_t key_id,
                                      cis_key_record_buffer_t *out_record,
                                      cis_error_t *error);
+/* 分页列出密钥元数据；筛选视图为空时表示不过滤。 */
+cis_status_t cis_key_repository_list(
+    cis_db_txn_t *txn, cis_str_view_t key_usage, cis_str_view_t lifecycle_state,
+    uint64_t offset, cis_key_record_buffer_t *records, size_t capacity,
+    size_t *out_count, cis_error_t *error);
 
 /* 插入密钥元数据；key_id 必须为新生成且从未使用的标识。 */
 typedef cis_status_t (*cis_key_repository_insert_fn)(

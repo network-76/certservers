@@ -132,6 +132,16 @@ int main(void)
     status = cis_issuer_repository_update_instance_state(
         txn, view_of(issuer_id), view_of("DRAFT"), view_of("KEY_READY"), &error);
     if (status != CIS_OK) goto cleanup;
+    /* 旧 expected_state 对合法迁移也必须触发 CAS 冲突。 */
+    status = cis_issuer_repository_update_instance_state(
+        txn, view_of(issuer_id), view_of("DRAFT"), view_of("KEY_READY"), &error);
+    if (status != CIS_ERR_CONFLICT) {
+        error.code = CIS_ERR_INTEGRITY;
+        (void)snprintf(error.message_key, sizeof(error.message_key), "%s",
+                       "issuance.integration.state_cas_not_enforced");
+        goto cleanup;
+    }
+    memset(&error, 0, sizeof(error));
     /* 写入完整公开证书记录，随后绑定为签发实例自己的签发证书。 */
     memset(&certificate, 0, sizeof(certificate));
     certificate.certificate_id = view_of(certificate_id);

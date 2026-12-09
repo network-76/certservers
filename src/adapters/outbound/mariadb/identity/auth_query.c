@@ -3,7 +3,7 @@
  * 本文件只读取统一主体表；不读取或返回密码哈希、会话令牌等认证秘密。
  * 字符串列视图仅在当前行回调期间有效，回调不得保存底层指针。
  */
-#include "certservers/repository/auth_query.h"
+#include "certservers/modules/identity/ports/auth_query.h"
 #include "certservers/platform/database/statement.h"
 #include <stdio.h>
 #include <string.h>

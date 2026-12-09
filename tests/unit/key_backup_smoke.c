@@ -178,9 +178,11 @@ int main(void)
         memcmp(output.data, private_key, output.len) != 0) return 3;
     if (cis_key_backup_begin_destroy((cis_db_txn_t *)1, repository_update,
         stored_record.backup_id, &error) != CIS_OK) return 4;
-    if (cis_key_backup_finish_destroy((cis_db_txn_t *)1, &storage, repository_update,
-        stored_record.backup_id, stored_record.storage_locator, &error) != CIS_OK) return 5;
-    if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 6;
+    if (cis_key_backup_remove_storage(&storage, stored_record.storage_locator,
+        &error) != CIS_OK) return 5;
+    if (cis_key_backup_finish_destroy((cis_db_txn_t *)1, repository_update,
+        stored_record.backup_id, &error) != CIS_OK) return 6;
+    if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 7;
     (void)printf("key backup lifecycle ready\n");
     return 0;
 }

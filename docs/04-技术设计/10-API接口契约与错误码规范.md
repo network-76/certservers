@@ -124,7 +124,7 @@ message 是可展示的简要说明；details 仅包含可安全披露的字段�
 | 登录 | POST /api/v1/auth/login | LDAP 人员或本地管理员登录 |
 | 注销 | POST /api/v1/auth/logout | 注销当前会话 |
 | 审计事件 | GET /api/v1/audit/events | 按权限分页查询审计事件 |
-| 当前会话 | GET /api/v1/auth/session | 查询当前会话认证状态（首版返回 authenticated 布尔值） |
+| 当前会话 | GET /api/v1/auth/session | 查询当前会话主体展示信息和角色分配摘要 |
 | 目录人员 | GET /api/v1/directory/persons | 查询同步人员 |
 | 目录设备 | GET /api/v1/directory/devices | 查询当前用户可见设备 |
 | 可申请网络 | GET /api/v1/authorization/networks | 获取当前主体可申请网络 |
@@ -211,7 +211,7 @@ LDAP、密码服务等依赖故障应返回稳定错误码和可重试提示，�
 
 - `POST /api/v1/auth/login` 请求 JSON 字段为 `provider`（`local` 或 `directory`）、`login_name`、`password`；未知字段、重复字段、缺失字段、非法转义和尾随逗号均拒绝。登录必须提供与 Host 同源的 HTTPS `Origin`。
 - 登录成功只返回 `data.authenticated=true`，会话令牌不进入 JSON；通过 `cis_session` Cookie 返回，属性为 `Secure; HttpOnly; SameSite=Strict; Path=/api/v1`，Max-Age 与服务端会话绝对有效期一致。另设置非 HttpOnly 的 `cis_csrf` Cookie，供前端读取。
-- `GET /api/v1/auth/session` 从会话 Cookie 认证当前请求，返回认证状态；每次请求重新加载主体句柄并在响应前释放。当前接口不暴露数据库主体主键或内部授权数据。
+- `GET /api/v1/auth/session` 从会话 Cookie 认证当前请求，返回认证状态、主体类型、显示名及当前有效角色分配摘要；每次请求重新加载主体句柄并在响应前释放，不暴露数据库主体主键、目录稳定标识或授权版本。
 - `POST /api/v1/auth/logout` 必须同时校验 HTTPS 同源 Origin、`cis_csrf` Cookie 与 `X-CIS-CSRF` 请求头；CSRF 值采用常量时间比较。成功后撤销服务端会话并清除两个 Cookie。
 - Cookie 均为 host-only，不设置 Domain。会话令牌不写日志，不进入 URL 或 JSON；登录失败统一映射为认证失败，不区分本地账号、目录账号和密码错误细节。
 
@@ -226,3 +226,10 @@ LDAP、密码服务等依赖故障应返回稳定错误码和可重试提示，�
 - `audit.event.read` 全局权限由审计查询应用服务检查；HTTP 层不得根据角色名称自行放行。权限拒绝返回 403，未认证返回 401。
 - 查询成功后，应用服务在独立事务记录 `audit.query`；拒绝时尽力记录 `audit.query.denied`。查询访问审计写入失败时应用服务失败关闭。
 - 响应只包含事件 DTO 字段，不返回数据库内部列、主体内部句柄或敏感凭据。metadata 作为 JSON 值输出，不进行二次字符串化；无 metadata 时返回 `null`。响应受 HTTP 64 KiB 上限约束，客户端可减小 page_size 避免单页响应过大。
+
+
+### 10.3 当前会话安全展示 DTO
+
+`GET /api/v1/auth/session` 返回 `principal_type`、`display_name` 和 `roles`。主体类型：1 本地管理员、2 目录人员、3 内部服务。显示名不存在时为 JSON `null`。角色数组仅包含当前启用、在有效期内且所属角色启用的分配，每项包含角色代码、显示名称、范围类型和范围对象标识。范围类型：1 全局、2 AS 网络、3 目录组。
+
+DTO 不返回主体数据库主键、目录稳定身份标识、授权版本、会话记录 ID、权限内部主键或凭据。主体行通过 READ COMMITTED 写事务 `SELECT FOR UPDATE` 锁定，核对请求句柄中的授权版本后读取角色列表；授权变更必须递增同一主体授权版本，因此主体信息与角色分配在同一锁保护下保持一致。角色分配最多返回 32 项；超出上限不截断，按失败关闭处理。

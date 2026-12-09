@@ -427,6 +427,7 @@ cleanup:
 
 typedef struct {
     cis_auth_session_view_t *view;
+    uint64_t expected_authz_version;
 } session_view_context_t;
 
 /* 复制主体公开展示字段；不保留 Repository 回调期间有效的数据库视图。 */
@@ -438,7 +439,8 @@ static cis_status_t session_view_principal(
     cis_auth_session_view_t *view;
     if (record == NULL || context == NULL || context->view == NULL ||
         record->principal_type < 1U || record->principal_type > 3U ||
-        record->enabled != 1U) {
+        record->enabled != 1U ||
+        record->authz_version != context->expected_authz_version) {
         session_app_error(error, CIS_ERR_INVALID_STATE,
                           "auth_session.principal_not_available");
         return CIS_ERR_INVALID_STATE;
@@ -504,11 +506,10 @@ cis_status_t cis_auth_session_describe(
     cis_auth_session_view_t *out_view,
     cis_error_t *out_error)
 {
-    const cis_db_txn_options_t options = {1U, CIS_DB_ISOLATION_READ_COMMITTED};
+    const cis_db_txn_options_t options = {0U, CIS_DB_ISOLATION_READ_COMMITTED};
     cis_db_txn_t *txn = NULL;
     session_view_context_t context;
     uint64_t principal_id = 0U, expected_version = 0U;
-    session_principal_state_t state = {0U, 0U, 0U};
     cis_status_t status;
     if (out_view != NULL) memset(out_view, 0, sizeof(*out_view));
     if (service == NULL || principal == NULL || out_view == NULL) {
@@ -522,16 +523,9 @@ cis_status_t cis_auth_session_describe(
     status = cis_db_txn_begin(service->db, &options, &txn, out_error);
     if (status != CIS_OK) return status;
     context.view = out_view;
-    status = cis_auth_repository_get_principal(
+    context.expected_authz_version = expected_version;
+    status = cis_auth_repository_get_principal_for_update(
         txn, principal_id, session_view_principal, &context, out_error);
-    if (status == CIS_OK)
-        status = cis_auth_repository_get_principal(
-            txn, principal_id, session_copy_principal, &state, out_error);
-    if (status == CIS_OK && state.authz_version != expected_version) {
-        session_app_error(out_error, CIS_ERR_INVALID_STATE,
-                          "auth_session.authorization_changed");
-        status = CIS_ERR_INVALID_STATE;
-    }
     if (status == CIS_OK)
         status = cis_auth_repository_list_principal_roles(
             txn, principal_id, session_view_role, &context, out_error);

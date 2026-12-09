@@ -187,7 +187,7 @@ HTTP 响应结构增加有界业务响应头数组，最多 8 项。路由可通
 
 启用铜锁构建时，`cis_api_authentication` 静态库提供登录、注销和当前会话路由，并由主路由在健康检查之前分派。登录 JSON 只接受 `provider`、`login_name`、`password` 三个字符串字段，provider 为 `local` 或 `directory`。密码解析支持 JSON 转义及 Unicode 代理对，密码缓冲区在请求结束时清理。登录要求 HTTPS 同源 Origin；会话令牌通过 `cis_session` Secure/HttpOnly/SameSite=Strict Cookie 交付，Max-Age 与服务端绝对有效期一致；CSRF Cookie 为非 HttpOnly。注销要求同源 Origin 和 Cookie/请求头双提交 CSRF 值常量时间相等。当前会话接口每次调用会重新验证 Cookie 中的会话令牌，并释放请求级主体句柄。
 
-当前会话 API 首版仅返回 `authenticated` 布尔值，不暴露内部主体主键；用户显示名、主体类型和角色/权限摘要待安全 DTO 与授权查询服务完成后扩展。无铜锁构建不包含认证 HTTP 路由，readiness 继续失败关闭。
+当前会话 API 返回认证状态、主体类型、显示名和当前有效角色分配摘要；主体行在 READ COMMITTED 写事务中锁定并核对授权版本后读取角色，避免并发授权变更造成不一致；不暴露主体数据库主键、目录稳定身份标识、授权版本或凭据。角色摘要最多返回 32 项，超限失败关闭。无铜锁构建不包含认证 HTTP 路由，readiness 继续失败关闭。
 
 
 ## 14. 审计查询 HTTP API 接入
@@ -196,4 +196,4 @@ HTTP 响应结构增加有界业务响应头数组，最多 8 项。路由可通
 
 查询支持页大小、UTC 毫秒时间范围、主体类型/标识、操作代码、对象类型/标识、结果代码和复合游标。严格拒绝未知/重复参数、非法百分号编码、控制字符、数值溢出及不完整游标。响应采用固定容量 JSON 序列化；metadata 以 JSON 值形式输出。审计查询权限拒绝映射为 403，未认证映射为 401，依赖故障映射为 503。客户端地址只读取 Nginx 注入的唯一 `X-Real-IP`，并通过 IPv4/IPv6 格式校验；Unix Socket 对端标记不作为浏览器 IP。审计查询访问成功/拒绝事件由应用服务按既定事务语义写入。
 
-业务授权中间件、当前会话主体展示 DTO、schema 版本就绪检查仍未完成，readiness 继续保持 503。
+业务授权中间件、schema 版本就绪检查仍未完成，readiness 继续保持 503。

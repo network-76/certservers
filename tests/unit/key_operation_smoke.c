@@ -186,33 +186,33 @@ int main(void)
         &service, CIS_CRYPTO_KEY_USAGE_SIGN,
         (cis_str_view_t){"CERTIFICATE_REQUEST", 19U},
         (cis_str_view_t){"request-auto", 12U},
-        &prepared, &error) != CIS_OK) return 1;
+        &prepared, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 1 (lock_count=%u)\\n", lock_count); return 1; }
     key_id = prepared.key_id;
-    if (key_id.value[14] != '4' || key_id.value[19] != '8') return 2;
+    if (key_id.value[14] != '4' || key_id.value[19] != '8') { (void)printf("key operation smoke failed at step 2 (lock_count=%u)\\n", lock_count); return 2; }
     if (cis_key_service_persist_prepared(
-        (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) return 3;
+        (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 3 (lock_count=%u)\\n", lock_count); return 3; }
     cis_key_service_prepared_clear(&prepared);
-    if (insert_count != 1U) return 4;
+    if (insert_count != 1U) { (void)printf("key operation smoke failed at step 4 (lock_count=%u)\\n", lock_count); return 4; }
     memset(&record, 0, sizeof(record));
     if (cis_key_service_load_record((cis_db_txn_t *)1,
-        (cis_str_view_t){key_id.value, 36U}, fake_find, &record, &error) != CIS_OK) return 5;
+        (cis_str_view_t){key_id.value, 36U}, fake_find, &record, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 5 (lock_count=%u)\\n", lock_count); return 5; }
     if (cis_key_service_sign_loaded(&service,
         (cis_str_view_t){key_id.value, 36U}, &record,
         (cis_bytes_view_t){message_value, sizeof(message_value)},
-        &signature, &error) != CIS_OK) return 6;
-    if (signature.len != 1U || signature.data[0] != 0x7aU) return 7;
+        &signature, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 6 (lock_count=%u)\\n", lock_count); return 6; }
+    if (signature.len != 1U || signature.data[0] != 0x7aU) { (void)printf("key operation smoke failed at step 7 (lock_count=%u)\\n", lock_count); return 7; }
     memset(&record, 0, sizeof(record));
     if (cis_key_service_load_record((cis_db_txn_t *)1,
-        (cis_str_view_t){key_id.value, 36U}, fake_find, &record, &error) != CIS_OK) return 8;
+        (cis_str_view_t){key_id.value, 36U}, fake_find, &record, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 8 (lock_count=%u)\\n", lock_count); return 8; }
     if (cis_key_service_verify_loaded(&service,
         (cis_str_view_t){key_id.value, 36U}, &record,
         (cis_bytes_view_t){message_value, sizeof(message_value)},
-        (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) return 9;
-    if (lock_count != 2U) return 10;
+        (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 9 (lock_count=%u)\\n", lock_count); return 9; }
+    if (lock_count != 2U) { (void)printf("key operation smoke failed at step 10 (lock_count=%u)\\n", lock_count); return 10; }
     if (cis_key_service_destroy_software((cis_db_txn_t *)1,
         (cis_str_view_t){key_id.value, 36U}, fake_find,
-        fake_destroy_guard, fake_destroy_material, &error) != CIS_OK) return 11;
-    if (destroy_count != 1U) return 12;
+        fake_destroy_guard, fake_destroy_material, &error) != CIS_OK) { (void)printf("key operation smoke failed at step 11 (lock_count=%u)\\n", lock_count); return 11; }
+    if (destroy_count != 1U) { (void)printf("key operation smoke failed at step 12 (lock_count=%u)\\n", lock_count); return 12; }
     (void)printf("key operation workflow ready\n");
     return 0;
 }

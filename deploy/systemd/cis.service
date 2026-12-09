@@ -23,7 +23,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/certservers /run/cis
+ReadWritePaths=/var/lib/certservers /run
 UMask=0027
 
 [Install]

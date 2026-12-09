@@ -215,6 +215,8 @@ int main(void)
         NULL, &error) != CIS_ERR_INVALID_ARGUMENT) return 14;
     if (cis_key_backup_service_destroy_copy(NULL, NULL, NULL, NULL,
         (cis_str_view_t){NULL, 0U}, &error) != CIS_ERR_INVALID_ARGUMENT) return 15;
+    if (cis_key_backup_service_destroy_all_for_key(NULL, NULL, NULL, NULL,
+        NULL, NULL, (cis_str_view_t){NULL, 0U}, &error) != CIS_ERR_INVALID_ARGUMENT) return 16;
     (void)printf("key backup lifecycle ready\n");
     return 0;
 }

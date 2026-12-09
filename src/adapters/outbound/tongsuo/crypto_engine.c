@@ -451,8 +451,12 @@ static int tongsuo_validate_san_extension(X509_EXTENSION *extension)
             GENERAL_NAMES_free(names);
             return 0;
         }
+        if (value == NULL) {
+            GENERAL_NAMES_free(names);
+            return 0;
+        }
         length = ASN1_STRING_length(value);
-        if (value == NULL || length <= 0 || length > 253 ||
+        if (length <= 0 || length > 253 ||
             (name->type != GEN_IPADD &&
              memchr(ASN1_STRING_get0_data(value), 0, (size_t)length) != NULL) ||
             (name->type == GEN_IPADD && length != 4 && length != 16)) {
@@ -505,6 +509,7 @@ static cis_status_t tongsuo_inspect_sm2_csr(
         tongsuo_engine_error(error, status, "crypto.tongsuo.csr.signature_algorithm_unsupported");
         goto cleanup;
     }
+    (void)key_nid;
     extensions = X509_REQ_get_extensions(request);
     count = extensions == NULL ? 0 : sk_X509_EXTENSION_num(extensions);
     for (i = 0; i < count; ++i) {
@@ -588,6 +593,7 @@ static cis_status_t tongsuo_create_sm2_csr(
     EVP_PKEY *private_key = NULL;
     X509_NAME *subject = NULL;
     X509_EXTENSION *san_extension = NULL;
+    STACK_OF(X509_EXTENSION) *request_extensions = NULL;
     X509_REQ *request = NULL;
     unsigned char *output_cursor;
     int encoded_length;
@@ -623,13 +629,23 @@ static cis_status_t tongsuo_create_sm2_csr(
         }
     }
     request = X509_REQ_new();
+    if (san_extension != NULL) {
+        X509_EXTENSION *san_copy;
+        request_extensions = sk_X509_EXTENSION_new_null();
+        san_copy = X509_EXTENSION_dup(san_extension);
+        if (request_extensions == NULL || san_copy == NULL ||
+            sk_X509_EXTENSION_push(request_extensions, san_copy) == 0) {
+            X509_EXTENSION_free(san_copy);
+            tongsuo_engine_error(error, CIS_ERR_RESOURCE_EXHAUSTED,
+                                 "crypto.tongsuo.csr.extension_allocation_failed");
+            goto cleanup;
+        }
+    }
     if (request == NULL || X509_REQ_set_version(request, 0L) != 1 ||
         X509_REQ_set_subject_name(request, subject) != 1 ||
         X509_REQ_set_pubkey(request, private_key) != 1 ||
-        (san_extension != NULL && X509_REQ_add_extensions(request,
-            ({ STACK_OF(X509_EXTENSION) *tmp = sk_X509_EXTENSION_new_null();
-               if (tmp != NULL) sk_X509_EXTENSION_push(tmp, san_extension);
-               tmp; })) != 1) ||
+        (request_extensions != NULL &&
+         X509_REQ_add_extensions(request, request_extensions) != 1) ||
         X509_REQ_sign(request, private_key, EVP_sm3()) <= 0) {
         tongsuo_engine_error(error, status, "crypto.tongsuo.csr.create_failed");
         goto cleanup;
@@ -655,6 +671,7 @@ cleanup:
         csr_der->len = 0U;
     }
     X509_REQ_free(request);
+    sk_X509_EXTENSION_pop_free(request_extensions, X509_EXTENSION_free);
     X509_EXTENSION_free(san_extension);
     X509_NAME_free(subject);
     EVP_PKEY_free(private_key);
@@ -777,7 +794,6 @@ static cis_status_t tongsuo_issue_x509_sm2(
                                          request->issuer_certificate_der.data;
     EVP_PKEY *issuer_key = NULL;
     EVP_PKEY *subject_key = NULL;
-    EVP_PKEY *issuer_public_key = NULL;
     X509 *issuer_certificate = NULL;
     X509 *certificate = NULL;
     X509_NAME *subject = NULL;
@@ -823,8 +839,8 @@ static cis_status_t tongsuo_issue_x509_sm2(
                              request->issuer_certificate_der.len ||
             X509_check_ca(issuer_certificate) <= 0 ||
             X509_check_private_key(issuer_certificate, issuer_key) != 1 ||
-            X509_cmp_current_time(X509_get0_notBefore(issuer_certificate)) > 0 ||
-            X509_cmp_current_time(X509_get0_notAfter(issuer_certificate)) < 0) {
+            X509_cmp_current_time(X509_get0_notBefore(issuer_certificate)) >= 0 ||
+            X509_cmp_current_time(X509_get0_notAfter(issuer_certificate)) <= 0) {
             status = CIS_ERR_PERMISSION_DENIED;
             tongsuo_engine_error(error, status, "crypto.tongsuo.x509.issuer_not_valid");
             goto cleanup;
@@ -843,7 +859,6 @@ static cis_status_t tongsuo_issue_x509_sm2(
             }
             ASN1_BIT_STRING_free(issuer_usage);
         }
-        issuer_public_key = X509_get_pubkey(issuer_certificate);
     } else {
         if (EVP_PKEY_eq(issuer_key, subject_key) != 1) {
             status = CIS_ERR_PERMISSION_DENIED;
@@ -908,7 +923,6 @@ cleanup:
         OPENSSL_cleanse(certificate_der->data, certificate_der->capacity);
         certificate_der->len = 0U;
     }
-    EVP_PKEY_free(issuer_public_key);
     EVP_PKEY_free(subject_key);
     EVP_PKEY_free(issuer_key);
     X509_free(issuer_certificate);

@@ -35,6 +35,137 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 enable_testing()
+
+# 密码服务公共接口与提供者无关的分发逻辑。
+add_library(cis_crypto_engine STATIC src/modules/crypto/crypto_engine.c)
+target_include_directories(cis_crypto_engine PUBLIC include)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_crypto_engine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(crypto_engine_smoke tests/unit/crypto_engine_smoke.c)
+target_link_libraries(crypto_engine_smoke PRIVATE cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(crypto_engine_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME crypto_engine_smoke COMMAND crypto_engine_smoke)
+
+# 密钥管理应用层：软件私钥在线保护、生成编排及 MariaDB 元数据持久化。
+add_library(cis_key_protection STATIC
+    src/modules/key/key_protection.c
+    src/modules/key/online_protector.c
+)
+target_include_directories(cis_key_protection PUBLIC include)
+target_link_libraries(cis_key_protection PUBLIC cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_protection PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_library(cis_key_service STATIC
+    src/modules/key/key_service.c
+    src/modules/key/key_operation.c
+)
+target_include_directories(cis_key_service PUBLIC include)
+target_link_libraries(cis_key_service PUBLIC cis_crypto_engine cis_key_protection)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_service PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+
+add_library(cis_systemd_credential_protector STATIC
+    src/adapters/outbound/secrets/systemd_credential.c
+)
+target_include_directories(cis_systemd_credential_protector PUBLIC include)
+target_link_libraries(cis_systemd_credential_protector PUBLIC cis_key_protection)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_systemd_credential_protector PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(systemd_credential_smoke tests/unit/systemd_credential_smoke.c)
+target_link_libraries(systemd_credential_smoke PRIVATE cis_systemd_credential_protector)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(systemd_credential_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME systemd_credential_smoke COMMAND systemd_credential_smoke)
+
+
+add_executable(key_service_smoke tests/unit/key_service_smoke.c)
+target_link_libraries(key_service_smoke PRIVATE cis_key_service)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_service_smoke COMMAND key_service_smoke)
+
+add_executable(key_operation_smoke tests/unit/key_operation_smoke.c)
+target_link_libraries(key_operation_smoke PRIVATE cis_key_service)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_operation_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_operation_smoke COMMAND key_operation_smoke)
+
+
+add_library(cis_key_recovery STATIC src/modules/key/key_recovery.c)
+target_include_directories(cis_key_recovery PUBLIC include)
+target_link_libraries(cis_key_recovery PUBLIC cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_recovery PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(key_recovery_smoke tests/unit/key_recovery_smoke.c)
+target_link_libraries(key_recovery_smoke PRIVATE cis_key_recovery)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_recovery_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_recovery_smoke COMMAND key_recovery_smoke)
+
+add_library(cis_key_backup STATIC src/modules/key/key_backup.c)
+target_include_directories(cis_key_backup PUBLIC include)
+target_link_libraries(cis_key_backup PUBLIC cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_backup PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(key_backup_smoke tests/unit/key_backup_smoke.c)
+target_link_libraries(key_backup_smoke PRIVATE cis_key_backup)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_backup_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_backup_smoke COMMAND key_backup_smoke)
+
+add_library(cis_filesystem_key_backup_storage STATIC
+    src/adapters/outbound/storage/filesystem_key_backup.c
+)
+target_include_directories(cis_filesystem_key_backup_storage PUBLIC include)
+target_link_libraries(cis_filesystem_key_backup_storage PUBLIC cis_key_backup)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_filesystem_key_backup_storage PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(filesystem_backup_storage_smoke tests/unit/filesystem_backup_storage_smoke.c)
+target_link_libraries(filesystem_backup_storage_smoke PRIVATE cis_filesystem_key_backup_storage)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(filesystem_backup_storage_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME filesystem_backup_storage_smoke COMMAND filesystem_backup_storage_smoke)
+
+
+
+add_library(cis_key_identifier STATIC src/modules/key/key_identifier.c)
+target_include_directories(cis_key_identifier PUBLIC include)
+target_link_libraries(cis_key_identifier PUBLIC cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_identifier PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(key_identifier_smoke tests/unit/key_identifier_smoke.c)
+target_link_libraries(key_identifier_smoke PRIVATE cis_key_identifier)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_identifier_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_identifier_smoke COMMAND key_identifier_smoke)
+target_link_libraries(cis_key_backup PUBLIC cis_key_identifier)
+target_link_libraries(cis_key_service PUBLIC cis_key_identifier)
+
+
+
+
+
 add_test(NAME runtime_smoke COMMAND cis --self-test)
 set_tests_properties(runtime_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "cis runtime foundation ready"
@@ -83,6 +214,17 @@ add_executable(public_header_smoke
     tests/unit/public_header_api_authorization.c
     tests/unit/public_header_auth_management.c
     tests/unit/public_header_admin_access.c
+    tests/unit/public_header_crypto_engine.c
+    tests/unit/public_header_key_repository.c
+    tests/unit/public_header_online_protector.c
+    tests/unit/public_header_key_protection.c
+    tests/unit/public_header_sdf_provider.c
+    tests/unit/public_header_key_service.c
+    tests/unit/public_header_key_recovery.c
+    tests/unit/public_header_key_identifier.c
+    tests/unit/public_header_systemd_credential.c
+    tests/unit/public_header_key_backup.c
+    tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -138,6 +280,7 @@ add_test(NAME password_hash_config_smoke COMMAND password_hash_config_smoke)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MARIADB REQUIRED IMPORTED_TARGET libmariadb)
 find_package(Threads REQUIRED)
+
 
 # HTTP 接入层仅依赖 POSIX Unix 域套接字与 pthread，不引入额外 Web 框架依赖。
 add_library(cis_platform_http STATIC
@@ -263,6 +406,27 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 target_link_libraries(cis_platform_database PUBLIC PkgConfig::MARIADB Threads::Threads)
+
+add_library(cis_key_repository_mariadb STATIC
+    src/adapters/outbound/mariadb/key/key_repository.c
+)
+target_include_directories(cis_key_repository_mariadb PUBLIC include)
+target_link_libraries(cis_key_repository_mariadb PUBLIC cis_platform_database)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_repository_mariadb PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+
+add_library(cis_key_backup_repository_mariadb STATIC
+    src/adapters/outbound/mariadb/key/key_backup_repository.c
+)
+target_include_directories(cis_key_backup_repository_mariadb PUBLIC include)
+target_link_libraries(cis_key_backup_repository_mariadb PUBLIC cis_platform_database)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_backup_repository_mariadb PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -556,6 +720,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
 endif()
 
 install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
+install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
 
     # 身份认证应用服务通过密码派生端口调用适配器，不受铜锁构建选项控制。
     add_library(cis_authentication STATIC
@@ -688,8 +853,38 @@ if(CERTSERVERS_WITH_TONGSUO)
         target_compile_options(cis_password_hash_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
-    target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)
+
+    # 证书业务密码提供者：铜锁 SM2 密钥生成及 SM2/SM3 签名验签。
+    add_library(cis_crypto_tongsuo STATIC src/adapters/outbound/tongsuo/crypto_engine.c)
+    target_include_directories(cis_crypto_tongsuo PUBLIC include PRIVATE "${TONGSUO_INCLUDE_DIR}")
+    target_link_libraries(cis_crypto_tongsuo PUBLIC cis_crypto_engine "${TONGSUO_CRYPTO_LIBRARY}")
+    set_target_properties(cis_crypto_tongsuo PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_crypto_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_executable(tongsuo_crypto_engine_smoke tests/tongsuo_crypto_engine_smoke.c)
+    target_link_libraries(tongsuo_crypto_engine_smoke PRIVATE cis_crypto_tongsuo)
+    set_target_properties(tongsuo_crypto_engine_smoke PROPERTIES
+        BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(tongsuo_crypto_engine_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME tongsuo_crypto_engine_smoke COMMAND tongsuo_crypto_engine_smoke)
+
+    # 启用铜锁时，将密码服务、密钥管理和认证服务接入进程级组合根。
+    target_link_libraries(cis_bootstrap PUBLIC
+        cis_runtime_authentication
+        cis_crypto_tongsuo
+        cis_key_service
+        cis_key_repository_mariadb
+        cis_key_backup
+        cis_key_backup_repository_mariadb
+        cis_filesystem_key_backup_storage
+        cis_systemd_credential_protector
+    )
 
     # 请求级会话中间件统一验证 Cookie、创建主体句柄并执行 CSRF 防护。
     add_library(cis_api_session STATIC src/api/session_middleware.c)

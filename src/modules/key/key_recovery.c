@@ -35,6 +35,14 @@ static uint8_t recovery_gf_inverse(uint8_t value)
     return result;
 }
 
+/* 使用 volatile 写入擦除离线份额和恢复秘密。 */
+static void recovery_wipe(void *buffer, size_t length)
+{
+    volatile uint8_t *bytes = (volatile uint8_t *)buffer;
+    size_t i;
+    for (i = 0U; i < length; ++i) bytes[i] = 0U;
+}
+
 /* 设置稳定错误，不记录或输出恢复份额内容。 */
 static void recovery_error(cis_error_t *error, cis_status_t status, const char *key)
 {
@@ -94,11 +102,11 @@ cis_status_t cis_key_recovery_split(
     }
     recovery_error(error, CIS_OK, "ok");
 cleanup:
-    memset(coefficients, 0, sizeof(coefficients));
-    memset(set_id, 0, sizeof(set_id));
+    recovery_wipe(coefficients, sizeof(coefficients));
+    recovery_wipe(set_id, sizeof(set_id));
     if (status != CIS_OK) {
         for (i = 0U; i < CIS_KEY_RECOVERY_SHARE_COUNT; ++i) {
-            memset(shares[i].data, 0, sizeof(shares[i].data));
+            recovery_wipe(shares[i].data, sizeof(shares[i].data));
             shares[i].len = 0U;
         }
     }
@@ -118,6 +126,8 @@ cis_status_t cis_key_recovery_reconstruct(
         recovery_error(error, CIS_ERR_INVALID_ARGUMENT, "key.recovery.reconstruct.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
+    secret->len = 0U;
+    recovery_wipe(secret->data, secret->capacity);
     if (shares[0].len < CIS_RECOVERY_HEADER_SIZE + 16U ||
         memcmp(shares[0].data, "CISR", 4U) != 0 ||
         shares[0].data[4] != CIS_RECOVERY_VERSION ||
@@ -167,4 +177,12 @@ cis_status_t cis_key_recovery_reconstruct(
     secret->len = secret_length;
     recovery_error(error, CIS_OK, "ok");
     return CIS_OK;
+}
+
+/* 安全清理一份恢复材料，防止离线份额在恢复进程内存中继续残留。 */
+void cis_key_recovery_share_clear(cis_key_recovery_share_t *share)
+{
+    if (share == NULL) return;
+    recovery_wipe(share->data, sizeof(share->data));
+    share->len = 0U;
 }

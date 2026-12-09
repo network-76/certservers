@@ -67,6 +67,7 @@ int main(void)
     cis_crypto_engine_t crypto;
     cis_online_protector_t protector;
     cis_key_service_t service;
+    cis_key_prepared_t prepared;
     cis_error_t error;
     memset(&crypto, 0, sizeof(crypto));
     crypto.generate_sm2 = fake_generate;
@@ -78,14 +79,15 @@ int main(void)
     service.crypto = &crypto;
     service.online_protector = &protector;
     service.online_protection_key_id = (cis_str_view_t){"online-primary", 14U};
-    if (cis_key_service_generate_software_sm2(
-        &service, (cis_db_txn_t *)1,
-        (cis_str_view_t){"00000000-0000-4000-8000-000000000001", 36U},
-        CIS_CRYPTO_KEY_USAGE_SIGN,
+    if (cis_key_service_prepare_software_sm2(
+        &service, CIS_CRYPTO_KEY_USAGE_SIGN,
         (cis_str_view_t){"CERTIFICATE_REQUEST", 19U},
         (cis_str_view_t){"request-1", 9U},
-        fake_insert, &error) != CIS_OK) return 1;
-    if (inserted != 1 || locked != 1) return 2;
+        &prepared, &error) != CIS_OK) return 1;
+    if (cis_key_service_persist_prepared(
+        (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) return 2;
+    cis_key_service_prepared_clear(&prepared);
+    if (inserted != 1 || locked != 1) return 3;
     (void)printf("key service workflow ready\n");
     return 0;
 }

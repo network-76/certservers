@@ -66,6 +66,23 @@ cis_status_t cis_crypto_engine_verify_sm2(
     return engine->verify_sm2(engine->context, public_der, message, signature, error);
 }
 
+
+/* 计算 SM3 摘要；输出缓冲区由调用方提供且至少容纳 32 字节。 */
+cis_status_t cis_crypto_engine_sm3_digest(cis_crypto_engine_t *engine,
+                                           cis_bytes_view_t input,
+                                           cis_mut_bytes_t *digest,
+                                           cis_error_t *error)
+{
+    if (engine == NULL || engine->sm3_digest == NULL ||
+        (input.data == NULL && input.len != 0U) ||
+        digest == NULL || digest->data == NULL || digest->capacity < 32U) {
+        crypto_engine_error(error, CIS_ERR_INVALID_ARGUMENT, "crypto.sm3.invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    digest->len = 0U;
+    return engine->sm3_digest(engine->context, input, digest, error);
+}
+
 /* 生成随机字节；输出长度与容量由调用方管理。 */
 cis_status_t cis_crypto_engine_random_bytes(cis_crypto_engine_t *engine,
                                              cis_mut_bytes_t *output,

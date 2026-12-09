@@ -15,7 +15,6 @@
 
 #define ADMIN_JSON_FIELD_MAX 12U
 #define ADMIN_JSON_VALUE_MAX 1024U
-#define ADMIN_PAGE_DEFAULT 50U
 
 typedef struct {
     char key[32];
@@ -213,6 +212,24 @@ static int admin_path(const char *target, char *path, size_t capacity)
     if (length == 0U || length >= capacity) return 0;
     memcpy(path, target, length); path[length] = '\0';
     return 1;
+}
+
+/* 将应用服务错误映射为稳定 HTTP 状态码和错误码。 */
+static void admin_status_error(cis_http_response_t *response, cis_status_t status)
+{
+    if (status == CIS_ERR_PERMISSION_DENIED)
+        admin_error(response, 403U, "PERMISSION_DENIED");
+    else if (status == CIS_ERR_INVALID_ARGUMENT)
+        admin_error(response, 400U, "INVALID_ARGUMENT");
+    else if (status == CIS_ERR_NOT_FOUND)
+        admin_error(response, 404U, "RESOURCE_NOT_FOUND");
+    else if (status == CIS_ERR_CONFLICT || status == CIS_ERR_INVALID_STATE)
+        admin_error(response, 409U, "RESOURCE_CONFLICT");
+    else if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
+             status == CIS_ERR_TIMEOUT || status == CIS_ERR_RETRYABLE ||
+             status == CIS_ERR_RESOURCE_EXHAUSTED)
+        admin_error(response, 503U, "SERVICE_UNAVAILABLE");
+    else admin_error(response, 500U, "INTERNAL_ERROR");
 }
 
 /* 解析 POST/PATCH/PUT/DELETE 管理命令并统一调用事务化应用服务。 */

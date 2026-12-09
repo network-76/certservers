@@ -933,6 +933,7 @@ if(CERTSERVERS_WITH_TONGSUO)
     target_include_directories(cis_api_key_management PUBLIC include)
     target_link_libraries(cis_api_key_management PUBLIC
         cis_api_authorization cis_key_repository_mariadb
+        cis_key_backup_repository_mariadb
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_key_management PRIVATE -Wall -Wextra -Wpedantic)

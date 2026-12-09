@@ -4,7 +4,7 @@
  * 仍由调用方负责，不能把任意请求数据直接序列化为 metadata。
  */
 
-#include "certservers/repository/audit.h"
+#include "certservers/modules/audit/ports/audit.h"
 #include "certservers/platform/database/statement.h"
 
 #include <stdio.h>

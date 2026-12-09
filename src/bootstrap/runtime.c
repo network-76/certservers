@@ -104,6 +104,7 @@ static cis_status_t bootstrap_key_management(cis_bootstrap_runtime_t *runtime,
                                              cis_error_t *error)
 {
     const char *enabled_text = cis_config_get(runtime->config, "crypto", "key_management_enabled");
+    const char *provider_name = cis_config_get(runtime->config, "crypto", "provider");
     const char *credential_name = cis_config_get(runtime->config, "crypto", "online_protection_credential");
     const char *protection_key_id = cis_config_get(runtime->config, "crypto", "online_protection_key_id");
     const char *backup_directory = cis_config_get(runtime->config, "crypto", "key_backup_directory");
@@ -138,6 +139,11 @@ static cis_status_t bootstrap_key_management(cis_bootstrap_runtime_t *runtime,
         return CIS_ERR_INVALID_ARGUMENT;
     }
     if (!enabled) return CIS_OK;
+    if (provider_name == NULL) provider_name = "tongsuo";
+    if (strcmp(provider_name, "tongsuo") != 0) {
+        bootstrap_error(error, CIS_ERR_UNSUPPORTED, "bootstrap.crypto.provider_unsupported");
+        return CIS_ERR_UNSUPPORTED;
+    }
 #ifndef CIS_WITH_TONGSUO
     bootstrap_error(error, CIS_ERR_UNSUPPORTED, "bootstrap.crypto.provider_unavailable");
     return CIS_ERR_UNSUPPORTED;

@@ -106,6 +106,20 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME key_recovery_smoke COMMAND key_recovery_smoke)
 
+add_library(cis_key_backup STATIC src/modules/key/key_backup.c)
+target_include_directories(cis_key_backup PUBLIC include)
+target_link_libraries(cis_key_backup PUBLIC cis_crypto_engine)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_backup PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(key_backup_smoke tests/unit/key_backup_smoke.c)
+target_link_libraries(key_backup_smoke PRIVATE cis_key_backup)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(key_backup_smoke PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME key_backup_smoke COMMAND key_backup_smoke)
+
+
 add_library(cis_key_identifier STATIC src/modules/key/key_identifier.c)
 target_include_directories(cis_key_identifier PUBLIC include)
 target_link_libraries(cis_key_identifier PUBLIC cis_crypto_engine)
@@ -180,6 +194,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_key_recovery.c
     tests/unit/public_header_key_identifier.c
     tests/unit/public_header_systemd_credential.c
+    tests/unit/public_header_key_backup.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -370,6 +385,17 @@ target_link_libraries(cis_key_repository_mariadb PUBLIC cis_platform_database)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_key_repository_mariadb PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+
+add_library(cis_key_backup_repository_mariadb STATIC
+    src/adapters/outbound/mariadb/key/key_backup_repository.c
+)
+target_include_directories(cis_key_backup_repository_mariadb PUBLIC include)
+target_link_libraries(cis_key_backup_repository_mariadb PUBLIC cis_platform_database)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cis_key_backup_repository_mariadb PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_platform_database PRIVATE -Wall -Wextra -Wpedantic)
@@ -823,6 +849,8 @@ if(CERTSERVERS_WITH_TONGSUO)
         cis_crypto_tongsuo
         cis_key_service
         cis_key_repository_mariadb
+        cis_key_backup
+        cis_key_backup_repository_mariadb
         cis_systemd_credential_protector
     )
 

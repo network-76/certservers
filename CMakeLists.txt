@@ -254,8 +254,9 @@ add_library(cis_application STATIC
     src/modules/authorization/application/authorization.c
     src/application/audit_query.c
     src/modules/authorization/application/admin_access.c
+    src/modules/authorization/application/admin_access_query.c
 )
-target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity)
+target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity src/modules/authorization/application)
 target_link_libraries(cis_application PUBLIC cis_mariadb_identity cis_mariadb_authorization cis_mariadb_directory cis_mariadb_network cis_mariadb_audit cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
@@ -562,7 +563,7 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
         src/modules/identity/application/auth_session.c
         src/modules/identity/application/authentication.c
     )
-    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity src/modules/authorization/application)
+    target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity)
     target_link_libraries(cis_authentication PUBLIC
         cis_mariadb_identity cis_mariadb_authorization cis_mariadb_audit cis_auth cis_identity_password_records cis_identity_config cis_directory_authentication
     )

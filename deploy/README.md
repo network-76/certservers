@@ -2,11 +2,13 @@
 
 本文说明如何在一台刚通过 `debian-13.7.0-amd64-netinst.iso` 安装、软件包较精简的 Debian 13 x86_64 虚拟机上，准备 CIS 的 C 语言开发、编译和基础测试环境。
 
-适用分支：`feature/admin-access-management`
+适用基线：远程 `main` 最新提交。功能开发应从最新 `main` 创建独立功能分支；不要再克隆已合并的历史功能分支。
 
 > 本文以当前仓库的 `CMakeLists.txt` 和 Debian 13 GitHub Actions 构建流程为准。默认只安装当前常规构建必需的依赖。MariaDB 服务端、nginx 和铜锁不是编译当前默认目标的全部必需条件，分别在需要运行服务、部署 Web 入口或启用铜锁构建时安装。
 
 ## 1. 当前项目依赖清单
+
+当前代码基线已包含签发基础能力（PR #9）及 Debian 13 CI 基础修复（PR #11）。PR #9 合并前和合并后 main push 的 Debian 13 x86_64 GitHub Actions 检查均已通过；这不替代本机真实 MariaDB、铜锁算法往返、银河麒麟 V10 ARM64、SDF 和协议互通验收。
 
 ### 1.1 必需的编译工具
 
@@ -126,9 +128,11 @@ ldconfig -p | grep -E 'libldap|liblber'
 ```bash
 mkdir -p ~/work
 cd ~/work
-git clone --branch feature/admin-access-management \
-  https://github.com/network-76/certservers.git
+git clone https://github.com/network-76/certservers.git
 cd certservers
+git fetch origin --prune
+git switch main
+git pull --ff-only origin main
 ```
 
 检查当前分支：
@@ -138,17 +142,27 @@ git branch --show-current
 git status
 ```
 
-预期分支名称：
+预期基线分支：
 
 ```text
-feature/admin-access-management
+main
 ```
 
-后续同步远程分支更新：
+开始一个新功能批次时，从已同步的 main 创建功能分支，例如：
 
 ```bash
-git pull --ff-only origin feature/admin-access-management
+git switch -c feature/certificate-delivery
 ```
+
+同步 main 更新时：
+
+```bash
+git fetch origin --prune
+git switch main
+git pull --ff-only origin main
+```
+
+若正在功能分支开发，不要直接将其切换到 main；先提交或妥善保存工作区改动，再按团队分支策略同步 main。
 
 ## 5. 配置并编译
 
@@ -374,8 +388,11 @@ sudo apt install -y ca-certificates git build-essential cmake pkg-config libmari
 
 mkdir -p ~/work
 cd ~/work
-git clone --branch feature/admin-access-management https://github.com/network-76/certservers.git
+git clone https://github.com/network-76/certservers.git
 cd certservers
+git fetch origin --prune
+git switch main
+git pull --ff-only origin main
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel 2

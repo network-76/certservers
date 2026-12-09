@@ -83,7 +83,7 @@ cis_status_t cis_key_protection_seal_private(
     status = cis_crypto_engine_sm4_gcm_encrypt(
         engine, online_key, (cis_bytes_view_t){sealed->nonce.data, sealed->nonce.len},
         aad_view, private_der, &sealed->ciphertext, &sealed->tag, error);
-    cis_crypto_secure_clear(aad_buffer, sizeof(aad_buffer));
+    key_protection_wipe(aad_buffer, sizeof(aad_buffer));
     if (status != CIS_OK) {
         cis_crypto_secure_clear(sealed->ciphertext.data, sealed->ciphertext.capacity);
         sealed->ciphertext.len = 0U;

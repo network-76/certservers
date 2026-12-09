@@ -306,6 +306,7 @@ static cis_status_t key_api_backup_list(
     const cis_auth_principal_t *principal, cis_str_view_t key_id)
 {
     cis_key_backup_record_buffer_t records[KEY_API_PAGE_MAX + 1U];
+    cis_key_list_record_t key_record;
     cis_str_view_t unused_usage, unused_state;
     char unused_usage_buffer[16] = {0}, unused_state_buffer[24] = {0};
     uint64_t offset = 0U;
@@ -320,7 +321,10 @@ static cis_status_t key_api_backup_list(
         key_api_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
     }
+    memset(&key_record, 0, sizeof(key_record));
     status = key_api_begin_query(runtime, principal, &txn, &error);
+    if (status == CIS_OK)
+        status = cis_key_repository_find_summary(txn, key_id, &key_record, &error);
     if (status == CIS_OK)
         status = cis_key_backup_repository_list_by_key(
             txn, key_id, offset, records, limit + 1U, &count, &error);

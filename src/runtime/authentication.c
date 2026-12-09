@@ -7,6 +7,7 @@
 #include <string.h>
 
 struct cis_runtime_authentication {
+    cis_db_t *db;
     cis_local_auth_service_t *local;
     cis_auth_session_service_t *session;
     cis_authentication_service_t *login;
@@ -73,6 +74,7 @@ cis_status_t cis_runtime_authentication_create(
         runtime_auth_error(out_error, CIS_ERR_RESOURCE_EXHAUSTED, "authentication.allocation_failed");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
+    runtime->db = db;
     runtime->absolute_timeout_seconds = absolute_seconds;
     status = cis_local_auth_service_create(db, password_policy, failures, lock_seconds,
                                            &runtime->local, out_error);
@@ -131,4 +133,12 @@ uint32_t cis_runtime_authentication_session_absolute_seconds(
     const cis_runtime_authentication_t *runtime)
 {
     return runtime == NULL ? 0U : runtime->absolute_timeout_seconds;
+}
+
+
+/* 返回运行时集合借用的数据库连接池；调用方不得改变其生命周期。 */
+cis_db_t *cis_runtime_authentication_database(
+    cis_runtime_authentication_t *runtime)
+{
+    return runtime == NULL ? NULL : runtime->db;
 }

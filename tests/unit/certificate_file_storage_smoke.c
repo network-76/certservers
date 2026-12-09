@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 /* 中文单元测试：验证证书文件安全目录、原子写入、幂等性和符号链接防护。 */
 #include "certservers/modules/certificate/ports/certificate_file_storage.h"
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

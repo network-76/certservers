@@ -7,10 +7,10 @@
 #include "certservers/common/error.h"
 #include "certservers/common/status.h"
 #include "certservers/platform/database/db.h"
-#include "certservers/application/authentication.h"
+#include "certservers/modules/identity/application/authentication.h"
 #include "certservers/application/audit_query.h"
-#include "certservers/application/admin_access.h"
-#include "certservers/config/password_hash.h"
+#include "certservers/modules/authorization/application/admin_access.h"
+#include "certservers/modules/identity/password_hash_config.h"
 #include "certservers/platform/config/config.h"
 #ifdef __cplusplus
 extern "C" {

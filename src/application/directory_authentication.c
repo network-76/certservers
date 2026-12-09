@@ -5,7 +5,7 @@
  */
 #define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
-#include "certservers/application/directory_authentication.h"
+#include "certservers/modules/identity/application/directory_authentication.h"
 
 #include "certservers/repository/auth.h"
 #include "certservers/repository/auth_query.h"

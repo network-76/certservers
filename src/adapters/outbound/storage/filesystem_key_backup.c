@@ -93,11 +93,14 @@ static cis_status_t filesystem_backup_write(void *context, cis_str_view_t locato
         goto cleanup;
     }
     status = filesystem_backup_write_all(file_fd, ciphertext, error);
-    if (status == CIS_OK && fsync(file_fd) != 0) {
+    if (status == CIS_OK && (fsync(file_fd) != 0 || fsync(root_fd) != 0)) {
         status = CIS_ERR_DEPENDENCY_UNAVAILABLE;
         filesystem_backup_error(error, status, "key.backup.storage.sync_failed");
     }
-    if (status != CIS_OK) (void)unlinkat(root_fd, filename, 0);
+    if (status != CIS_OK) {
+        (void)unlinkat(root_fd, filename, 0);
+        (void)fsync(root_fd);
+    }
 cleanup:
     if (file_fd >= 0) close(file_fd);
     if (root_fd >= 0) close(root_fd);
@@ -177,6 +180,12 @@ static cis_status_t filesystem_backup_remove(void *context, cis_str_view_t locat
         close(root_fd);
         filesystem_backup_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE,
                                 "key.backup.storage.remove_failed");
+        return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+    }
+    if (fsync(root_fd) != 0) {
+        close(root_fd);
+        filesystem_backup_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE,
+                                "key.backup.storage.remove_sync_failed");
         return CIS_ERR_DEPENDENCY_UNAVAILABLE;
     }
     close(root_fd);

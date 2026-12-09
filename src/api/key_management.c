@@ -288,14 +288,14 @@ static int key_api_path_backups(const char *path, cis_str_view_t *key_id)
 
 /* 输出备份副本摘要；不暴露文件定位符、封装 DEK、nonce、tag 或摘要材料。 */
 static int key_api_json_backup_record(
-    key_api_writer_t *writer, const cis_key_backup_record_buffer_t *record)
+    key_api_writer_t *writer, const cis_key_backup_list_record_t *record)
 {
     return key_api_append(writer, "{\"backup_id\":", 13U) &&
-        key_api_json_string(writer, record->record.backup_id) &&
+        key_api_json_string(writer, record->backup_id) &&
         key_api_append(writer, ",\"key_id\":", 10U) &&
-        key_api_json_string(writer, record->record.key_id) &&
+        key_api_json_string(writer, record->key_id) &&
         key_api_append(writer, ",\"lifecycle_state\":", 19U) &&
-        key_api_json_string(writer, record->record.lifecycle_state) &&
+        key_api_json_string(writer, record->lifecycle_state) &&
         key_api_append(writer, "}", 1U);
 }
 
@@ -305,7 +305,7 @@ static cis_status_t key_api_backup_list(
     cis_runtime_authentication_t *runtime,
     const cis_auth_principal_t *principal, cis_str_view_t key_id)
 {
-    cis_key_backup_record_buffer_t records[KEY_API_PAGE_MAX + 1U];
+    cis_key_backup_list_record_t records[KEY_API_PAGE_MAX + 1U];
     cis_key_list_record_t key_record;
     cis_str_view_t unused_usage, unused_state;
     char unused_usage_buffer[16] = {0}, unused_state_buffer[24] = {0};
@@ -326,7 +326,7 @@ static cis_status_t key_api_backup_list(
     if (status == CIS_OK)
         status = cis_key_repository_find_summary(txn, key_id, &key_record, &error);
     if (status == CIS_OK)
-        status = cis_key_backup_repository_list_by_key(
+        status = cis_key_backup_repository_list_summary_by_key(
             txn, key_id, offset, records, limit + 1U, &count, &error);
     if (status == CIS_OK) status = cis_api_authorization_commit(txn, &error);
     else cis_api_authorization_rollback(txn);

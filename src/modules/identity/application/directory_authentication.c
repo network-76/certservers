@@ -7,8 +7,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "certservers/modules/identity/application/directory_authentication.h"
 
-#include "certservers/repository/auth.h"
-#include "certservers/repository/auth_query.h"
+#include "certservers/modules/identity/ports/auth.h"
+#include "certservers/modules/identity/ports/auth_query.h"
 #include "principal_internal.h"
 #include "certservers/modules/identity/ports/directory_authenticator.h"
 

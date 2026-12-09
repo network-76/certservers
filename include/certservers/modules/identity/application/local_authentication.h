@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include "certservers/modules/identity/principal.h"
 #include "certservers/common/bytes.h"
-#include "certservers/config/password_hash.h"
+#include "certservers/modules/identity/password_hash_config.h"
 #include "certservers/platform/database/db.h"
 
 #ifdef __cplusplus

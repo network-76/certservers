@@ -891,6 +891,7 @@ if(CERTSERVERS_WITH_TONGSUO)
         target_compile_options(cis_crypto_tongsuo PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_executable(tongsuo_crypto_engine_smoke tests/tongsuo_crypto_engine_smoke.c)
+    target_include_directories(tongsuo_crypto_engine_smoke PRIVATE "${TONGSUO_INCLUDE_DIR}")
     target_link_libraries(tongsuo_crypto_engine_smoke PRIVATE cis_crypto_tongsuo)
     set_target_properties(tongsuo_crypto_engine_smoke PROPERTIES
         BUILD_RPATH "${TONGSUO_ROOT}/lib;${TONGSUO_ROOT}/lib64"

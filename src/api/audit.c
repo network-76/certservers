@@ -141,16 +141,18 @@ static int audit_parse_query(const char *target, cis_audit_query_filter_t *filte
         const char *equal;
         size_t pair_len = amp != NULL ? (size_t)(amp - query) : strlen(query);
         char key[32], val[1024];
-        size_t key_len, val_len;
+        size_t key_len, raw_key_len, raw_value_len, val_len;
         unsigned int bit = 0U;
         uint64_t number;
         equal = memchr(query, '=', pair_len);
         if (equal == NULL || equal == query || equal == query + pair_len - 1U)
             return 0;
-        key_len = (size_t)(equal - query);
-        if (key_len >= sizeof(key) ||
-            !audit_url_decode(query, key_len, key, sizeof(key), &key_len) ||
-            !audit_url_decode(equal + 1, pair_len - key_len - 1U,
+        raw_key_len = (size_t)(equal - query);
+        raw_value_len = pair_len - raw_key_len - 1U;
+        key_len = raw_key_len;
+        if (raw_key_len >= sizeof(key) ||
+            !audit_url_decode(query, raw_key_len, key, sizeof(key), &key_len) ||
+            !audit_url_decode(equal + 1, raw_value_len,
                               val, sizeof(val), &val_len))
             return 0;
         if (strcmp(key, "page_size") == 0) bit = 1U;

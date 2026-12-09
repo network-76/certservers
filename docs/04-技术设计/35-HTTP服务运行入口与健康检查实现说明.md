@@ -28,8 +28,11 @@ Nginx
   +-- 有界连接队列
   +-- 固定数量工作线程
   +-- API 路由回调
-       +-- GET /api/v1/health/live
-       +-- GET /api/v1/health/ready
+       +-- POST /api/v1/auth/login       (铜锁构建)
+       +-- POST /api/v1/auth/logout      (铜锁构建)
+       +-- GET  /api/v1/auth/session     (铜锁构建)
+       +-- GET  /api/v1/health/live
+       +-- GET  /api/v1/health/ready
 ```
 
 CIS 只监听 Unix 域套接字，不创建公网 TCP 监听端口。外部 TLS 由 Nginx 终止，内部 Unix Socket 不再叠加 TLS。
@@ -122,16 +125,18 @@ max_body_size = 65536
 - HTTP 请求头、Content-Length 和请求体上限校验；
 - 超时、过载响应、统一错误响应；
 - liveness/readiness 路由；
+- 铜锁构建下的本地/目录登录、注销、当前会话查询；
+- HTTPS 同源 Origin 校验、Secure/HttpOnly 会话 Cookie、双提交 CSRF 校验；
 - SIGINT/SIGTERM 停止与套接字安全清理；
 - MariaDB Unix Socket 连接池配置装载、启动前连接验证和有序关闭；
-- HTTP 集成测试覆盖正常请求、就绪失败关闭、未知路径和套接字清理。
+- HTTP 集成测试覆盖正常请求、就绪失败关闭、未知路径和套接字清理。认证 API 已接入代码，但尚未完成真实 Tongsuo/MariaDB 环境的端到端测试。
 
 尚未完成：
 
 - 数据库迁移自动执行和 schema 版本就绪检查；
 - 审计查询 HTTP 路由及更细粒度业务授权中间件；
-- HTTP 路由层调用已创建的统一登录服务；审计查询路由仍待接入；
-- 登录/注销/当前会话 API、会话 Cookie、Origin 和 CSRF 校验；
+- 审计查询路由和逐业务请求授权中间件；
+- 认证 API 的自动化端到端测试（需目标 Tongsuo/MariaDB 环境）；
 - 审计查询 API 的参数映射及 JSON 序列化；
 - 证书申请、签发、状态和管理 API；
 - 多请求 Keep-Alive、分块传输编码和文件流式下载。

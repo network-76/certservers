@@ -16,7 +16,6 @@
 #include <mariadb/mysql.h>
 #define MIGRATION_MAX_BYTES (1024U * 1024U)
 #define MIGRATION_LOCK_NAME "cis_schema_migration"
-
 typedef struct {
     uint64_t version;
     char *name;
@@ -392,7 +391,6 @@ static cis_status_t verify_applied(MYSQL *mysql, migration_file_t *files,
     MYSQL_RES *result;
     MYSQL_ROW row;
     size_t index = 0U;
-
     if (mysql_query(mysql,
         "SELECT version, name, checksum, state "
         "FROM cis_schema_migrations ORDER BY version") != 0) {
@@ -413,7 +411,6 @@ static cis_status_t verify_applied(MYSQL *mysql, migration_file_t *files,
         uint64_t version;
         char *end = NULL;
         unsigned long long parsed;
-
         if (row[0] == NULL || row[1] == NULL || row[2] == NULL || row[3] == NULL) {
             mysql_free_result(result);
             migration_error(error, CIS_ERR_INTEGRITY, 0U,
@@ -462,7 +459,6 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
     int length;
     my_ulonglong affected_rows = 0U;
     cis_status_t status;
-
     length = snprintf(insert_sql, sizeof(insert_sql),
         "INSERT INTO cis_schema_migrations "
         "(version, name, checksum, state, started_at, applied_at) "

@@ -208,7 +208,7 @@ int main(void)
     if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 12;
     if (cis_key_backup_service_create_software(NULL, NULL, NULL,
         (cis_bytes_view_t){NULL, 0U}, (cis_str_view_t){NULL, 0U},
-        (cis_bytes_view_t){NULL, 0U}, NULL, NULL,
+        (cis_bytes_view_t){NULL, 0U}, NULL, NULL, NULL,
         &generated_backup_id, &error) != CIS_ERR_INVALID_ARGUMENT) return 13;
     if (cis_key_backup_service_restore_software(NULL, NULL, NULL, NULL,
         (cis_str_view_t){NULL, 0U}, (cis_bytes_view_t){NULL, 0U},

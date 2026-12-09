@@ -1,5 +1,10 @@
 /* 中文模块说明：HTTP 入站适配器，集中管理 API 路由匹配和分派顺序。 */
 #include "router.h"
+#include <stdio.h>
+#ifdef CIS_WITH_TONGSUO
+#include "certservers/api/authentication.h"
+#include "certservers/api/audit.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 

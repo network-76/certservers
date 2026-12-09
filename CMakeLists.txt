@@ -28,7 +28,7 @@ foreach(CIS_CODE_FILE IN LISTS CIS_C_CODE_FILES)
 endforeach()
 
 add_executable(cis src/main.c)
-target_include_directories(cis PRIVATE include)
+target_include_directories(cis PRIVATE include src/adapters/inbound/http)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis PRIVATE -Wall -Wextra -Wpedantic)
@@ -155,7 +155,6 @@ target_link_libraries(cis_api PUBLIC cis_http)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_api PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-target_link_libraries(cis PRIVATE cis_api)
 
 add_executable(http_server_integration
     tests/integration/http_server_integration.c
@@ -205,11 +204,6 @@ cis_add_mariadb_adapter(cis_mariadb_audit
     src/adapters/outbound/mariadb/audit/audit_query.c
 )
 # 过渡聚合目标仅供尚未完成迁移的应用层调用方链接。
-add_library(cis_repository INTERFACE)
-target_link_libraries(cis_repository INTERFACE
-    cis_mariadb_identity cis_mariadb_authorization cis_mariadb_directory
-    cis_mariadb_network cis_mariadb_audit
-)
 
 # 应用用例层拥有事务，并协调多个 Repository；不将业务编排混入数据访问库。
 # 身份句柄独立于数据库 Repository；仅认证模块内部拥有创建能力。
@@ -222,7 +216,7 @@ add_library(cis_directory_authentication STATIC
     src/modules/identity/application/directory_authentication.c
 )
 target_include_directories(cis_directory_authentication PUBLIC include PRIVATE src/modules/identity)
-target_link_libraries(cis_directory_authentication PUBLIC cis_repository cis_auth cis_config)
+target_link_libraries(cis_directory_authentication PUBLIC cis_mariadb_identity cis_mariadb_directory cis_auth cis_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_directory_authentication PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -262,7 +256,7 @@ add_library(cis_application STATIC
     src/modules/authorization/application/admin_access.c
 )
 target_include_directories(cis_application PUBLIC include PRIVATE src/modules/identity)
-target_link_libraries(cis_application PUBLIC cis_repository cis_auth)
+target_link_libraries(cis_application PUBLIC cis_mariadb_identity cis_mariadb_authorization cis_mariadb_directory cis_mariadb_network cis_mariadb_audit cis_auth)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_application PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -278,8 +272,6 @@ target_link_libraries(cis_runtime_database PUBLIC cis_db cis_config)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cis_runtime_database PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-target_link_libraries(cis PRIVATE cis_runtime_database)
-target_link_libraries(cis PRIVATE cis_directory_authentication cis_ldap_adapter)
 
 add_executable(runtime_database_config_smoke tests/unit/runtime_database_config_smoke.c)
 target_link_libraries(runtime_database_config_smoke PRIVATE cis_runtime_database)
@@ -376,7 +368,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(audit_repository_integration
         tests/integration/audit_repository_integration.c
     )
-    target_link_libraries(audit_repository_integration PRIVATE cis_repository)
+    target_link_libraries(audit_repository_integration PRIVATE cis_mariadb_audit)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(audit_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -391,7 +383,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(auth_repository_concurrency_integration
         tests/integration/auth_repository_concurrency_integration.c
     )
-    target_link_libraries(auth_repository_concurrency_integration PRIVATE cis_repository Threads::Threads)
+    target_link_libraries(auth_repository_concurrency_integration PRIVATE cis_mariadb_identity Threads::Threads)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(auth_repository_concurrency_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -405,7 +397,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(auth_query_repository_integration
         tests/integration/auth_query_repository_integration.c
     )
-    target_link_libraries(auth_query_repository_integration PRIVATE cis_repository)
+    target_link_libraries(auth_query_repository_integration PRIVATE cis_mariadb_identity)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(auth_query_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -419,7 +411,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(auth_repository_integration
         tests/integration/auth_repository_integration.c
     )
-    target_link_libraries(auth_repository_integration PRIVATE cis_repository)
+    target_link_libraries(auth_repository_integration PRIVATE cis_mariadb_identity)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(auth_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -433,7 +425,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(directory_principal_integration
         tests/integration/directory_principal_integration.c
     )
-    target_link_libraries(directory_principal_integration PRIVATE cis_repository)
+    target_link_libraries(directory_principal_integration PRIVATE cis_mariadb_identity cis_mariadb_directory)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(directory_principal_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -447,7 +439,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(admin_bootstrap_integration
         tests/integration/admin_bootstrap_integration.c
     )
-    target_link_libraries(admin_bootstrap_integration PRIVATE cis_repository)
+    target_link_libraries(admin_bootstrap_integration PRIVATE cis_mariadb_identity cis_mariadb_authorization cis_mariadb_audit)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(admin_bootstrap_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -461,7 +453,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(auth_credential_repository_integration
         tests/integration/auth_credential_repository_integration.c
     )
-    target_link_libraries(auth_credential_repository_integration PRIVATE cis_repository)
+    target_link_libraries(auth_credential_repository_integration PRIVATE cis_mariadb_identity)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(auth_credential_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -475,7 +467,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(auth_session_repository_integration
         tests/integration/auth_session_repository_integration.c
     )
-    target_link_libraries(auth_session_repository_integration PRIVATE cis_repository)
+    target_link_libraries(auth_session_repository_integration PRIVATE cis_mariadb_identity)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(auth_session_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -489,7 +481,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(authz_repository_integration
         tests/integration/authz_repository_integration.c
     )
-    target_link_libraries(authz_repository_integration PRIVATE cis_repository)
+    target_link_libraries(authz_repository_integration PRIVATE cis_mariadb_authorization)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(authz_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -547,7 +539,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(network_authorization_integration
         tests/integration/network_authorization_integration.c
     )
-    target_link_libraries(network_authorization_integration PRIVATE cis_repository)
+    target_link_libraries(network_authorization_integration PRIVATE cis_mariadb_network cis_mariadb_directory cis_mariadb_audit)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(network_authorization_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -572,7 +564,7 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
     )
     target_include_directories(cis_authentication PUBLIC include PRIVATE src/modules/identity)
     target_link_libraries(cis_authentication PUBLIC
-        cis_repository cis_auth cis_identity_password_records cis_identity_config cis_directory_authentication
+        cis_mariadb_identity cis_mariadb_authorization cis_mariadb_audit cis_auth cis_identity_password_records cis_identity_config cis_directory_authentication
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_authentication PRIVATE -Wall -Wextra -Wpedantic)
@@ -595,6 +587,32 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_authorization PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+
+    # HTTP 入站适配器只负责路由分发，底层传输由 cis_platform_http 提供。
+    add_library(cis_http_inbound STATIC src/adapters/inbound/http/router.c)
+    target_include_directories(cis_http_inbound PUBLIC include PRIVATE src/adapters/inbound/http)
+    target_link_libraries(cis_http_inbound PUBLIC cis_api)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_http_inbound PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    # Bootstrap 是唯一组合根，负责配置、数据库、目录认证和运行时服务的创建销毁。
+    add_library(cis_bootstrap STATIC src/bootstrap/runtime.c)
+    target_include_directories(cis_bootstrap PUBLIC include)
+    target_link_libraries(cis_bootstrap PUBLIC
+        cis_runtime_database cis_identity_config cis_directory_authentication cis_ldap_adapter
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_bootstrap PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(cis PRIVATE cis_bootstrap cis_http_inbound)
+    add_executable(http_router_smoke tests/unit/http_router_smoke.c)
+    target_include_directories(http_router_smoke PRIVATE include src/adapters/inbound/http)
+    target_link_libraries(http_router_smoke PRIVATE cis_http_inbound)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(http_router_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME http_router_smoke COMMAND http_router_smoke)
 
     # 请求级授权事务入口的参数校验与资源清理回归测试。
     target_include_directories(cis_api_audit PUBLIC include)
@@ -663,13 +681,11 @@ if(CERTSERVERS_WITH_TONGSUO)
     endif()
 
     # 启用铜锁时，将适配器接入已独立构建的身份认证模块。
-    target_link_libraries(cis PRIVATE
-        cis_runtime_authentication
-        cis_api_authorization
-        cis_api_audit
-        cis_api_authentication
-        cis_password_hash_tongsuo
-    )
+    target_link_libraries(cis_bootstrap PUBLIC cis_runtime_authentication)
+    target_link_libraries(cis_http_inbound PUBLIC cis_api_authentication cis_api_audit)
+    target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
+    target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)
+    target_link_libraries(cis PRIVATE cis_password_hash_tongsuo)
     add_executable(api_authorization_smoke tests/unit/api_authorization_smoke.c)
     target_link_libraries(api_authorization_smoke PRIVATE cis_api_authorization cis_password_hash_tongsuo)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -677,7 +693,6 @@ if(CERTSERVERS_WITH_TONGSUO)
     endif()
     add_test(NAME api_authorization_smoke COMMAND api_authorization_smoke)
 
-    target_compile_definitions(cis PRIVATE CIS_WITH_TONGSUO=1)
 endif()
 
 

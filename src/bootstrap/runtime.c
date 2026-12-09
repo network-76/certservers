@@ -60,8 +60,7 @@ static int bootstrap_http_config(const cis_config_t *config,
     if (value != NULL && !bootstrap_unsigned(value, 10, 128U, &queue)) return 0;
     value = cis_config_get(config, "server", "max_body_size");
     if (value != NULL && !bootstrap_unsigned(value, 10, 1048576U, &body)) return 0;
-    if (socket_path == NULL || socket_path[0] != '/' || workers < 4U ||
-        queue < 32U || queue < workers || body < 65536U ||
+    if (socket_path == NULL || socket_path[0] != '/' || workers == 0U || queue < workers || body == 0U ||
         (mode & 0007U) != 0U || (mode & 0111U) != 0U) return 0;
     memset(out, 0, sizeof(*out));
     out->socket_path = socket_path;

@@ -33,7 +33,11 @@ private_key_dir = /var/lib/certservers/private
 
 [crypto]
 provider = tongsuo
-# 不得在配置文件中放置明文私钥。
+# 密钥管理默认关闭；生产启用前，必须配置 systemd 加密凭据或等价秘密来源。
+key_management_enabled = false
+online_protection_credential = cis-online-protection-key
+online_protection_key_id = online-primary
+# 不得在配置文件中放置明文私钥、在线保护密钥或恢复份额。
 
 [ldap]
 source_code = eidmp-primary

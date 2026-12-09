@@ -6,9 +6,11 @@ int main(void)
 {
     cis_mut_bytes_t certificate = {NULL, 0U, 0U};
     cis_error_t error = {0};
-    if (cis_issuance_service_issue_sm2(NULL, NULL, NULL, NULL, NULL,
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, &certificate, &error)
-        != CIS_ERR_INVALID_ARGUMENT) return 1;
+    if (cis_issuance_service_issue_sm2(
+        NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, NULL, NULL,
+        &certificate, &error)!= CIS_ERR_INVALID_ARGUMENT) return 1;
     (void)printf("issuance service argument contract ready\n");
     return 0;
 }

@@ -165,6 +165,7 @@ int main(void)
     cis_key_service_t service;
     cis_key_prepared_t prepared;
     cis_key_id_text_t key_id;
+    cis_key_record_buffer_t record;
     uint8_t signature_data[16] = {0};
     cis_mut_bytes_t signature = {signature_data, sizeof(signature_data), 0U};
     cis_error_t error;
@@ -192,16 +193,26 @@ int main(void)
         (cis_db_txn_t *)1, fake_insert, &prepared, &error) != CIS_OK) return 3;
     cis_key_service_prepared_clear(&prepared);
     if (insert_count != 1U) return 4;
-    if (cis_key_service_sign(
-        &service, (cis_db_txn_t *)1, (cis_str_view_t){key_id.value, 36U},
-        fake_find, (cis_bytes_view_t){message_value, sizeof(message_value)},
-        &signature, &error) != CIS_OK) return 5;
-    if (signature.len != 1U || signature.data[0] != 0x7aU) return 6;
-    if (cis_key_service_verify(
-        &service, (cis_db_txn_t *)1, (cis_str_view_t){key_id.value, 36U},
-        fake_find, (cis_bytes_view_t){message_value, sizeof(message_value)},
-        (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) return 7;
-    if (lock_count != 2U) return 8;
+    memset(&record, 0, sizeof(record));
+    if (cis_key_service_load_record((cis_db_txn_t *)1,
+        (cis_str_view_t){key_id.value, 36U}, fake_find, &record, &error) != CIS_OK) return 5;
+    if (cis_key_service_sign_loaded(&service,
+        (cis_str_view_t){key_id.value, 36U}, &record,
+        (cis_bytes_view_t){message_value, sizeof(message_value)},
+        &signature, &error) != CIS_OK) return 6;
+    if (signature.len != 1U || signature.data[0] != 0x7aU) return 7;
+    memset(&record, 0, sizeof(record));
+    if (cis_key_service_load_record((cis_db_txn_t *)1,
+        (cis_str_view_t){key_id.value, 36U}, fake_find, &record, &error) != CIS_OK) return 8;
+    if (cis_key_service_verify_loaded(&service,
+        (cis_str_view_t){key_id.value, 36U}, &record,
+        (cis_bytes_view_t){message_value, sizeof(message_value)},
+        (cis_bytes_view_t){signature.data, signature.len}, &error) != CIS_OK) return 9;
+    if (lock_count != 1U) return 10;
+    if (cis_key_service_destroy_software((cis_db_txn_t *)1,
+        (cis_str_view_t){key_id.value, 36U}, fake_find,
+        fake_destroy_guard, fake_destroy_material, &error) != CIS_OK) return 11;
+    if (destroy_count != 1U) return 12;
     (void)printf("key operation workflow ready\n");
     return 0;
 }

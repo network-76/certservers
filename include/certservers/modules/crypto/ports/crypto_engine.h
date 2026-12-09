@@ -54,6 +54,8 @@ typedef struct cis_crypto_engine {
         void *context, cis_bytes_view_t public_der,
         cis_bytes_view_t message, cis_bytes_view_t signature,
         cis_error_t *error);
+    cis_status_t (*sm3_digest)(void *context, cis_bytes_view_t input,
+                               cis_mut_bytes_t *digest, cis_error_t *error);
     cis_status_t (*random_bytes)(void *context, cis_mut_bytes_t *output,
                                  cis_error_t *error);
     cis_status_t (*sm4_gcm_encrypt)(
@@ -72,6 +74,12 @@ typedef struct cis_crypto_engine {
         cis_mut_bytes_t *plaintext, cis_error_t *error);
     void (*destroy)(void *context);
 } cis_crypto_engine_t;
+
+/* 计算 SM3 摘要；输出缓冲区至少 32 字节。 */
+cis_status_t cis_crypto_engine_sm3_digest(cis_crypto_engine_t *engine,
+                                           cis_bytes_view_t input,
+                                           cis_mut_bytes_t *digest,
+                                           cis_error_t *error);
 
 /* 生成密码学安全随机字节；输出缓冲区由调用方提供。 */
 cis_status_t cis_crypto_engine_random_bytes(cis_crypto_engine_t *engine,

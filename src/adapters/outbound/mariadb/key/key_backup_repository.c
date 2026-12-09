@@ -265,7 +265,7 @@ cis_status_t cis_key_backup_repository_list_by_key(
     size_t count = 0U;
     size_t i;
     if (out_count != NULL) *out_count = 0U;
-    if (records != NULL)
+    if (records != NULL && capacity <= 100U)
         for (i = 0U; i < capacity; ++i) memset(&records[i], 0, sizeof(records[i]));
     if (txn == NULL || records == NULL || capacity == 0U ||
         capacity > 100U || out_count == NULL ||

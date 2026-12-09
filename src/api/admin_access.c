@@ -359,9 +359,11 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         command.scope_type = (uint8_t)scope_type; command.scope_object_id = scope_object;
     } else if (strcmp(path, "/api/v1/admin/assignments") == 0 &&
                strcmp(request->method, "DELETE") == 0) {
+        static const char *const allowed[] = {"principal_id", "role_id", "scope_type", "scope_object_id"};
         uint64_t scope_type = 0U;
         cis_str_view_t scope_object = {NULL, 0U};
-        if (!admin_number_field(&object, "principal_id", UINT64_MAX, &id, 1) || id == 0U ||
+        if (!admin_only_fields(&object, allowed, 4U) ||
+            !admin_number_field(&object, "principal_id", UINT64_MAX, &id, 1) || id == 0U ||
             !admin_number_field(&object, "role_id", UINT64_MAX, &secondary_id, 1) ||
             secondary_id == 0U ||
             !admin_number_field(&object, "scope_type", 3U, &scope_type, 1) ||

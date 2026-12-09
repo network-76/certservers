@@ -11,6 +11,7 @@
 #include "certservers/platform/http/server.h"
 #include "certservers/runtime/authentication.h"
 #include "certservers/modules/key/application/key_service.h"
+#include "certservers/modules/key/providers/filesystem_backup_storage.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -33,6 +34,8 @@ cis_runtime_authentication_t *cis_bootstrap_authentication(
     cis_bootstrap_runtime_t *runtime);
 /* 返回已完成启动自检的密钥服务借用指针；未启用时返回 NULL。 */
 cis_key_service_t *cis_bootstrap_key_service(cis_bootstrap_runtime_t *runtime);
+/* 返回已初始化的密钥备份密文存储端口；未启用密钥服务时返回 NULL。 */
+cis_key_backup_storage_t *cis_bootstrap_key_backup_storage(cis_bootstrap_runtime_t *runtime);
 #ifdef __cplusplus
 }
 #endif

@@ -59,18 +59,35 @@ static cis_status_t key_backup_digest_material(
     cis_bytes_view_t wrapped_key, cis_bytes_view_t ciphertext,
     uint8_t *buffer, size_t capacity, size_t *length)
 {
-    size_t required = backup_id.len + key_id.len + nonce.len + tag.len +
-                      wrapped_key.len + ciphertext.len;
+    static const uint8_t prefix[] = "CIS-KEY-BACKUP-DIGEST-V1|";
+    const size_t fields[6] = {
+        backup_id.len, key_id.len, nonce.len, tag.len, wrapped_key.len, ciphertext.len
+    };
+    const uint8_t *parts[6] = {
+        (const uint8_t *)backup_id.data, (const uint8_t *)key_id.data,
+        nonce.data, tag.data, wrapped_key.data, ciphertext.data
+    };
+    size_t required = sizeof(prefix) - 1U + 6U * 8U;
     size_t offset = 0U;
+    size_t i;
+    for (i = 0U; i < 6U; ++i) {
+        if (fields[i] > UINT32_MAX || fields[i] > SIZE_MAX - required)
+            return CIS_ERR_BUFFER_TOO_SMALL;
+        required += fields[i];
+    }
     if (required > capacity) return CIS_ERR_BUFFER_TOO_SMALL;
-#define CIS_BACKUP_APPEND(ptr, len) do { memcpy(buffer + offset, (ptr), (len)); offset += (len); } while (0)
-    CIS_BACKUP_APPEND(backup_id.data, backup_id.len);
-    CIS_BACKUP_APPEND(key_id.data, key_id.len);
-    CIS_BACKUP_APPEND(nonce.data, nonce.len);
-    CIS_BACKUP_APPEND(tag.data, tag.len);
-    CIS_BACKUP_APPEND(wrapped_key.data, wrapped_key.len);
-    CIS_BACKUP_APPEND(ciphertext.data, ciphertext.len);
-#undef CIS_BACKUP_APPEND
+    memcpy(buffer + offset, prefix, sizeof(prefix) - 1U);
+    offset += sizeof(prefix) - 1U;
+    for (i = 0U; i < 6U; ++i) {
+        uint64_t value = (uint64_t)fields[i];
+        size_t shift;
+        for (shift = 0U; shift < 8U; ++shift)
+            buffer[offset++] = (uint8_t)(value >> (56U - (unsigned int)(shift * 8U)));
+    }
+    for (i = 0U; i < 6U; ++i) {
+        if (fields[i] != 0U) memcpy(buffer + offset, parts[i], fields[i]);
+        offset += fields[i];
+    }
     *length = offset;
     return CIS_OK;
 }
@@ -116,15 +133,22 @@ cis_status_t cis_key_backup_create(
     }
     status = key_backup_build_aad(backup_id, key_id, aad_data, sizeof(aad_data), &aad_length);
     if (status == CIS_OK) status = cis_crypto_engine_random_bytes(engine, &dek, error);
+    if (status == CIS_OK && dek.len != sizeof(dek_data)) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) status = cis_crypto_engine_random_bytes(engine, &nonce, error);
+    if (status == CIS_OK && nonce.len != sizeof(nonce_data)) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) status = cis_crypto_engine_sm4_gcm_encrypt(
         engine, (cis_bytes_view_t){dek.data, dek.len},
         (cis_bytes_view_t){nonce.data, nonce.len},
         (cis_bytes_view_t){aad_data, aad_length}, private_der,
         &ciphertext, &tag, error);
+    if (status == CIS_OK &&
+        (ciphertext.len == 0U || ciphertext.len > sizeof(ciphertext_data) ||
+         tag.len != sizeof(tag_data))) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) status = cis_crypto_engine_sm2_wrap(
         engine, backup_public_der, (cis_bytes_view_t){dek.data, dek.len},
         &wrapped, error);
+    if (status == CIS_OK &&
+        (wrapped.len == 0U || wrapped.len > sizeof(wrapped_data))) status = CIS_ERR_INTEGRITY;
     if (status == CIS_OK) status = key_backup_digest_material(
         backup_id, key_id, (cis_bytes_view_t){nonce.data, nonce.len},
         (cis_bytes_view_t){tag.data, tag.len},
@@ -133,6 +157,7 @@ cis_status_t cis_key_backup_create(
         digest_material, sizeof(digest_material), &digest_length);
     if (status == CIS_OK) status = cis_crypto_engine_sm3_digest(
         engine, (cis_bytes_view_t){digest_material, digest_length}, &digest, error);
+    if (status == CIS_OK && digest.len != sizeof(digest_data)) status = CIS_ERR_INTEGRITY;
     if (status != CIS_OK) goto cleanup;
 
     status = storage->write(storage->context, storage_locator,
@@ -193,6 +218,10 @@ cis_status_t cis_key_backup_restore(
     size_t i;
     uint8_t difference = 0U;
     cis_status_t status;
+    if (private_der != NULL && private_der->data != NULL) {
+        private_der->len = 0U;
+        key_backup_wipe(private_der->data, private_der->capacity);
+    }
     if (engine == NULL || storage == NULL || storage->read == NULL ||
         record == NULL || private_der == NULL || private_der->data == NULL ||
         backup_private_der.data == NULL || backup_private_der.len == 0U ||
@@ -204,11 +233,11 @@ cis_status_t cis_key_backup_restore(
         record->content_nonce.data == NULL || record->content_nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
         record->content_tag.data == NULL || record->content_tag.len != CIS_CRYPTO_GCM_TAG_SIZE ||
         record->wrapped_data_key.data == NULL || record->wrapped_data_key.len == 0U ||
+        record->wrapped_data_key.len > CIS_KEY_BACKUP_WRAPPED_KEY_MAX ||
         record->integrity_digest.data == NULL || record->integrity_digest.len != 32U) {
         key_backup_error(error, CIS_ERR_INVALID_ARGUMENT, "key.backup.restore.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
-    private_der->len = 0U;
     nonce = (cis_bytes_view_t){(const uint8_t *)record->content_nonce.data,
                                record->content_nonce.len};
     tag = (cis_bytes_view_t){(const uint8_t *)record->content_tag.data,
@@ -218,7 +247,7 @@ cis_status_t cis_key_backup_restore(
     status = storage->read(storage->context, record->storage_locator, &ciphertext, error);
     if (status != CIS_OK) goto cleanup;
     if (ciphertext.len == 0U || ciphertext.len > CIS_KEY_BACKUP_CIPHERTEXT_MAX ||
-        private_der->capacity < ciphertext.len) {
+        ciphertext.len > ciphertext.capacity || private_der->capacity < ciphertext.len) {
         status = CIS_ERR_BUFFER_TOO_SMALL;
         key_backup_error(error, status, "key.backup.restore.buffer_invalid");
         goto cleanup;

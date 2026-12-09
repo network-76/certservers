@@ -77,6 +77,7 @@ add_executable(public_header_smoke
     tests/unit/public_header_bootstrap_runtime.c
     tests/unit/public_header_api_authentication.c
     tests/unit/public_header_session_middleware.c
+    tests/unit/public_header_admin_access_api.c
     tests/unit/public_header_api_audit.c
     tests/unit/public_header_api_authorization.c
     tests/unit/public_header_auth_management.c
@@ -695,8 +696,19 @@ if(CERTSERVERS_WITH_TONGSUO)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_api_session PRIVATE -Wall -Wextra -Wpedantic)
     endif()
+    add_library(cis_api_admin_access STATIC
+        src/api/admin_access.c
+        src/api/admin_access_query.c
+    )
+    target_include_directories(cis_api_admin_access PUBLIC include PRIVATE src/api)
+    target_link_libraries(cis_api_admin_access PUBLIC
+        cis_runtime_authentication cis_api_authorization
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_api_admin_access PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
     target_link_libraries(cis_http_inbound PUBLIC
-        cis_api_authentication cis_api_audit cis_api_session
+        cis_api_authentication cis_api_audit cis_api_session cis_api_admin_access
     )
     target_compile_definitions(cis_bootstrap PRIVATE CIS_WITH_TONGSUO=1)
     target_compile_definitions(cis_http_inbound PRIVATE CIS_WITH_TONGSUO=1)

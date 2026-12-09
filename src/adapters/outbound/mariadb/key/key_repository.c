@@ -69,15 +69,21 @@ cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
     int software;
     int hardware;
     if (txn == NULL || record == NULL ||
-        !key_repository_text_valid(record->key_id, 36U) ||
+        !key_repository_text_valid(record->key_id, 36U) || record->key_id.len != 36U ||
         !key_repository_text_valid(record->algorithm, 32U) ||
+        record->algorithm.len != 3U || memcmp(record->algorithm.data, "SM2", 3U) != 0 ||
         !key_repository_text_valid(record->key_usage, 32U) ||
+        !((record->key_usage.len == 4U && memcmp(record->key_usage.data, "SIGN", 4U) == 0) ||
+          (record->key_usage.len == 7U && memcmp(record->key_usage.data, "ENCRYPT", 7U) == 0)) ||
         !key_repository_text_valid(record->protection_mode, 16U) ||
         !key_repository_text_valid(record->storage_kind, 16U) ||
         !key_repository_text_valid(record->lifecycle_state, 24U) ||
+        record->lifecycle_state.len != 6U ||
+        memcmp(record->lifecycle_state.data, "ACTIVE", 6U) != 0 ||
         !key_repository_text_valid(record->owner_object_type, 48U) ||
         !key_repository_text_valid(record->owner_object_id, 128U) ||
-        record->public_material.data == NULL || record->public_material.len == 0U) {
+        record->public_material.data == NULL || record->public_material.len == 0U ||
+        record->public_material.len > 1024U) {
         key_repository_error(error, CIS_ERR_INVALID_ARGUMENT, "key.repository.insert.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
@@ -87,6 +93,7 @@ cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
                memcmp(record->storage_kind.data, "HARDWARE", 8U) == 0;
     if ((!software && !hardware) ||
         (software && (!key_repository_text_valid(record->protection_key_id, 36U) ||
+          record->protection_key_id.len != 36U ||
           record->encrypted_private_material.data == NULL ||
           record->encrypted_private_material.len == 0U ||
           record->private_material_nonce.data == NULL ||
@@ -95,7 +102,7 @@ cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
           record->private_material_tag.len != 16U ||
           record->hardware_key_ref.len != 0U)) ||
         (hardware && (record->hardware_key_ref.data == NULL ||
-          record->hardware_key_ref.len == 0U ||
+          record->hardware_key_ref.len == 0U || record->hardware_key_ref.len > 512U ||
           record->encrypted_private_material.len != 0U ||
           record->private_material_nonce.len != 0U ||
           record->private_material_tag.len != 0U))) {

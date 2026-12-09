@@ -10,6 +10,7 @@ static cis_str_view_t view_of(const char *s)
 {
     return (cis_str_view_t){s, strlen(s)};
 }
+/* 输出数据库集成测试失败位置和结构化错误键。 */
 static int fail(const char *where, const cis_error_t *error)
 {
     (void)fprintf(stderr, "%s: status=%d key=%s\n", where,

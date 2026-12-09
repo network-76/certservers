@@ -164,6 +164,7 @@ int main(void)
     uint8_t public_key[] = {0x01U};
     uint8_t restored[64] = {0};
     cis_key_backup_prepared_t prepared;
+    cis_key_backup_record_buffer_t loaded_record;
     cis_mut_bytes_t output = {restored, sizeof(restored), 0U};
     cis_error_t error;
     memset(&engine, 0, sizeof(engine));
@@ -187,19 +188,23 @@ int main(void)
     if (cis_key_backup_activate((cis_db_txn_t *)1, repository_update,
         (cis_str_view_t){generated_backup_id.value, 36U}, &error) != CIS_OK) return 5;
     cis_key_backup_prepared_clear(&prepared);
-    if (cis_key_backup_restore_by_id(&engine, &storage, (cis_db_txn_t *)1,
-        repository_find, (cis_str_view_t){generated_backup_id.value, 36U},
+    memset(&loaded_record, 0, sizeof(loaded_record));
+    if (repository_find((cis_db_txn_t *)1,
+        (cis_str_view_t){generated_backup_id.value, 36U},
+        &loaded_record, &error) != CIS_OK) return 6;
+    if (cis_key_backup_restore(&engine, &storage, &loaded_record.record,
         (cis_bytes_view_t){private_key, sizeof(private_key)},
-        &output, &error) != CIS_OK) return 6;
+        &output, &error) != CIS_OK) return 7;
+    memset(&loaded_record, 0, sizeof(loaded_record));
     if (output.len != sizeof(private_key) - 1U ||
-        memcmp(output.data, private_key, output.len) != 0) return 7;
+        memcmp(output.data, private_key, output.len) != 0) return 8;
     if (cis_key_backup_begin_destroy((cis_db_txn_t *)1, repository_update,
-        stored_record.backup_id, &error) != CIS_OK) return 8;
+        stored_record.backup_id, &error) != CIS_OK) return 9;
     if (cis_key_backup_remove_storage(&storage, stored_record.storage_locator,
-        &error) != CIS_OK) return 9;
+        &error) != CIS_OK) return 10;
     if (cis_key_backup_finish_destroy((cis_db_txn_t *)1, repository_update,
-        stored_record.backup_id, &error) != CIS_OK) return 10;
-    if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 11;
+        stored_record.backup_id, &error) != CIS_OK) return 11;
+    if (object_length != 0U || strcmp(backup_state, "DESTROYED") != 0) return 12;
     (void)printf("key backup lifecycle ready\n");
     return 0;
 }

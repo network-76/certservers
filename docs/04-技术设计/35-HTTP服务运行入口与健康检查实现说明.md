@@ -78,6 +78,7 @@ CIS 只监听 Unix 域套接字，不创建公网 TCP 监听端口。外部 TLS 
 - 服务不主动创建父目录；部署由 systemd 创建 `/run/cis`。
 - 套接字权限由 `server.socket_mode` 配置，示例为 `0660`；禁止其他用户访问。
 - 服务进程以 `certservers:certservers` 运行，Nginx 工作进程应加入 `certservers` 组，才能访问该套接字。
+- 实际监听套接字为 `/run/cis/api.sock`。部署模板通过 systemd 辅助命令建立 `/var/run/cis.sock` 符号链接供 Nginx 使用；在 Debian 中 `/var/run` 通常指向 `/run`。Nginx 配置应连接 `/var/run/cis.sock`，CIS 配置中的 `server.socket_path` 则保持 `/run/cis/api.sock`，二者不可混为同一个配置层次。
 - 如果套接字路径已存在，bind 失败并停止启动；不得盲目删除可能属于另一个运行实例的套接字文件。
 - 退出清理时会比较本进程创建的套接字设备号和 inode，只有路径仍指向原文件时才 unlink，避免删除被替换的路径。
 - Unix Socket 来源不是管理员身份凭据；业务 API 仍须执行独立身份认证和授权。

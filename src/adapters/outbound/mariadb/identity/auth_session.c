@@ -4,7 +4,7 @@
  */
 
 #include "certservers/repository/auth_session.h"
-#include "certservers/db/statement.h"
+#include "certservers/platform/database/statement.h"
 
 #include <stdio.h>
 #include <string.h>

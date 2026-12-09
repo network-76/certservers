@@ -4,7 +4,7 @@
  * 回调收到的字符串视图只在回调期间有效，禁止保存底层指针。
  */
 
-#include "certservers/repository/audit.h"
+#include "certservers/modules/audit/ports/audit.h"
 #include "certservers/db/statement.h"
 
 #include <stdio.h>

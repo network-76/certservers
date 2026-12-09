@@ -207,6 +207,13 @@ cis_status_t cis_key_backup_service_restore_software(
     status = key_backup_service_begin(database, 1, &txn, error);
     if (status == CIS_OK)
         status = find_record(txn, backup_id, &record, error);
+    if (status == CIS_OK &&
+        (record.record.lifecycle_state.data == NULL ||
+         record.record.lifecycle_state.len != 6U ||
+         memcmp(record.record.lifecycle_state.data, "ACTIVE", 6U) != 0)) {
+        status = CIS_ERR_INVALID_STATE;
+        key_backup_service_error(error, status, "key.backup.service.restore_copy_not_active");
+    }
     if (status != CIS_OK) {
         key_backup_service_rollback(txn, error);
         key_backup_service_wipe(&record, sizeof(record));
@@ -272,10 +279,20 @@ cis_status_t cis_key_backup_service_destroy_copy(
         key_backup_service_wipe(&record, sizeof(record));
         return status;
     }
+    if (already_destroyed) {
+        key_backup_service_wipe(&record, sizeof(record));
+        return CIS_OK;
+    }
+    if (record.record.storage_locator.data == NULL ||
+        record.record.storage_locator.len == 0U) {
+        key_backup_service_wipe(&record, sizeof(record));
+        key_backup_service_error(error, CIS_ERR_INTEGRITY,
+                                 "key.backup.service.destroy_locator_missing");
+        return CIS_ERR_INTEGRITY;
+    }
     status = cis_key_backup_remove_storage(storage, record.record.storage_locator, error);
     key_backup_service_wipe(&record, sizeof(record));
     if (status != CIS_OK) return status;
-    if (already_destroyed) return CIS_OK;
 
     status = key_backup_service_begin(database, 0, &txn, error);
     if (status == CIS_OK)

@@ -50,6 +50,9 @@ typedef struct {
 } cis_certificate_record_buffer_t;
 
 /* 插入完整 X.509 证书记录；唯一约束由数据库保证，事务由调用方拥有。 */
+typedef cis_status_t (*cis_certificate_repository_insert_fn)(
+    cis_db_txn_t *txn, const cis_certificate_record_t *record,
+    cis_error_t *error);
 cis_status_t cis_certificate_repository_insert(
     cis_db_txn_t *txn, const cis_certificate_record_t *record,
     cis_error_t *error);

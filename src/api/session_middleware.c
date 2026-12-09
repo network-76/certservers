@@ -5,6 +5,7 @@
  */
 #include "certservers/api/session_middleware.h"
 #include "certservers/auth/principal.h"
+#include "certservers/modules/identity/application/auth_session.h"
 #include <openssl/crypto.h>
 #include <ctype.h>
 #include <stdio.h>

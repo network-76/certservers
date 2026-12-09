@@ -1,6 +1,8 @@
 /* 中文接口说明：软件密钥备份应用服务；由用例拥有数据库事务并协调数据库与外部密文存储。 */
 #ifndef CERTSERVERS_MODULES_KEY_APPLICATION_KEY_BACKUP_SERVICE_H
 #define CERTSERVERS_MODULES_KEY_APPLICATION_KEY_BACKUP_SERVICE_H
+#include <stddef.h>
+#include <stdint.h>
 #include "certservers/modules/key/ports/key_backup.h"
 #include "certservers/modules/key/ports/key_repository.h"
 #ifdef __cplusplus

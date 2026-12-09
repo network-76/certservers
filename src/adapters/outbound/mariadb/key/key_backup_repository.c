@@ -43,6 +43,21 @@ static cis_status_t key_backup_repository_bind_bytes(
     return cis_db_stmt_bind(stmt, index, &value, error);
 }
 
+
+/* 仅允许备份副本状态机定义的单向转换。 */
+static int key_backup_repository_transition_allowed(
+    cis_str_view_t expected, cis_str_view_t next)
+{
+    if (expected.len == 8U && memcmp(expected.data, "CREATING", 8U) == 0)
+        return (next.len == 6U && memcmp(next.data, "ACTIVE", 6U) == 0) ||
+               (next.len == 6U && memcmp(next.data, "FAILED", 6U) == 0);
+    if (expected.len == 6U && memcmp(expected.data, "ACTIVE", 6U) == 0)
+        return next.len == 10U && memcmp(next.data, "DESTROYING", 10U) == 0;
+    if (expected.len == 10U && memcmp(expected.data, "DESTROYING", 10U) == 0)
+        return next.len == 9U && memcmp(next.data, "DESTROYED", 9U) == 0;
+    return 0;
+}
+
 /* 插入备份副本元数据；对象存储只保存密文，数据库保存封装 DEK 和认证元数据。 */
 cis_status_t cis_key_backup_repository_insert(
     cis_db_txn_t *txn, const cis_key_backup_record_t *record, cis_error_t *error)
@@ -56,13 +71,18 @@ cis_status_t cis_key_backup_repository_insert(
     cis_status_t status;
     if (txn == NULL || record == NULL ||
         !key_backup_repository_text(record->backup_id, 36U) ||
+        record->backup_id.len != 36U ||
         !key_backup_repository_text(record->key_id, 36U) ||
+        record->key_id.len != 36U ||
         !key_backup_repository_text(record->storage_locator, 512U) ||
+        record->storage_locator.len != 36U ||
         record->wrapped_data_key.data == NULL || record->wrapped_data_key.len == 0U ||
         record->content_nonce.data == NULL || record->content_nonce.len != 12U ||
         record->content_tag.data == NULL || record->content_tag.len != 16U ||
         record->integrity_digest.data == NULL || record->integrity_digest.len != 32U ||
-        !key_backup_repository_text(record->lifecycle_state, 24U)) {
+        record->lifecycle_state.data == NULL ||
+        record->lifecycle_state.len != 8U ||
+        memcmp(record->lifecycle_state.data, "CREATING", 8U) != 0) {
         key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                                     "key.backup.repository.insert_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
@@ -101,8 +121,10 @@ cis_status_t cis_key_backup_repository_update_state(
     cis_status_t status;
     uint64_t affected = 0U;
     if (txn == NULL || !key_backup_repository_text(backup_id, 36U) ||
+        backup_id.len != 36U ||
         !key_backup_repository_text(expected_state, 24U) ||
-        !key_backup_repository_text(new_state, 24U)) {
+        !key_backup_repository_text(new_state, 24U) ||
+        !key_backup_repository_transition_allowed(expected_state, new_state)) {
         key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                                     "key.backup.repository.state_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
@@ -186,7 +208,7 @@ cis_status_t cis_key_backup_repository_find(
     cis_status_t status;
     if (out_record != NULL) memset(out_record, 0, sizeof(*out_record));
     if (txn == NULL || out_record == NULL ||
-        !key_backup_repository_text(backup_id, 36U)) {
+        !key_backup_repository_text(backup_id, 36U) || backup_id.len != 36U) {
         key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                                     "key.backup.repository.find_invalid");
         return CIS_ERR_INVALID_ARGUMENT;
@@ -269,7 +291,7 @@ cis_status_t cis_key_backup_repository_list_by_key(
         for (i = 0U; i < capacity; ++i) memset(&records[i], 0, sizeof(records[i]));
     if (txn == NULL || records == NULL || capacity == 0U ||
         capacity > 100U || out_count == NULL ||
-        !key_backup_repository_text(key_id, 36U)) {
+        !key_backup_repository_text(key_id, 36U) || key_id.len != 36U) {
         key_backup_repository_error(error, CIS_ERR_INVALID_ARGUMENT,
                                     "key.backup.repository.list_invalid");
         return CIS_ERR_INVALID_ARGUMENT;

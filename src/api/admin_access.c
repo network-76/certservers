@@ -413,7 +413,8 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     OPENSSL_cleanse(&object, sizeof(object));
     admin_request_body_clear(request);
     if (status != CIS_OK) goto failed;
-    response->status_code = strcmp(request->method, "DELETE") == 0 ? 204U : 200U;
+    response->status_code = strcmp(request->method, "DELETE") == 0 ? 204U :
+        (strcmp(request->method, "POST") == 0 ? 201U : 200U);
     if (response->status_code == 204U) { response->body_length = 0U; return CIS_OK; }
     (void)snprintf(response->content_type, sizeof(response->content_type),
                    "application/json; charset=utf-8");

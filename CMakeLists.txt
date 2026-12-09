@@ -239,6 +239,8 @@ add_executable(public_header_smoke
     tests/unit/public_header_issuance_service.c
     tests/unit/public_header_certificate_file_storage.c
     tests/unit/public_header_issuer_state.c
+    tests/unit/public_header_certificate_file_storage.c
+    tests/unit/public_header_issuer_state.c
     tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
@@ -553,6 +555,22 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
         TIMEOUT 30
     )
 
+    add_executable(issuance_repository_integration
+        tests/integration/issuance_repository_integration.c
+    )
+    target_link_libraries(issuance_repository_integration PRIVATE
+        cis_mariadb_issuance cis_platform_database
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(issuance_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME issuance_repository_integration COMMAND issuance_repository_integration)
+    set_tests_properties(issuance_repository_integration PROPERTIES
+        ENVIRONMENT "CIS_TEST_DB_SOCKET=/tmp/cis-db.sock;CIS_TEST_DB_NAME=cis;CIS_TEST_DB_USER=cis_test;CIS_TEST_DB_PASSWORD=cis_test_password"
+        TIMEOUT 30
+        DEPENDS db_migration_integration
+    )
+
     add_executable(audit_repository_integration
         tests/integration/audit_repository_integration.c
     )
@@ -837,6 +855,38 @@ install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
 
 
 
+
+    # 签发应用层只依赖密码服务端口、密钥应用服务和 Repository，不直接依赖铜锁 SDK。
+    add_library(cis_issuance_application STATIC src/modules/issuance/issuance_service.c)
+    target_include_directories(cis_issuance_application PUBLIC include)
+    target_link_libraries(cis_issuance_application PUBLIC
+        cis_crypto_engine cis_key_service cis_platform_database cis_mariadb_issuance
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(cis_issuance_application PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_executable(issuance_service_smoke tests/unit/issuance_service_smoke.c)
+    target_link_libraries(issuance_service_smoke PRIVATE cis_issuance_application)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(issuance_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME issuance_service_smoke COMMAND issuance_service_smoke)
+
+    add_library(cis_issuer_domain STATIC src/modules/issuance/issuer_state.c)
+    target_include_directories(cis_issuer_domain PUBLIC include)
+    add_executable(issuer_state_smoke tests/unit/issuer_state_smoke.c)
+    target_link_libraries(issuer_state_smoke PRIVATE cis_issuer_domain)
+    add_test(NAME issuer_state_smoke COMMAND issuer_state_smoke)
+
+    add_library(cis_certificate_file_storage STATIC src/adapters/outbound/storage/certificate_file_storage.c)
+    target_include_directories(cis_certificate_file_storage PUBLIC include)
+    add_executable(certificate_file_storage_smoke tests/unit/certificate_file_storage_smoke.c)
+    target_link_libraries(certificate_file_storage_smoke PRIVATE cis_certificate_file_storage)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(certificate_file_storage_smoke PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME certificate_file_storage_smoke COMMAND certificate_file_storage_smoke)
+
 option(CERTSERVERS_WITH_TONGSUO "Build Tongsuo 8.5.0 integration smoke test" OFF)
 set(TONGSUO_ROOT "" CACHE PATH "Absolute Tongsuo installation prefix")
 
@@ -912,37 +962,6 @@ if(CERTSERVERS_WITH_TONGSUO)
         target_compile_options(tongsuo_crypto_engine_smoke PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME tongsuo_crypto_engine_smoke COMMAND tongsuo_crypto_engine_smoke)
-
-    # 签发应用层只依赖密码服务端口、密钥应用服务和 Repository，不直接依赖铜锁 SDK。
-    add_library(cis_issuance_application STATIC src/modules/issuance/issuance_service.c)
-    target_include_directories(cis_issuance_application PUBLIC include)
-    target_link_libraries(cis_issuance_application PUBLIC
-        cis_crypto_engine cis_key_service cis_platform_database cis_mariadb_issuance
-    )
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(cis_issuance_application PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_executable(issuance_service_smoke tests/unit/issuance_service_smoke.c)
-    target_link_libraries(issuance_service_smoke PRIVATE cis_issuance_application)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(issuance_service_smoke PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME issuance_service_smoke COMMAND issuance_service_smoke)
-
-    add_library(cis_issuer_domain STATIC src/modules/issuance/issuer_state.c)
-    target_include_directories(cis_issuer_domain PUBLIC include)
-    add_executable(issuer_state_smoke tests/unit/issuer_state_smoke.c)
-    target_link_libraries(issuer_state_smoke PRIVATE cis_issuer_domain)
-    add_test(NAME issuer_state_smoke COMMAND issuer_state_smoke)
-
-    add_library(cis_certificate_file_storage STATIC src/adapters/outbound/storage/certificate_file_storage.c)
-    target_include_directories(cis_certificate_file_storage PUBLIC include)
-    add_executable(certificate_file_storage_smoke tests/unit/certificate_file_storage_smoke.c)
-    target_link_libraries(certificate_file_storage_smoke PRIVATE cis_certificate_file_storage)
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(certificate_file_storage_smoke PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME certificate_file_storage_smoke COMMAND certificate_file_storage_smoke)
 
     # 启用铜锁时，将密码服务、密钥管理、签发和认证服务接入进程级组合根。
     target_link_libraries(cis_bootstrap PUBLIC

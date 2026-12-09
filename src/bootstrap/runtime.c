@@ -163,7 +163,7 @@ static cis_status_t bootstrap_key_management(cis_bootstrap_runtime_t *runtime,
 #else
     if (credential_name == NULL) credential_name = "cis-online-protection-key";
     if (protection_key_id == NULL) protection_key_id = "online-primary";
-    if (backup_directory == NULL) backup_directory = "/var/lib/certservers/key-backups";
+    if (backup_directory == NULL) backup_directory = "/var/lib/cis/key-backups";
     status = cis_tongsuo_crypto_engine_init(&runtime->crypto_engine, error);
     if (status != CIS_OK) goto cleanup;
     status = cis_systemd_credential_provider_init(

@@ -86,17 +86,21 @@ cis_status_t cis_key_backup_service_create_software(
     cis_db_t *database, cis_crypto_engine_t *engine,
     cis_key_backup_storage_t *storage, cis_bytes_view_t backup_public_der,
     cis_str_view_t key_id, cis_bytes_view_t private_der,
+    cis_key_backup_key_find_fn find_key_record,
     cis_key_backup_insert_fn insert_record,
     cis_key_backup_update_state_fn update_state,
     cis_key_id_text_t *out_backup_id, cis_error_t *error)
 {
     cis_key_backup_prepared_t prepared;
+    cis_key_list_record_t key_record;
     cis_db_txn_t *txn = NULL;
     cis_status_t status;
     int storage_may_exist = 0;
     if (out_backup_id != NULL) memset(out_backup_id, 0, sizeof(*out_backup_id));
     memset(&prepared, 0, sizeof(prepared));
+    memset(&key_record, 0, sizeof(key_record));
     if (database == NULL || engine == NULL || storage == NULL ||
+        find_key_record == NULL ||
         storage->write == NULL || storage->read == NULL || storage->remove == NULL ||
         insert_record == NULL || update_state == NULL || out_backup_id == NULL) {
         key_backup_service_error(error, CIS_ERR_INVALID_ARGUMENT,
@@ -110,7 +114,22 @@ cis_status_t cis_key_backup_service_create_software(
 
     status = key_backup_service_begin(database, 0, &txn, error);
     if (status == CIS_OK)
+        status = find_key_record(txn, key_id, &key_record, error);
+    if (status == CIS_OK &&
+        (key_record.key_id.data == NULL || key_record.key_id.len != key_id.len ||
+         memcmp(key_record.key_id.data, key_id.data, key_id.len) != 0 ||
+         key_record.lifecycle_state.data == NULL ||
+         key_record.lifecycle_state.len != 6U ||
+         memcmp(key_record.lifecycle_state.data, "ACTIVE", 6U) != 0 ||
+         key_record.storage_kind.data == NULL ||
+         key_record.storage_kind.len != 8U ||
+         memcmp(key_record.storage_kind.data, "SOFTWARE", 8U) != 0)) {
+        status = CIS_ERR_INVALID_STATE;
+        key_backup_service_error(error, status, "key.backup.service.key_not_active_software");
+    }
+    if (status == CIS_OK)
         status = cis_key_backup_insert_prepared(txn, insert_record, &prepared, error);
+    key_backup_service_wipe(&key_record, sizeof(key_record));
     if (status != CIS_OK) {
         key_backup_service_rollback(txn, error);
         cis_key_backup_prepared_clear(&prepared);

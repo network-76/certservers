@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 /* 中文模块说明：从 systemd 凭据目录读取 SM4-128 在线保护密钥，不读取普通配置文件。 */
 #include "certservers/modules/key/providers/systemd_credential.h"
 #include <errno.h>

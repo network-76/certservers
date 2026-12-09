@@ -18,6 +18,26 @@ extern "C" {
 
 typedef struct cis_auth_session_service cis_auth_session_service_t;
 
+#define CIS_AUTH_SESSION_VIEW_ROLE_MAX 32U
+#define CIS_AUTH_SESSION_VIEW_ROLE_CODE_MAX 64U
+#define CIS_AUTH_SESSION_VIEW_ROLE_NAME_MAX 128U
+#define CIS_AUTH_SESSION_VIEW_SCOPE_ID_MAX 128U
+
+typedef struct {
+    char code[CIS_AUTH_SESSION_VIEW_ROLE_CODE_MAX + 1U];
+    char name[CIS_AUTH_SESSION_VIEW_ROLE_NAME_MAX + 1U];
+    uint8_t scope_type;
+    char scope_object_id[CIS_AUTH_SESSION_VIEW_SCOPE_ID_MAX + 1U];
+} cis_auth_session_role_view_t;
+
+typedef struct {
+    uint8_t principal_type;
+    char display_name[129U];
+    uint8_t has_display_name;
+    cis_auth_session_role_view_t roles[CIS_AUTH_SESSION_VIEW_ROLE_MAX];
+    size_t role_count;
+} cis_auth_session_view_t;
+
 typedef enum {
     CIS_AUTH_SESSION_REVOKE_LOGOUT = 1,
     CIS_AUTH_SESSION_REVOKE_ADMIN = 2,
@@ -56,6 +76,16 @@ cis_status_t cis_auth_session_create(
 cis_status_t cis_auth_session_authenticate(
     cis_auth_session_service_t *service, cis_str_view_t token,
     cis_auth_principal_t **out_principal, cis_error_t *out_error);
+
+/*
+ * 读取当前请求主体的安全展示信息。只返回主体类型、显示名和当前有效角色分配；
+ * 不暴露主体数据库主键、外部稳定标识或权限内部主键。
+ */
+cis_status_t cis_auth_session_describe(
+    cis_auth_session_service_t *service,
+    const cis_auth_principal_t *principal,
+    cis_auth_session_view_t *out_view,
+    cis_error_t *out_error);
 
 /* 撤销当前令牌对应的会话；令牌明文不会写入数据库或日志。 */
 cis_status_t cis_auth_session_revoke(

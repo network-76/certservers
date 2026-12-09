@@ -423,3 +423,122 @@ cleanup:
     if (txn != NULL) cis_db_txn_destroy(txn);
     return status;
 }
+
+
+typedef struct {
+    cis_auth_session_view_t *view;
+} session_view_context_t;
+
+/* 复制主体公开展示字段；不保留 Repository 回调期间有效的数据库视图。 */
+static cis_status_t session_view_principal(
+    const cis_auth_principal_record_t *record, void *user_data,
+    cis_error_t *error)
+{
+    session_view_context_t *context = (session_view_context_t *)user_data;
+    cis_auth_session_view_t *view;
+    if (record == NULL || context == NULL || context->view == NULL ||
+        record->principal_type < 1U || record->principal_type > 3U ||
+        record->enabled != 1U) {
+        session_app_error(error, CIS_ERR_INVALID_STATE,
+                          "auth_session.principal_not_available");
+        return CIS_ERR_INVALID_STATE;
+    }
+    view = context->view;
+    view->principal_type = record->principal_type;
+    if (record->display_name.data != NULL) {
+        if (record->display_name.len > sizeof(view->display_name) - 1U) {
+            session_app_error(error, CIS_ERR_INTEGRITY,
+                              "auth_session.display_name_too_long");
+            return CIS_ERR_INTEGRITY;
+        }
+        memcpy(view->display_name, record->display_name.data,
+               record->display_name.len);
+        view->display_name[record->display_name.len] = '\0';
+        view->has_display_name = 1U;
+    }
+    return CIS_OK;
+}
+
+/* 复制角色分配；超过 DTO 上限时拒绝截断，避免客户端误判摘要完整性。 */
+static cis_status_t session_view_role(
+    const cis_auth_role_assignment_record_t *record, void *user_data,
+    cis_error_t *error)
+{
+    session_view_context_t *context = (session_view_context_t *)user_data;
+    cis_auth_session_view_t *view;
+    cis_auth_session_role_view_t *target;
+    if (record == NULL || context == NULL || context->view == NULL) {
+        session_app_error(error, CIS_ERR_INVALID_ARGUMENT,
+                          "auth_session.invalid_role_view");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    view = context->view;
+    if (view->role_count >= CIS_AUTH_SESSION_VIEW_ROLE_MAX ||
+        record->role_code.data == NULL || record->role_name.data == NULL ||
+        record->scope_object_id.data == NULL ||
+        record->role_code.len > CIS_AUTH_SESSION_VIEW_ROLE_CODE_MAX ||
+        record->role_name.len > CIS_AUTH_SESSION_VIEW_ROLE_NAME_MAX ||
+        record->scope_object_id.len > CIS_AUTH_SESSION_VIEW_SCOPE_ID_MAX ||
+        record->scope_type < 1U || record->scope_type > 3U) {
+        session_app_error(error, CIS_ERR_RESOURCE_EXHAUSTED,
+                          "auth_session.role_view_limit_exceeded");
+        return CIS_ERR_RESOURCE_EXHAUSTED;
+    }
+    target = &view->roles[view->role_count];
+    memcpy(target->code, record->role_code.data, record->role_code.len);
+    target->code[record->role_code.len] = '\0';
+    memcpy(target->name, record->role_name.data, record->role_name.len);
+    target->name[record->role_name.len] = '\0';
+    memcpy(target->scope_object_id, record->scope_object_id.data,
+           record->scope_object_id.len);
+    target->scope_object_id[record->scope_object_id.len] = '\0';
+    target->scope_type = record->scope_type;
+    view->role_count++;
+    return CIS_OK;
+}
+
+/* 读取请求主体安全展示 DTO，并核对主体授权版本仍与请求句柄一致。 */
+cis_status_t cis_auth_session_describe(
+    cis_auth_session_service_t *service,
+    const cis_auth_principal_t *principal,
+    cis_auth_session_view_t *out_view,
+    cis_error_t *out_error)
+{
+    const cis_db_txn_options_t options = {1U, CIS_DB_ISOLATION_READ_COMMITTED};
+    cis_db_txn_t *txn = NULL;
+    session_view_context_t context;
+    uint64_t principal_id = 0U, expected_version = 0U;
+    session_principal_state_t state = {0U, 0U, 0U};
+    cis_status_t status;
+    if (out_view != NULL) memset(out_view, 0, sizeof(*out_view));
+    if (service == NULL || principal == NULL || out_view == NULL) {
+        session_app_error(out_error, CIS_ERR_INVALID_ARGUMENT,
+                          "auth_session.invalid_describe_arguments");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    status = cis_auth_principal_snapshot_internal(
+        principal, &principal_id, &expected_version, out_error);
+    if (status != CIS_OK) return status;
+    status = cis_db_txn_begin(service->db, &options, &txn, out_error);
+    if (status != CIS_OK) return status;
+    context.view = out_view;
+    status = cis_auth_repository_get_principal(
+        txn, principal_id, session_view_principal, &context, out_error);
+    if (status == CIS_OK)
+        status = cis_auth_repository_get_principal(
+            txn, principal_id, session_copy_principal, &state, out_error);
+    if (status == CIS_OK && state.authz_version != expected_version) {
+        session_app_error(out_error, CIS_ERR_INVALID_STATE,
+                          "auth_session.authorization_changed");
+        status = CIS_ERR_INVALID_STATE;
+    }
+    if (status == CIS_OK)
+        status = cis_auth_repository_list_principal_roles(
+            txn, principal_id, session_view_role, &context, out_error);
+    if (status == CIS_OK) status = cis_db_txn_commit(txn, out_error);
+    else (void)cis_db_txn_rollback(txn, NULL);
+    cis_db_txn_destroy(txn);
+    if (status != CIS_OK) memset(out_view, 0, sizeof(*out_view));
+    else session_app_error(out_error, CIS_OK, "ok");
+    return status;
+}

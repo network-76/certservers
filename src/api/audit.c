@@ -237,18 +237,18 @@ static int audit_json_item(audit_json_writer_t *writer,
     char number[64];
     int n;
     n = snprintf(number, sizeof(number),
-        "%s{\"event_id\":%" PRIu64 ",\"occurred_at_utc_ms\":%" PRId64
+        "{\"event_id\":%" PRIu64 ",\"occurred_at_utc_ms\":%" PRId64
         ",\"actor_type\":%d,\"actor_id\":",
-        writer->used == 0U ? "" : ",", item->event_id,
-        (int64_t)item->occurred_at_utc_ms, (int)item->actor_type);
+        item->event_id, (int64_t)item->occurred_at_utc_ms,
+        (int)item->actor_type);
     if (n < 0 || (size_t)n >= sizeof(number) ||
         !audit_json_append(writer, number, (size_t)n) ||
         !audit_json_string(writer, item->actor_id) ||
-        !audit_json_append(writer, ",\"action_code\":", 14U) ||
+        !audit_json_append(writer, ",\"action_code\":", sizeof(",\"action_code\":") - 1U) ||
         !audit_json_string(writer, item->action_code) ||
-        !audit_json_append(writer, ",\"object_type\":", 14U) ||
+        !audit_json_append(writer, ",\"object_type\":", sizeof(",\"object_type\":") - 1U) ||
         !audit_json_string(writer, item->object_type) ||
-        !audit_json_append(writer, ",\"object_id\":", 12U) ||
+        !audit_json_append(writer, ",\"object_id\":", sizeof(",\"object_id\":") - 1U) ||
         !audit_json_string(writer, item->object_id))
         return 0;
     n = snprintf(number, sizeof(number), ",\"result_code\":%d,\"source_address\":",
@@ -256,11 +256,11 @@ static int audit_json_item(audit_json_writer_t *writer,
     if (n < 0 || (size_t)n >= sizeof(number) ||
         !audit_json_append(writer, number, (size_t)n) ||
         !audit_json_string(writer, item->source_address) ||
-        !audit_json_append(writer, ",\"request_id\":", 14U) ||
+        !audit_json_append(writer, ",\"request_id\":", sizeof(",\"request_id\":") - 1U) ||
         !audit_json_string(writer, item->request_id) ||
-        !audit_json_append(writer, ",\"correlation_id\":", 18U) ||
+        !audit_json_append(writer, ",\"correlation_id\":", sizeof(",\"correlation_id\":") - 1U) ||
         !audit_json_string(writer, item->correlation_id) ||
-        !audit_json_append(writer, ",\"metadata\":", 12U))
+        !audit_json_append(writer, ",\"metadata\":", sizeof(",\"metadata\":") - 1U))
         return 0;
     if (item->metadata_json != NULL) {
         if (!audit_json_append(writer, item->metadata_json, item->metadata_length))
@@ -277,7 +277,7 @@ static int audit_json_result(cis_http_response_t *response,
     char tail[160];
     int n;
     size_t i;
-    if (!audit_json_append(&writer, "{\"data\":{\"items\":[", 18U)) return 0;
+    if (!audit_json_append(&writer, "{\"data\":{\"items\":[", sizeof("{\"data\":{\"items\":[") - 1U)) return 0;
     for (i = 0U; i < result->count; ++i) {
         if (i > 0U && !audit_json_append(&writer, ",", 1U)) return 0;
         if (!audit_json_item(&writer, &result->items[i])) return 0;

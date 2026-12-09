@@ -239,8 +239,6 @@ add_executable(public_header_smoke
     tests/unit/public_header_issuance_service.c
     tests/unit/public_header_certificate_file_storage.c
     tests/unit/public_header_issuer_state.c
-    tests/unit/public_header_certificate_file_storage.c
-    tests/unit/public_header_issuer_state.c
     tests/unit/public_header_filesystem_backup_storage.c
 )
 target_include_directories(public_header_smoke PRIVATE include)
@@ -874,6 +872,7 @@ install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
 
     add_library(cis_issuer_domain STATIC src/modules/issuance/issuer_state.c)
     target_include_directories(cis_issuer_domain PUBLIC include)
+    target_link_libraries(cis_mariadb_issuance PUBLIC cis_issuer_domain)
     add_executable(issuer_state_smoke tests/unit/issuer_state_smoke.c)
     target_link_libraries(issuer_state_smoke PRIVATE cis_issuer_domain)
     add_test(NAME issuer_state_smoke COMMAND issuer_state_smoke)

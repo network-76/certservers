@@ -29,7 +29,7 @@ typedef struct {
     cis_key_id_text_t key_id;
     char owner_object_type[49];
     char owner_object_id[129];
-    char protection_key_id[65];
+    char protection_key_id[37];
     uint8_t public_material[1024];
     uint8_t encrypted_private_material[4096];
     uint8_t private_material_nonce[12];

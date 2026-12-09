@@ -286,3 +286,93 @@ cis_status_t cis_key_backup_service_destroy_copy(
     }
     return key_backup_service_commit(txn, error);
 }
+
+
+/* 在密钥已冻结为 DESTROYING 后，逐副本销毁全部 ACTIVE/DESTROYING 备份。 */
+cis_status_t cis_key_backup_service_destroy_all_for_key(
+    cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_find_fn find_record,
+    cis_key_backup_update_state_fn update_state,
+    cis_key_backup_list_by_key_fn list_by_key,
+    cis_str_view_t key_id, cis_error_t *error)
+{
+    uint64_t offset = 0U;
+    cis_status_t status = CIS_OK;
+    if (database == NULL || storage == NULL || find_record == NULL ||
+        update_state == NULL || list_by_key == NULL ||
+        key_id.data == NULL || key_id.len != 36U) {
+        key_backup_service_error(error, CIS_ERR_INVALID_ARGUMENT,
+                                 "key.backup.service.destroy_all_invalid");
+        return CIS_ERR_INVALID_ARGUMENT;
+    }
+    for (;;) {
+        cis_key_backup_record_buffer_t records[50];
+        char backup_ids[50][37];
+        char states[50][25];
+        size_t count = 0U, i;
+        cis_db_txn_t *txn = NULL;
+        cis_error_t local_error = {0};
+        memset(records, 0, sizeof(records));
+        memset(backup_ids, 0, sizeof(backup_ids));
+        memset(states, 0, sizeof(states));
+        status = key_backup_service_begin(database, 1, &txn, &local_error);
+        if (status == CIS_OK)
+            status = list_by_key(txn, key_id, offset, records, 50U, &count, &local_error);
+        if (status != CIS_OK) {
+            key_backup_service_rollback(txn, &local_error);
+            key_backup_service_wipe(records, sizeof(records));
+            key_backup_service_error(error, status, "key.backup.service.destroy_all_list_failed");
+            return status;
+        }
+        status = key_backup_service_commit(txn, &local_error);
+        if (status != CIS_OK) {
+            key_backup_service_wipe(records, sizeof(records));
+            key_backup_service_error(error, status, "key.backup.service.destroy_all_list_commit_unknown");
+            return status;
+        }
+        for (i = 0U; i < count; ++i) {
+            cis_str_view_t backup_id = records[i].record.backup_id;
+            cis_str_view_t state = records[i].record.lifecycle_state;
+            if (backup_id.data == NULL || backup_id.len != 36U ||
+                state.data == NULL || state.len == 0U || state.len >= sizeof(states[i])) {
+                key_backup_service_wipe(records, sizeof(records));
+                key_backup_service_error(error, CIS_ERR_INTEGRITY,
+                                         "key.backup.service.destroy_all_record_invalid");
+                return CIS_ERR_INTEGRITY;
+            }
+            memcpy(backup_ids[i], backup_id.data, backup_id.len);
+            memcpy(states[i], state.data, state.len);
+        }
+        key_backup_service_wipe(records, sizeof(records));
+        for (i = 0U; i < count; ++i) {
+            cis_str_view_t backup_id = {backup_ids[i], 36U};
+            if (strcmp(states[i], "ACTIVE") == 0 ||
+                strcmp(states[i], "DESTROYING") == 0) {
+                status = cis_key_backup_service_destroy_copy(
+                    database, storage, find_record, update_state, backup_id, error);
+                if (status != CIS_OK) {
+                    key_backup_service_wipe(backup_ids, sizeof(backup_ids));
+                    key_backup_service_wipe(states, sizeof(states));
+                    return status;
+                }
+            } else if (strcmp(states[i], "DESTROYED") != 0 &&
+                       strcmp(states[i], "FAILED") != 0) {
+                key_backup_service_wipe(backup_ids, sizeof(backup_ids));
+                key_backup_service_wipe(states, sizeof(states));
+                key_backup_service_error(error, CIS_ERR_INVALID_STATE,
+                                         "key.backup.service.destroy_all_pending_copy");
+                return CIS_ERR_INVALID_STATE;
+            }
+        }
+        key_backup_service_wipe(backup_ids, sizeof(backup_ids));
+        key_backup_service_wipe(states, sizeof(states));
+        if (count < 50U) break;
+        if (offset > UINT64_MAX - (uint64_t)count) {
+            key_backup_service_error(error, CIS_ERR_RESOURCE_EXHAUSTED,
+                                     "key.backup.service.destroy_all_offset_overflow");
+            return CIS_ERR_RESOURCE_EXHAUSTED;
+        }
+        offset += (uint64_t)count;
+    }
+    return CIS_OK;
+}

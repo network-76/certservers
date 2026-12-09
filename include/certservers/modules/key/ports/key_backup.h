@@ -115,13 +115,6 @@ cis_status_t cis_key_backup_restore(
     cis_bytes_view_t backup_private_der,
     cis_mut_bytes_t *private_der, cis_error_t *error);
 
-/* 按备份 ID 查询元数据、读取密文并恢复私钥 DER。 */
-cis_status_t cis_key_backup_restore_by_id(
-    cis_crypto_engine_t *engine, cis_key_backup_storage_t *storage,
-    cis_db_txn_t *txn, cis_key_backup_find_fn find_record,
-    cis_str_view_t backup_id, cis_bytes_view_t backup_private_der,
-    cis_mut_bytes_t *private_der, cis_error_t *error);
-
 /* 原子更新备份副本状态；比较期望状态，避免并发覆盖。 */
 cis_status_t cis_key_backup_repository_update_state(
     cis_db_txn_t *txn, cis_str_view_t backup_id,

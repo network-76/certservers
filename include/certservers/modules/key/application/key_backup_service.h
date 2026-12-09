@@ -38,6 +38,7 @@ cis_status_t cis_key_backup_service_restore_software(
 /* 单副本销毁支持重试；先提交 DESTROYING，再删除外部对象，最后提交 DESTROYED。 */
 cis_status_t cis_key_backup_service_destroy_copy(
     cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_key_find_fn find_key_record,
     cis_key_backup_find_fn find_record,
     cis_key_backup_update_state_fn update_state,
     cis_str_view_t backup_id, cis_error_t *error);

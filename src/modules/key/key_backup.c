@@ -199,15 +199,16 @@ cis_status_t cis_key_backup_restore(
         !key_backup_text_valid(record->backup_id, 36U) ||
         !key_backup_text_valid(record->key_id, 36U) ||
         !key_backup_text_valid(record->storage_locator, 512U) ||
-        record->lifecycle_state.len != 6U ||
+        record->lifecycle_state.data == NULL || record->lifecycle_state.len != 6U ||
         memcmp(record->lifecycle_state.data, "ACTIVE", 6U) != 0 ||
-        record->content_nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
-        record->content_tag.len != CIS_CRYPTO_GCM_TAG_SIZE ||
-        record->wrapped_data_key.len == 0U ||
-        record->integrity_digest.len != 32U) {
+        record->content_nonce.data == NULL || record->content_nonce.len != CIS_CRYPTO_GCM_NONCE_SIZE ||
+        record->content_tag.data == NULL || record->content_tag.len != CIS_CRYPTO_GCM_TAG_SIZE ||
+        record->wrapped_data_key.data == NULL || record->wrapped_data_key.len == 0U ||
+        record->integrity_digest.data == NULL || record->integrity_digest.len != 32U) {
         key_backup_error(error, CIS_ERR_INVALID_ARGUMENT, "key.backup.restore.invalid");
         return CIS_ERR_INVALID_ARGUMENT;
     }
+    private_der->len = 0U;
     nonce = (cis_bytes_view_t){(const uint8_t *)record->content_nonce.data,
                                record->content_nonce.len};
     tag = (cis_bytes_view_t){(const uint8_t *)record->content_tag.data,
@@ -216,7 +217,8 @@ cis_status_t cis_key_backup_restore(
                                  record->wrapped_data_key.len};
     status = storage->read(storage->context, record->storage_locator, &ciphertext, error);
     if (status != CIS_OK) goto cleanup;
-    if (ciphertext.len == 0U || private_der->capacity < ciphertext.len) {
+    if (ciphertext.len == 0U || ciphertext.len > CIS_KEY_BACKUP_CIPHERTEXT_MAX ||
+        private_der->capacity < ciphertext.len) {
         status = CIS_ERR_BUFFER_TOO_SMALL;
         key_backup_error(error, status, "key.backup.restore.buffer_invalid");
         goto cleanup;

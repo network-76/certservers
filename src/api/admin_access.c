@@ -111,24 +111,25 @@ static int admin_json_item_start(admin_writer_t *writer)
 }
 
 /* 跳过 JSON 空白字符。 */
-static void admin_json_space(const char **cursor)
+static void admin_json_space(const char **cursor, const char *end)
 {
-    while (**cursor == ' ' || **cursor == '\t' ||
-           **cursor == '\r' || **cursor == '\n') ++*cursor;
+    while (*cursor < end && (**cursor == ' ' || **cursor == '\t' ||
+           **cursor == '\r' || **cursor == '\n')) ++*cursor;
 }
 
 /* 解析 JSON 字符串；支持常见转义并拒绝控制字符、NUL 和不完整转义。 */
-static int admin_json_parse_string(const char **cursor, char *output,
-                                   size_t capacity, size_t *length)
+static int admin_json_parse_string(const char **cursor, const char *end,
+                                   char *output, size_t capacity, size_t *length)
 {
     size_t used = 0U;
-    if (*(*cursor)++ != '"') return 0;
-    while (**cursor != '\0' && **cursor != '"') {
+    if (*cursor >= end || *(*cursor)++ != '"') return 0;
+    while (*cursor < end && **cursor != '"') {
         unsigned char ch = (unsigned char)*(*cursor)++;
         if (ch < 0x20U) return 0;
         if (ch == '\\') {
+            if (*cursor >= end) return 0;
             ch = (unsigned char)*(*cursor)++;
-            if (ch == '\0') return 0;
+            if (ch == 0U) return 0;
             if (ch == '"' || ch == '\\' || ch == '/') { /* 保持字符原值。 */ }
             else if (ch == 'n') ch = '\n';
             else if (ch == 'r') ch = '\r';
@@ -138,7 +139,7 @@ static int admin_json_parse_string(const char **cursor, char *output,
         if (ch == 0U || used + 1U >= capacity) return 0;
         output[used++] = (char)ch;
     }
-    if (**cursor != '"') return 0;
+    if (*cursor >= end || **cursor != '"') return 0;
     ++*cursor;
     output[used] = '\0';
     *length = used;
@@ -154,27 +155,27 @@ static int admin_parse_object(const cis_http_request_t *request,
     memset(object, 0, sizeof(*object));
     if (request->body == NULL || request->body_length == 0U ||
         request->body_length > 8192U) return 0;
-    admin_json_space(&cursor);
+    admin_json_space(&cursor, end);
     if (cursor >= end || *cursor++ != '{') return 0;
     for (;;) {
         admin_field_t *field;
         size_t key_length = 0U, value_length = 0U, i;
-        admin_json_space(&cursor);
+        admin_json_space(&cursor, end);
         if (cursor >= end) return 0;
         if (*cursor == '}') { ++cursor; break; }
         if (object->count >= ADMIN_JSON_FIELD_MAX) return 0;
         field = &object->fields[object->count];
-        if (!admin_json_parse_string(&cursor, field->key,
+        if (!admin_json_parse_string(&cursor, end, field->key,
                                      sizeof(field->key), &key_length) ||
             key_length == 0U) return 0;
         for (i = 0U; i < object->count; ++i)
             if (strcmp(object->fields[i].key, field->key) == 0) return 0;
-        admin_json_space(&cursor);
+        admin_json_space(&cursor, end);
         if (cursor >= end || *cursor++ != ':') return 0;
-        admin_json_space(&cursor);
+        admin_json_space(&cursor, end);
         if (cursor >= end) return 0;
         if (*cursor == '"') {
-            if (!admin_json_parse_string(&cursor, field->value,
+            if (!admin_json_parse_string(&cursor, end, field->value,
                 sizeof(field->value), &value_length)) return 0;
             field->type = 1U;
         } else if (strncmp(cursor, "true", 4U) == 0) {
@@ -191,16 +192,16 @@ static int admin_parse_object(const cis_http_request_t *request,
             field->type = 3U;
         }
         object->count++;
-        admin_json_space(&cursor);
+        admin_json_space(&cursor, end);
         if (cursor < end && *cursor == ',') {
-            ++cursor; admin_json_space(&cursor);
+            ++cursor; admin_json_space(&cursor, end);
             if (cursor >= end || *cursor == '}') return 0;
             continue;
         }
         if (cursor < end && *cursor == '}') { ++cursor; break; }
         return 0;
     }
-    admin_json_space(&cursor);
+    admin_json_space(&cursor, end);
     return cursor == end;
 }
 

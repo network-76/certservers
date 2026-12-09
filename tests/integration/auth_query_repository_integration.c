@@ -36,6 +36,27 @@ static cis_status_t principal_query_test_callback(
     return CIS_OK;
 }
 
+typedef struct {
+    uint32_t count;
+    int invalid;
+} role_query_test_state_t;
+
+/* 验证角色列表只返回当前有效角色及范围信息。 */
+static cis_status_t role_query_test_callback(
+    const cis_auth_role_assignment_record_t *record, void *user_data,
+    cis_error_t *error)
+{
+    role_query_test_state_t *state = (role_query_test_state_t *)user_data;
+    (void)error;
+    if (record == NULL || record->role_code.data == NULL ||
+        record->role_name.data == NULL || record->scope_type != 2U ||
+        record->scope_object_id.len != 18U ||
+        memcmp(record->scope_object_id.data, "query-test-network", 18U) != 0)
+        state->invalid = 1;
+    state->count++;
+    return CIS_OK;
+}
+
 /* 创建只用于本测试的主体；事务回滚会清除记录。 */
 static cis_status_t create_test_principal(cis_db_txn_t *txn, const char *external_id,
     uint64_t *out_id, cis_error_t *error)
@@ -108,6 +129,7 @@ int main(void)
     uint64_t initial_version = 0U;
     uint8_t has_more = 0U;
     principal_query_test_state_t state = {0U, 0U, 0U, 0};
+    role_query_test_state_t role_state = {0U, 0};
     cis_status_t status;
     int result = 1;
 
@@ -162,6 +184,13 @@ int main(void)
         cis_auth_repository_assign_role(txn, first_id, role_id, 2U,
             (cis_str_view_t){"query-test-network", 18U}, &error) != CIS_OK) {
         fprintf(stderr, "assign role for version test failed: %s\n", error.message_key);
+        goto cleanup;
+    }
+    status = cis_auth_repository_list_principal_roles(
+        txn, first_id, role_query_test_callback, &role_state, &error);
+    if (status != CIS_OK || role_state.count != 1U || role_state.invalid) {
+        fprintf(stderr, "list principal roles failed: status=%d key=%s\n",
+                (int)status, error.message_key);
         goto cleanup;
     }
     memset(&state, 0, sizeof(state));

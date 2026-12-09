@@ -233,6 +233,13 @@ static int admin_path(const char *target, char *path, size_t capacity)
     return 1;
 }
 
+/* 清理本次管理写请求的原始请求体，避免明文密码在缓冲区中残留。 */
+static void admin_request_body_clear(const cis_http_request_t *request)
+{
+    if (request != NULL && request->body != NULL && request->body_length > 0U)
+        OPENSSL_cleanse(request->body, request->body_length);
+}
+
 /* 将应用服务错误映射为稳定 HTTP 状态码和错误码。 */
 static void admin_status_error(cis_http_response_t *response, cis_status_t status)
 {
@@ -268,6 +275,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
     if (request->body_length > 0U &&
         (!admin_json_content_type(request) || !admin_parse_object(request, &object))) {
         OPENSSL_cleanse(&object, sizeof(object));
+        admin_request_body_clear(request);
         admin_error(response, 400U, "INVALID_ARGUMENT"); return CIS_OK;
     }
     if (request->body_length == 0U) memset(&object, 0, sizeof(object));
@@ -394,6 +402,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         command.scope_type = (uint8_t)scope_type; command.scope_object_id = scope_object;
     } else {
         OPENSSL_cleanse(&object, sizeof(object));
+        admin_request_body_clear(request);
         admin_error(response, 404U, "RESOURCE_NOT_FOUND"); return CIS_OK;
     }
 
@@ -402,6 +411,7 @@ static cis_status_t admin_write(cis_http_request_t const *request,
         principal, &command, &result_id, &error);
     if (password_hash_length > 0U) OPENSSL_cleanse(password_hash, sizeof(password_hash));
     OPENSSL_cleanse(&object, sizeof(object));
+    admin_request_body_clear(request);
     if (status != CIS_OK) goto failed;
     response->status_code = strcmp(request->method, "DELETE") == 0 ? 204U : 200U;
     if (response->status_code == 204U) { response->body_length = 0U; return CIS_OK; }
@@ -415,11 +425,13 @@ static cis_status_t admin_write(cis_http_request_t const *request,
 invalid:
     if (password_hash_length > 0U) OPENSSL_cleanse(password_hash, sizeof(password_hash));
     OPENSSL_cleanse(&object, sizeof(object));
+    admin_request_body_clear(request);
     admin_error(response, 400U, "INVALID_ARGUMENT");
     return CIS_OK;
 failed:
     if (password_hash_length > 0U) OPENSSL_cleanse(password_hash, sizeof(password_hash));
     OPENSSL_cleanse(&object, sizeof(object));
+    admin_request_body_clear(request);
     admin_status_error(response, status);
     return CIS_OK;
 }

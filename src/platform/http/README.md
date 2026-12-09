@@ -1,6 +1,6 @@
 # HTTP 服务与套接字模块
 
-本模块负责 CIS HTTP/1.1 接入层，仅绑定 Unix 域套接字。实现位于 `server.c`，编译为 `cis_platform_http` 静态库（旧 `cis_http` 仅为迁移期 CMake ALIAS）。
+本模块负责 CIS HTTP/1.1 接入层，仅绑定 Unix 域套接字。实现位于 `server.c`，编译为 `cis_platform_http` 静态库。
 
 ## 主要职责
 - 创建并监听配置指定的 Unix 域套接字。

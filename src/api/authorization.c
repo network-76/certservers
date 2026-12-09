@@ -4,6 +4,7 @@
  * 成功后必须在返回事务中完成业务操作、业务审计并统一提交。
  */
 #include "certservers/api/authorization.h"
+#include <stdio.h>
 #include <string.h>
 
 /* 设置中间件稳定错误键。 */

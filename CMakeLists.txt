@@ -581,7 +581,7 @@ install(TARGETS cis cis-migrate RUNTIME DESTINATION sbin)
     # 运行时统一装配本地认证、目录登录、会话和审计查询服务。
     add_library(cis_runtime_authentication STATIC src/runtime/authentication.c)
     target_include_directories(cis_runtime_authentication PUBLIC include)
-    target_link_libraries(cis_runtime_authentication PUBLIC cis_authentication cis_application)
+    target_link_libraries(cis_runtime_authentication PUBLIC cis_authentication cis_application cis_ldap_adapter)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_runtime_authentication PRIVATE -Wall -Wextra -Wpedantic)
     endif()

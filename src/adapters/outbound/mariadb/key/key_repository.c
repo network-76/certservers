@@ -92,6 +92,10 @@ cis_status_t cis_key_repository_insert(cis_db_txn_t *txn,
     hardware = record->storage_kind.len == 8U &&
                memcmp(record->storage_kind.data, "HARDWARE", 8U) == 0;
     if ((!software && !hardware) ||
+        (software && (record->protection_mode.len != 8U ||
+          memcmp(record->protection_mode.data, "SOFTWARE", 8U) != 0)) ||
+        (hardware && (record->protection_mode.len != 8U ||
+          memcmp(record->protection_mode.data, "HARDWARE", 8U) != 0)) ||
         (software && (!key_repository_text_valid(record->protection_key_id, 36U) ||
           record->protection_key_id.len != 36U ||
           record->encrypted_private_material.data == NULL ||

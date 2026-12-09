@@ -9,12 +9,16 @@ extern "C" {
 typedef cis_status_t (*cis_key_backup_find_fn)(
     cis_db_txn_t *txn, cis_str_view_t backup_id,
     cis_key_backup_record_buffer_t *out_record, cis_error_t *error);
+typedef cis_status_t (*cis_key_backup_key_find_fn)(
+    cis_db_txn_t *txn, cis_str_view_t key_id,
+    cis_key_record_buffer_t *out_record, cis_error_t *error);
 
 /* 创建软件密钥备份；分阶段提交 CREATING、写入/验证密文，再提交 ACTIVE。 */
 cis_status_t cis_key_backup_service_create_software(
     cis_db_t *database, cis_crypto_engine_t *engine,
     cis_key_backup_storage_t *storage, cis_bytes_view_t backup_public_der,
     cis_str_view_t key_id, cis_bytes_view_t private_der,
+    cis_key_backup_key_find_fn find_key_record,
     cis_key_backup_insert_fn insert_record,
     cis_key_backup_update_state_fn update_state,
     cis_key_id_text_t *out_backup_id, cis_error_t *error);
@@ -32,6 +36,13 @@ cis_status_t cis_key_backup_service_destroy_copy(
     cis_key_backup_find_fn find_record,
     cis_key_backup_update_state_fn update_state,
     cis_str_view_t backup_id, cis_error_t *error);
+
+/* 销毁指定 KEY-ID 的全部可用备份副本；调用前必须先将密钥冻结为 DESTROYING。 */
+cis_status_t cis_key_backup_service_destroy_all_for_key(
+    cis_db_t *database, cis_key_backup_storage_t *storage,
+    cis_key_backup_find_fn find_record,
+    cis_key_backup_update_state_fn update_state,
+    cis_str_view_t key_id, cis_error_t *error);
 
 #ifdef __cplusplus
 }

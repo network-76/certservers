@@ -6,6 +6,7 @@
 #define CERTSERVERS_API_SESSION_MIDDLEWARE_H
 #include "certservers/platform/http/server.h"
 #include "certservers/runtime/authentication.h"
+#include "certservers/modules/identity/principal.h"
 #ifdef __cplusplus
 extern "C" {
 #endif

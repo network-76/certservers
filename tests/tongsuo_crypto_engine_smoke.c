@@ -250,6 +250,17 @@ int main(void)
         (cis_bytes_view_t){leaf_certificate, leaf_certificate_output.len},
         (cis_bytes_view_t){root_certificate, root_certificate_output.len},
         &error) != CIS_OK) return 26;
+    {
+        cis_bytes_view_t chain[2] = {
+            {leaf_certificate, leaf_certificate_output.len},
+            {root_certificate, root_certificate_output.len}
+        };
+        if (cis_crypto_engine_verify_x509_chain(&engine, chain, 2U, &error) != CIS_OK)
+            return 28;
+        /* 叶证书不是信任锚，缺少根证书的链必须失败关闭。 */
+        if (cis_crypto_engine_verify_x509_chain(&engine, chain, 1U, &error) == CIS_OK)
+            return 29;
+    }
     memcpy(invalid_csr, leaf_csr, leaf_csr_output.len);
     invalid_csr[leaf_csr_output.len - 1U] ^= 0x01U;
     if (cis_crypto_engine_inspect_sm2_csr(&engine,

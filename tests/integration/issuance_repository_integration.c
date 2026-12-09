@@ -18,6 +18,7 @@ static int fail(const char *where, const cis_error_t *error)
         error != NULL ? error->message_key : "none");
     return 1;
 }
+/* 在 MariaDB 中创建、发布并重新读取签发配置版本。 */
 int main(void)
 {
     const char *socket_path = getenv("CIS_TEST_DB_SOCKET");

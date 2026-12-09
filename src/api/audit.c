@@ -304,13 +304,12 @@ static cis_status_t audit_events(const cis_http_request_t *request,
         return CIS_OK;
     }
     if (!audit_client_address(request, source_address, &context.source_address)) {
-            audit_http_error(response, 400U, "INVALID_ARGUMENT");
+        audit_http_error(response, 400U, "INVALID_ARGUMENT");
         return CIS_OK;
     }
     status = cis_audit_query_execute(
         cis_runtime_authentication_audit_service(runtime), principal,
         &filter, &context, &result, &error);
-    cis_auth_principal_release(principal);
     if (status != CIS_OK) {
         cis_audit_query_result_destroy(&result);
         if (status == CIS_ERR_PERMISSION_DENIED)

@@ -134,12 +134,13 @@ int main(void)
     if (status != CIS_OK) goto cleanup;
     status = cis_issuer_repository_update_instance_state(
         txn, view_of(issuer_id), view_of("DRAFT"), view_of("ACTIVE"), &error);
-    if (status == CIS_OK) {
+    if (status != CIS_ERR_CONFLICT) {
         error.code = CIS_ERR_INTEGRITY;
         (void)snprintf(error.message_key, sizeof(error.message_key), "%s",
                        "issuance.integration.state_cas_not_enforced");
         goto cleanup;
     }
+    memset(&error, 0, sizeof(error));
     status = cis_issuer_repository_update_instance_state(
         txn, view_of(issuer_id), view_of("KEY_READY"), view_of("ACTIVE"), &error);
     if (status != CIS_OK) goto cleanup;

@@ -222,6 +222,7 @@ add_library(cis_application STATIC
     src/application/network_authorization.c
     src/application/authorization.c
     src/application/audit_query.c
+    src/application/admin_access.c
 )
 target_include_directories(cis_application PUBLIC include PRIVATE src/auth)
 target_link_libraries(cis_application PUBLIC cis_repository cis_auth)

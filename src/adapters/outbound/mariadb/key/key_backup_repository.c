@@ -92,9 +92,9 @@ cis_status_t cis_key_backup_repository_update_state(
 {
     static const char sql[] =
         "UPDATE cis_key_backup_copy SET lifecycle_state=?,"
-        "wrapped_data_key=CASE WHEN ?='DESTROYED' THEN NULL ELSE wrapped_data_key END,"
-        "content_nonce=CASE WHEN ?='DESTROYED' THEN NULL ELSE content_nonce END,"
-        "content_tag=CASE WHEN ?='DESTROYED' THEN NULL ELSE content_tag END,"
+        "wrapped_data_key=CASE WHEN ? IN ('DESTROYED','FAILED') THEN NULL ELSE wrapped_data_key END,"
+        "content_nonce=CASE WHEN ? IN ('DESTROYED','FAILED') THEN NULL ELSE content_nonce END,"
+        "content_tag=CASE WHEN ? IN ('DESTROYED','FAILED') THEN NULL ELSE content_tag END,"
         "destroyed_at=CASE WHEN ?='DESTROYED' THEN CURRENT_TIMESTAMP(6) ELSE destroyed_at END "
         "WHERE backup_id=? AND lifecycle_state=?";
     cis_db_stmt_t *stmt = NULL;

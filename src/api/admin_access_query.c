@@ -258,6 +258,8 @@ static void admin_status_error(cis_http_response_t *response, cis_status_t statu
         admin_error(response, 409U, "RESOURCE_CONFLICT");
     else if (status == CIS_ERR_CONFLICT)
         admin_error(response, 409U, "RESOURCE_CONFLICT");
+    else if (status == CIS_ERR_OUTCOME_UNKNOWN)
+        admin_error(response, 503U, "OUTCOME_UNKNOWN");
     else if (status == CIS_ERR_DEPENDENCY_UNAVAILABLE ||
              status == CIS_ERR_TIMEOUT || status == CIS_ERR_RETRYABLE ||
              status == CIS_ERR_RESOURCE_EXHAUSTED)

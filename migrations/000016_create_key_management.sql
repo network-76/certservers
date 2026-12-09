@@ -70,7 +70,5 @@ CREATE TABLE IF NOT EXISTS cis_key_operation (
     UNIQUE KEY uk_cis_key_operation_idempotency (idempotency_key),
     KEY idx_cis_key_operation_key (key_id),
     CONSTRAINT fk_cis_key_operation_object FOREIGN KEY (key_id)
-        REFERENCES cis_key_object(key_id),
-    CONSTRAINT fk_cis_key_operation_object FOREIGN KEY (key_id)
         REFERENCES cis_key_object(key_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

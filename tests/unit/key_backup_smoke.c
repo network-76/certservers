@@ -10,6 +10,7 @@ static char backup_state[24] = "NONE";
 static cis_key_backup_record_t stored_record;
 static cis_key_id_text_t generated_backup_id;
 static char stored_backup_id[37];
+static char stored_key_id[37];
 
 /* 模拟密码学随机数；仅供测试，不得用于生产。 */
 static cis_status_t fake_random(void *ctx, cis_mut_bytes_t *out, cis_error_t *error)
@@ -114,7 +115,9 @@ static cis_status_t repository_insert(cis_db_txn_t *txn,
     memcpy(stored_backup_id, record->backup_id.data, record->backup_id.len);
     stored_backup_id[record->backup_id.len] = '\0';
     stored_record.backup_id = (cis_str_view_t){stored_backup_id, record->backup_id.len};
-    stored_record.key_id = record->key_id;
+    memcpy(stored_key_id, record->key_id.data, record->key_id.len);
+    stored_key_id[record->key_id.len] = '\0';
+    stored_record.key_id = (cis_str_view_t){stored_key_id, record->key_id.len};
     stored_record.storage_locator = (cis_str_view_t){stored_backup_id, record->backup_id.len};
     stored_record.wrapped_data_key = (cis_str_view_t){(const char *)wrapped_data, record->wrapped_data_key.len};
     stored_record.content_nonce = (cis_str_view_t){(const char *)nonce_data, sizeof(nonce_data)};

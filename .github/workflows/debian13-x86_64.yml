@@ -1,7 +1,14 @@
 name: Debian 13 x86_64 构建验证
 
 on:
-  # 仅在功能里程碑完成后手动触发；日常提交不自动下载依赖或执行完整验证。
+  # 功能 PR 自动执行完整验证；合并到 main 后也执行一次。
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  # 保留手动触发，便于维护人员按需复验。
   workflow_dispatch:
 
 permissions:

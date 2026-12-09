@@ -2,12 +2,9 @@
  * 中文模块说明：本文件负责迁移文件校验、版本检查和串行执行。
  * MariaDB DDL 不具备事务原子性，异常中断必须保留状态并拒绝盲目重放。
  */
-
 #define _POSIX_C_SOURCE 200809L
-
 #include "db_internal.h"
 #include "certservers/platform/database/migration.h"
-
 #include <dirent.h>
 #include <errno.h>
 #include <inttypes.h>
@@ -15,13 +12,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-
 #include <mariadb/errmsg.h>
 #include <mariadb/mysql.h>
-
 #define MIGRATION_MAX_BYTES (1024U * 1024U)
 #define MIGRATION_LOCK_NAME "cis_schema_migration"
-
 typedef struct {
     uint64_t version;
     char *name;
@@ -53,7 +47,6 @@ static int valid_migration_name(const char *name, uint64_t *version)
     char digits[7];
     char *end = NULL;
     unsigned long long parsed;
-
     if (length < 12U || name[6] != '_' ||
         strcmp(name + length - 4U, ".sql") != 0) return 0;
     for (i = 0U; i < 6U; ++i) {
@@ -102,13 +95,11 @@ static int read_migration_file(const char *directory, const char *name,
     FILE *file;
     long file_size;
     size_t read_size;
-
     if (dir_len > SIZE_MAX - name_len - 2U) return 0;
     path_len = dir_len + name_len + 2U;
     path = (char *)malloc(path_len);
     if (path == NULL) return 0;
     (void)snprintf(path, path_len, "%s/%s", directory, name);
-
     if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode) ||
         st.st_size < 1 || (uint64_t)st.st_size > MIGRATION_MAX_BYTES) {
         free(path);
@@ -165,7 +156,6 @@ static cis_status_t scan_migrations(const char *directory,
     size_t count = 0U;
     size_t capacity = 0U;
     size_t i;
-
     dir = opendir(directory);
     if (dir == NULL) {
         migration_error(error, CIS_ERR_INVALID_ARGUMENT, (unsigned int)errno,
@@ -177,7 +167,6 @@ static cis_status_t scan_migrations(const char *directory,
         migration_file_t item;
         uint64_t version;
         migration_file_t *grown;
-
         if (strcmp(entry->d_name, ".") == 0 ||
             strcmp(entry->d_name, "..") == 0) continue;
         if (!has_sql_suffix(entry->d_name)) continue;
@@ -220,7 +209,6 @@ static cis_status_t scan_migrations(const char *directory,
         files[count++] = item;
     }
     closedir(dir);
-
     if (count == 0U) {
         free_migrations(files, count);
         migration_error(error, CIS_ERR_INVALID_STATE, 0U,
@@ -254,7 +242,6 @@ static cis_status_t calculate_checksum(MYSQL *mysql, migration_file_t *file,
     char checksum[65];
     int rc;
     unsigned int mysql_error = 0U;
-
     stmt = mysql_stmt_init(mysql);
     if (stmt == NULL) {
         mysql_error = mysql_errno(mysql);
@@ -309,9 +296,12 @@ static cis_status_t calculate_checksum(MYSQL *mysql, migration_file_t *file,
     return CIS_OK;
 }
 
+/* 执行迁移 SQL 文件中的全部语句，并消费每条语句的结果集。 */
 static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
+                                my_ulonglong *affected_rows,
                                 cis_error_t *error, const char *key)
 {
+    int next_result;
     if (mysql_real_query(mysql, sql, (unsigned long)length) != 0) {
         unsigned int n = mysql_errno(mysql);
         cis_status_t status = (n == 2006U || n == 2013U || n == 2055U)
@@ -319,15 +309,26 @@ static cis_status_t execute_sql(MYSQL *mysql, const char *sql, size_t length,
         migration_error(error, status, n, key);
         return status;
     }
-    if (mysql_field_count(mysql) != 0U) {
-        MYSQL_RES *result = mysql_store_result(mysql);
-        if (result == NULL) {
-            unsigned int n = mysql_errno(mysql);
-            migration_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE, n, key);
-            return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+    if (affected_rows != NULL) *affected_rows = mysql_affected_rows(mysql);
+    do {
+        if (mysql_field_count(mysql) != 0U) {
+            MYSQL_RES *result = mysql_store_result(mysql);
+            if (result == NULL) {
+                unsigned int n = mysql_errno(mysql);
+                migration_error(error, CIS_ERR_DEPENDENCY_UNAVAILABLE, n, key);
+                return CIS_ERR_DEPENDENCY_UNAVAILABLE;
+            }
+            mysql_free_result(result);
         }
-        mysql_free_result(result);
-    }
+        next_result = mysql_next_result(mysql);
+        if (next_result > 0) {
+            unsigned int n = mysql_errno(mysql);
+            cis_status_t status = (n == 2006U || n == 2013U || n == 2055U)
+                ? CIS_ERR_DEPENDENCY_UNAVAILABLE : CIS_ERR_INTERNAL;
+            migration_error(error, status, n, key);
+            return status;
+        }
+    } while (next_result == 0);
     return CIS_OK;
 }
 
@@ -379,7 +380,7 @@ static cis_status_t create_migration_table(MYSQL *mysql, cis_error_t *error)
         "started_at DATETIME(6) NOT NULL,"
         "applied_at DATETIME(6) NULL"
         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
-    return execute_sql(mysql, sql, sizeof(sql) - 1U, error,
+    return execute_sql(mysql, sql, sizeof(sql) - 1U, NULL, error,
                        "db.migration_table_create_failed");
 }
 
@@ -390,7 +391,6 @@ static cis_status_t verify_applied(MYSQL *mysql, migration_file_t *files,
     MYSQL_RES *result;
     MYSQL_ROW row;
     size_t index = 0U;
-
     if (mysql_query(mysql,
         "SELECT version, name, checksum, state "
         "FROM cis_schema_migrations ORDER BY version") != 0) {
@@ -411,7 +411,6 @@ static cis_status_t verify_applied(MYSQL *mysql, migration_file_t *files,
         uint64_t version;
         char *end = NULL;
         unsigned long long parsed;
-
         if (row[0] == NULL || row[1] == NULL || row[2] == NULL || row[3] == NULL) {
             mysql_free_result(result);
             migration_error(error, CIS_ERR_INTEGRITY, 0U,
@@ -458,8 +457,8 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
     char insert_sql[512];
     char update_sql[256];
     int length;
+    my_ulonglong affected_rows = 0U;
     cis_status_t status;
-
     length = snprintf(insert_sql, sizeof(insert_sql),
         "INSERT INTO cis_schema_migrations "
         "(version, name, checksum, state, started_at, applied_at) "
@@ -470,11 +469,11 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
                         "db.migration_query_too_long");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
-    status = execute_sql(mysql, insert_sql, (size_t)length, error,
+    status = execute_sql(mysql, insert_sql, (size_t)length, NULL, error,
                          "db.migration_record_start_failed");
     if (status != CIS_OK) return status;
 
-    status = execute_sql(mysql, file->sql, file->sql_len, error,
+    status = execute_sql(mysql, file->sql, file->sql_len, NULL, error,
                          "db.migration_sql_failed");
     if (status != CIS_OK) return status;
 
@@ -488,10 +487,10 @@ static cis_status_t apply_migration(MYSQL *mysql, migration_file_t *file,
                         "db.migration_query_too_long");
         return CIS_ERR_RESOURCE_EXHAUSTED;
     }
-    status = execute_sql(mysql, update_sql, (size_t)length, error,
+    status = execute_sql(mysql, update_sql, (size_t)length, &affected_rows, error,
                          "db.migration_record_complete_failed");
     if (status != CIS_OK) return status;
-    if (mysql_affected_rows(mysql) != 1U) {
+    if (affected_rows != 1U) {
         migration_error(error, CIS_ERR_INTEGRITY, 0U,
                         "db.migration_record_not_updated");
         return CIS_ERR_INTEGRITY;

@@ -117,7 +117,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME key_recovery_smoke COMMAND key_recovery_smoke)
 
-add_library(cis_key_backup STATIC src/modules/key/key_backup.c)
+add_library(cis_key_backup STATIC
+    src/modules/key/key_backup.c
+    src/modules/key/key_backup_failure.c
+)
 target_include_directories(cis_key_backup PUBLIC include)
 target_link_libraries(cis_key_backup PUBLIC cis_crypto_engine)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -603,7 +606,7 @@ if(CERTSERVERS_WITH_MARIADB_TESTS)
     add_executable(auth_repository_integration
         tests/integration/auth_repository_integration.c
     )
-    target_link_libraries(auth_repository_integration PRIVATE cis_mariadb_identity)
+    target_link_libraries(auth_repository_integration PRIVATE cis_mariadb_identity cis_mariadb_authorization)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(auth_repository_integration PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -794,6 +797,7 @@ install(FILES deploy/tmpfiles.d/cis.conf DESTINATION lib/tmpfiles.d)
     target_include_directories(cis_bootstrap PUBLIC include)
     target_link_libraries(cis_bootstrap PUBLIC
         cis_runtime_database cis_identity_config cis_directory_authentication cis_ldap_adapter
+        cis_key_protection
     )
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(cis_bootstrap PRIVATE -Wall -Wextra -Wpedantic)

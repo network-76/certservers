@@ -91,7 +91,8 @@ static unsigned int timeout_seconds(uint32_t milliseconds)
     return (unsigned int)seconds;
 }
 
-static MYSQL *connect_one(cis_db_t *db, unsigned int *mysql_error)
+static MYSQL *connect_one(cis_db_t *db, unsigned int *mysql_error,
+                           unsigned long client_flags)
 {
     MYSQL *mysql;
     unsigned int timeout;
@@ -129,7 +130,7 @@ static MYSQL *connect_one(cis_db_t *db, unsigned int *mysql_error)
             db->database,
             db->endpoint_type == CIS_DB_ENDPOINT_TCP ? db->port : 0U,
             db->endpoint_type == CIS_DB_ENDPOINT_UNIX_SOCKET ? db->endpoint : NULL,
-            0UL) == NULL) {
+            client_flags) == NULL) {
         *mysql_error = mysql_errno(mysql);
         mysql_close(mysql);
         return NULL;
@@ -172,7 +173,8 @@ cis_status_t cis_db_open_dedicated_session(cis_db_t *db, MYSQL **out_mysql,
     db->external_count++;
     (void)pthread_mutex_unlock(&db->mutex);
 
-    mysql = connect_one(db, &error_code);
+    mysql = connect_one(db, &error_code,
+                        CLIENT_MULTI_STATEMENTS | CLIENT_MULTI_RESULTS);
     if (mysql == NULL) {
         (void)pthread_mutex_lock(&db->mutex);
         if (db->external_count > 0U) db->external_count--;
@@ -390,7 +392,7 @@ cis_status_t cis_db_open(const cis_db_config_t *config,
 
     for (i = 0U; i < db->pool_min; ++i) {
         db->slots[i].state = SLOT_CONNECTING;
-        db->slots[i].mysql = connect_one(db, &mysql_error);
+        db->slots[i].mysql = connect_one(db, &mysql_error, 0UL);
         if (db->slots[i].mysql == NULL) {
             uint32_t j;
             for (j = 0U; j < i; ++j) {
@@ -535,7 +537,7 @@ cis_status_t cis_db_txn_begin(cis_db_t *db,
         }
         if (i < db->pool_max) {
             (void)pthread_mutex_unlock(&db->mutex);
-            mysql = connect_one(db, &mysql_error);
+            mysql = connect_one(db, &mysql_error, 0UL);
             (void)pthread_mutex_lock(&db->mutex);
             if (mysql == NULL) {
                 db->slots[i].state = SLOT_UNUSED;

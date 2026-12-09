@@ -1,7 +1,11 @@
 /* 中文接口说明：软件密钥私钥的在线信封保护接口；私钥仅以密文形式持久化。 */
 #ifndef CERTSERVERS_MODULES_KEY_PORTS_KEY_PROTECTION_H
 #define CERTSERVERS_MODULES_KEY_PORTS_KEY_PROTECTION_H
+
+#include "certservers/common/error.h"
+#include "certservers/common/string.h"
 #include "certservers/modules/crypto/ports/crypto_engine.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

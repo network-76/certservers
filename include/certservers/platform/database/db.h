@@ -3,7 +3,7 @@
  * Repository 仅借用事务。提交结果不确定时不得将业务写操作当作普通失败重试。
  */
 #ifndef CERTSERVERS_PLATFORM_DATABASE_DB_H
-#define CERTSERVERS_DB_DB_H
+#define CERTSERVERS_PLATFORM_DATABASE_DB_H
 
 #include <stdint.h>
 
@@ -80,8 +80,6 @@ cis_db_isolation_level_t cis_db_txn_get_isolation_level(
 /* 返回事务是否只读；无效句柄返回 1，按失败关闭处理。 */
 uint8_t cis_db_txn_is_read_only(const cis_db_txn_t *txn);
 
-
-
 /* Only the transaction owner may commit or roll back. */
 cis_status_t cis_db_txn_commit(
     cis_db_txn_t *txn,
@@ -100,4 +98,4 @@ void cis_db_txn_destroy(cis_db_txn_t *txn);
 }
 #endif
 
-#endif /* CERTSERVERS_DB_DB_H */
+#endif /* CERTSERVERS_PLATFORM_DATABASE_DB_H */
